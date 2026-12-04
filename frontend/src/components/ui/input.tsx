@@ -1,6 +1,4 @@
-'use client';
-
-import React from 'react';
+import React, { useId } from "react";
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -8,15 +6,10 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   helperText?: string;
 }
 
-export function Input({
-  className = '',
-  label,
-  error,
-  helperText,
-  id,
-  ...props
-}: InputProps) {
-  const inputId = id || `input-${Math.random().toString(36).substr(2, 9)}`;
+export function Input({ className = "", label, error, helperText, id, ...props }: InputProps) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  const describedBy = error ? `${inputId}-error` : helperText ? `${inputId}-help` : undefined;
 
   return (
     <div className="space-y-1">
@@ -27,13 +20,23 @@ export function Input({
       )}
       <input
         id={inputId}
-        className={`block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder-slate-500 focus-visible:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed ${
-          error ? 'border-red-500 focus-visible:ring-red-500' : ''
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        className={`block w-full rounded-lg border bg-white px-3 py-2 text-slate-900 placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:cursor-not-allowed disabled:bg-slate-100 ${
+          error ? "border-red-500" : "border-slate-300"
         } ${className}`}
         {...props}
       />
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {helperText && <p className="text-sm text-slate-500">{helperText}</p>}
+      {error && (
+        <p id={`${inputId}-error`} className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {helperText && !error && (
+        <p id={`${inputId}-help`} className="text-sm text-slate-600">
+          {helperText}
+        </p>
+      )}
     </div>
   );
 }

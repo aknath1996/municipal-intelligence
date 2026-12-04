@@ -26,6 +26,8 @@ wheels/
 # Frontend
 frontend/node_modules/
 frontend/.next/
+frontend/.test-build/
+frontend/*.tsbuildinfo
 frontend/.turbo/
 frontend/dist/
 

@@ -1,0 +1,38 @@
+import { SiteHeader } from "./site-header";
+import { SampleBanner } from "../business/sample-banner";
+
+interface AppShellProps {
+  title?: string;
+  subtitle?: string;
+  children: React.ReactNode;
+  showBanner?: boolean;
+}
+
+export function AppShell({ title, subtitle, children, showBanner = true }: AppShellProps) {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:shadow"
+      >
+        Skip to content
+      </a>
+      <SiteHeader />
+      <main id="main" className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+        {title && (
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">{title}</h1>
+            {subtitle && <p className="mt-1 text-slate-600">{subtitle}</p>}
+          </div>
+        )}
+        {showBanner && <SampleBanner />}
+        {children}
+      </main>
+      <footer className="border-t border-slate-200 bg-white">
+        <div className="mx-auto max-w-5xl px-4 py-5 text-sm text-slate-500 sm:px-6">
+          © {new Date().getFullYear()} MinLane. Public commercial records only. No consumer data.
+        </div>
+      </footer>
+    </div>
+  );
+}

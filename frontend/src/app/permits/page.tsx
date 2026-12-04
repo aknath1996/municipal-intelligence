@@ -1,10 +1,10 @@
-import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { PermitBrowser } from '@/components/business/permit-browser';
+import { AppShell } from "@/components/layout/app-shell";
+import { Browse } from "@/components/business/browse";
 
 export default function PermitsPage() {
   return (
-    <DashboardLayout>
-      <PermitBrowser />
-    </DashboardLayout>
+    <AppShell title="Browse all projects" subtitle="Search every record we have extracted.">
+      <Browse />
+    </AppShell>
   );
 }
