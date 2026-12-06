@@ -77,6 +77,8 @@ class ProjectTable(Base):
         DateTime(timezone=True), nullable=True
     )
     signal_filing_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    signal_check: Mapped[str | None] = mapped_column(String, nullable=True)
+    other_building_permits: Mapped[int] = mapped_column(Integer, default=0)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -118,6 +120,7 @@ class PermitFilingTable(Base):
     source_url: Mapped[str] = mapped_column(Text)
     tdlr_parties: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     tdlr_schedule: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    parcel_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     project: Mapped["ProjectTable | None"] = relationship(back_populates="permit_filings")
@@ -136,6 +139,7 @@ class TradeLeadTable(Base):
 
     estimated_scope_summary: Mapped[str] = mapped_column(Text, default="")
     source_filing_ids: Mapped[str] = mapped_column(Text, default="")  # JSON-encoded list[str]
+    same_parcel_permit: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

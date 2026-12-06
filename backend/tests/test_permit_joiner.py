@@ -370,10 +370,131 @@ def test_completed_registration_raises_no_early_leads():
         projects, leads = join_permits_into_projects([finished], as_of=NOW)
 
         assert leads == [], status
-        assert projects[0].signal_filing_id is None
+        assert projects[0].signal_filing_id == "tabs"
+        assert projects[0].signal_check == "CLOSED"
 
     live = _tdlr("live", days_ago=20).model_copy(update={"status": "Project Registered"})
     closed = _tdlr("closed", days_ago=2).model_copy(update={"status": "Project Closed"})
     projects, leads = join_permits_into_projects([live, closed], as_of=NOW)
     assert projects[0].signal_filing_id == "live"
     assert leads and "registered with TDLR 20 days ago" in leads[0].estimated_scope_summary
+
+
+def test_lead_records_need_checking_by_status():
+    def lead_project(status):
+        building = _with_status(_filing("pb", "Commercial Building Permit", is_building_permit=True, days_ago=10), status)
+        projects, leads = join_permits_into_projects([building], as_of=NOW)
+        return projects[0].signal_check, len(leads)
+
+    assert lead_project("Issued") == (None, 3)
+    assert lead_project("Incomplete Submittal") == ("INCOMPLETE", 3)
+    assert lead_project("Hold note in city record") == ("CITY_HOLD", 3)
+    # Unknown statuses fail closed: the lead stays, but must be verified first.
+    assert lead_project("Expired - Inactive") == ("UNRECOGNIZED_STATUS", 3)
+
+
+def test_address_without_street_suffix_joins_its_only_suffixed_spelling():
+    building = _filing("pb", "Commercial Building Permit", is_building_permit=True, days_ago=10, address="3102 Oak Lawn Ave")
+    hvac = _filing("pm", "Mechanical", trade="COMMERCIAL_HVAC", days_ago=5, address="3102 OAK LAWN")
+    other_street = _filing("pp", "Plumbing", trade="PLUMBING", days_ago=5, address="3102 Oak Lawn Dr")
+
+    projects, leads = join_permits_into_projects([building, hvac], as_of=NOW)
+    assert {lead.trade for lead in leads} == {"ELECTRICAL_UPGRADE", "PLUMBING"}
+    # Each spelling keeps its own project id, so saved jobs never move.
+    assert {p.normalized_address_key for p in projects} == {"3102 oak lawn ave", "3102 oak lawn"}
+
+    # Two suffixed spellings ("Ave" and "Dr") may be different streets: nothing is merged.
+    projects, leads = join_permits_into_projects([building, hvac, other_street], as_of=NOW)
+    assert {lead.trade for lead in leads} == {"COMMERCIAL_HVAC", "ELECTRICAL_UPGRADE", "PLUMBING"}
+    assert {p.normalized_address_key for p in projects} == {"3102 oak lawn ave", "3102 oak lawn", "3102 oak lawn dr"}
+
+    # Works in both directions: a suffixless building permit sees a trade filed with the suffix.
+    reverse = [building.model_copy(update={"raw_street_address": "3102 OAK LAWN", "normalized_address_key": "3102 oak lawn"}),
+               hvac.model_copy(update={"raw_street_address": "3102 Oak Lawn Ave", "normalized_address_key": "3102 oak lawn ave"})]
+    _, leads = join_permits_into_projects(reverse, as_of=NOW)
+    assert {lead.trade for lead in leads} == {"ELECTRICAL_UPGRADE", "PLUMBING"}
+
+
+def test_same_parcel_trade_permit_at_another_address_is_flagged_not_assumed():
+    building = _filing("pb", "Commercial Building Permit", is_building_permit=True, days_ago=10).model_copy(
+        update={"parcel_key": "SUBDIVISION|1|2"}
+    )
+    neighbor_hvac = _filing("pm", "Mechanical", trade="COMMERCIAL_HVAC", days_ago=4, address="3280 N Sylvania Ave").model_copy(
+        update={"parcel_key": "SUBDIVISION|1|2"}
+    )
+    earlier = neighbor_hvac.model_copy(update={"filing_id": "old", "external_permit_number": "old", "filed_date": NOW - timedelta(days=30)})
+
+    _, leads = join_permits_into_projects([building, neighbor_hvac, earlier], as_of=NOW)
+
+    by_trade = {lead.trade: lead for lead in leads}
+    assert set(by_trade) == {"COMMERCIAL_HVAC", "ELECTRICAL_UPGRADE", "PLUMBING"}
+    assert by_trade["COMMERCIAL_HVAC"].same_parcel_permit == {
+        "permit_number": "pm",
+        "address": "3280 N Sylvania Ave",
+        "filed_date": (NOW - timedelta(days=4)).date().isoformat(),
+        "source_url": neighbor_hvac.source_url,
+    }
+    assert by_trade["PLUMBING"].same_parcel_permit is None
+
+
+def test_other_live_building_permits_at_the_address_are_counted():
+    permits = [
+        _filing("a", "Commercial Building Permit", is_building_permit=True, days_ago=40),
+        _filing("b", "Commercial Building Permit", is_building_permit=True, days_ago=10),
+        _with_status(_filing("c", "Commercial Building Permit", is_building_permit=True, days_ago=20), "Void"),
+        _filing("d", "Commercial Building Permit", is_building_permit=True, days_ago=400),
+    ]
+
+    projects, _ = join_permits_into_projects(permits, as_of=NOW)
+
+    assert projects[0].signal_filing_id == "b"
+    assert projects[0].other_building_permits == 1
+
+
+def test_only_records_confirmed_this_run_can_raise_leads():
+    older = _filing("older", "Commercial Building Permit", is_building_permit=True, days_ago=30)
+    stored_newer = _filing("newer", "Commercial Building Permit", is_building_permit=True, days_ago=10)
+
+    projects, leads = join_permits_into_projects(
+        [older, stored_newer], as_of=NOW, confirmed_ids={"older"}, lead_eligible_ids={"older"}
+    )
+    # The newest live record wasn't returned by the source: never fall back to an older one.
+    assert leads == []
+    assert (projects[0].signal_filing_id, projects[0].signal_check) == ("newer", "UNCONFIRMED")
+
+    # Rechecked by number (confirmed) but outside the fetch window: shown as current, raises nothing.
+    projects, leads = join_permits_into_projects(
+        [older, stored_newer], as_of=NOW, confirmed_ids={"older", "newer"}, lead_eligible_ids={"older"}
+    )
+    assert leads == []
+    assert projects[0].signal_check is None
+
+
+def test_building_permit_older_than_the_window_does_not_block_a_newer_registration():
+    old_permit = _filing("old", "Commercial Building Permit", is_building_permit=True, days_ago=400)
+    projects, leads = join_permits_into_projects([old_permit, _tdlr("tabs", days_ago=5)], as_of=NOW)
+
+    assert projects[0].signal_filing_id == "tabs"
+    assert {lead.lead_stage for lead in leads} == {LeadStage.EARLY_TDLR_REGISTRATION}
+
+    # A building permit inside the window still supersedes the registration.
+    recent = _filing("recent", "Commercial Building Permit", is_building_permit=True, days_ago=20)
+    projects, leads = join_permits_into_projects([old_permit, recent, _tdlr("tabs", days_ago=5)], as_of=NOW)
+    assert projects[0].signal_filing_id == "recent"
+    assert {lead.lead_stage for lead in leads} == {LeadStage.MISSING_TRADE_PERMIT}
+
+
+def test_window_edge_uses_calendar_days_like_the_fetch_window():
+    now = datetime(2026, 12, 6, 15, 25, tzinfo=timezone.utc)
+    # Filed late on Jun 8: 180 elapsed days, but 181 calendar days, so outside a 180-day fetch.
+    permit = _filing("old", "Commercial Building Permit", is_building_permit=True).model_copy(
+        update={"filed_date": datetime(2026, 6, 8, 21, 2, tzinfo=timezone.utc)}
+    )
+    registration = _tdlr("tabs", days_ago=0).model_copy(update={"filed_date": datetime(2026, 12, 1, 16, 1, tzinfo=timezone.utc)})
+
+    projects, leads = join_permits_into_projects(
+        [permit, registration], as_of=now, confirmed_ids={"tabs"}, lead_eligible_ids={"tabs"}
+    )
+
+    assert projects[0].signal_filing_id == "tabs"
+    assert {lead.lead_stage for lead in leads} == {LeadStage.EARLY_TDLR_REGISTRATION}

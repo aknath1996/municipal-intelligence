@@ -54,6 +54,19 @@ _STREET_SUFFIX_MAP = {
 
 _WORD_PATTERN = re.compile(r"[a-z0-9]+")
 
+# Canonical street suffixes as they appear in normalized keys.
+_STREET_SUFFIXES = frozenset(_STREET_SUFFIX_MAP.values()) | {
+    "way", "loop", "path", "run", "pass", "row", "walk", "xing", "cv", "plz", "aly", "pt", "pike", "tpke",
+}
+
+
+def street_suffix_base(normalized_key: str) -> str | None:
+    """The key without its street suffix ("3102 oak lawn ave" -> "3102 oak lawn"), or None if it has none."""
+    words = normalized_key.split()
+    if len(words) >= 3 and words[0][0].isdigit() and words[-1] in _STREET_SUFFIXES:
+        return " ".join(words[:-1])
+    return None
+
 
 def normalize_address(raw_address: str) -> str:
     """

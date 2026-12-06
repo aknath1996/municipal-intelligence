@@ -66,6 +66,13 @@ _CITY_STATE_ZIP = re.compile(r"^(?P<city>.+?),\s*(?P<state>[A-Z]{2})\s+(?P<zip>\
 _TAG = re.compile(r"<[^>]+>")
 
 
+def _status_label(code: object) -> Optional[str]:
+    """Known TABS label; an unmapped code stays visible (and unrecognized) instead of becoming 'no status'."""
+    if code is None or code == "":
+        return None
+    return _STATUS_LABELS.get(code) or f"TDLR status code {code}"
+
+
 def _clean(fragment: str) -> str:
     return " ".join(html.unescape(_TAG.sub(" ", fragment)).split())
 
@@ -124,6 +131,8 @@ def parse_project_detail(page: str) -> dict:
             except ValueError:
                 continue
 
+    current_status = _dd_values(page, "Current Status")
+
     return {
         "street": street,
         "city": city,
@@ -133,6 +142,7 @@ def parse_project_detail(page: str) -> dict:
         "area_sqft": area,
         "tdlr_parties": parties,
         "tdlr_schedule": schedule,
+        "status": current_status[0] if current_status and current_status[0] else None,
     }
 
 
@@ -270,7 +280,7 @@ class TdlrTabsConnector:
                     permit_type_raw=f"TDLR TABS Registration - {work_type}",
                     trade=None,
                     is_building_permit=False,
-                    status=_STATUS_LABELS.get(row.get("ProjectStatus")),
+                    status=_status_label(row.get("ProjectStatus")),
                     filed_date=created,
                     raw_street_address=detail["street"],
                     normalized_address_key=normalized,
@@ -288,3 +298,22 @@ class TdlrTabsConnector:
                 )
             )
         return filings
+
+    def recheck(self, filings: list[PermitFiling]) -> list[PermitFiling]:
+        """
+        Current status from each registration's public detail page, bypassing
+        the cache (saved/in-progress leads older than the search window).
+        Registrations whose page can't be read or shows no status are left out.
+        """
+        rechecked = []
+        for filing in filings:
+            self.detail_requests += 1
+            try:
+                response = self._client.get(f"{DETAIL_URL}/{filing.external_permit_number}")
+                response.raise_for_status()
+            except httpx.HTTPError:
+                continue
+            status = parse_project_detail(response.text)["status"]
+            if status:
+                rechecked.append(filing.model_copy(update={"status": status}))
+        return rechecked

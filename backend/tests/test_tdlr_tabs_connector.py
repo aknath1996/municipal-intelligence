@@ -4,6 +4,7 @@ import pytest
 
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector, parse_project_detail
 from municipal_intel.domain.errors import PortalError
+from municipal_intel.domain.models import PermitFiling, PermitSourceSystem
 
 # Trimmed from https://www.tdlr.texas.gov/TABS/Search/Project/TABS2027007377 (2026-12-05).
 DETAIL_HTML = """
@@ -83,6 +84,7 @@ def test_parse_project_detail_extracts_project_facts_without_personal_contacts()
         "area_sqft": 961.0,
         "tdlr_parties": {},
         "tdlr_schedule": {},
+        "status": None,
     }
 
 
@@ -158,3 +160,26 @@ def test_fetch_permits_rejects_unexpected_search_shape():
 
     with pytest.raises(PortalError):
         TdlrTabsConnector(client=_BadClient([], {})).fetch_permits(since=date.today())
+
+
+def test_unmapped_status_codes_stay_visible_and_recheck_reads_the_current_status():
+    from municipal_intel.adapters.connectors.tdlr_tabs import _status_label
+
+    assert _status_label(3007) == "Project Closed"
+    assert _status_label(3099) == "TDLR status code 3099"
+    assert _status_label(None) is None
+
+    page = DETAIL_HTML + "<dl><dt>Current Status:</dt><dd>Project Closed</dd></dl>"
+    client = _FakeClient([], {"TABS1": page, "TABS2": DETAIL_HTML})
+    connector = TdlrTabsConnector(client=client)
+    filing = PermitFiling(
+        filing_id="TDLR_TABS:TABS1", source=PermitSourceSystem.TDLR_TABS, external_permit_number="TABS1",
+        permit_type_raw="TDLR TABS Registration - New Construction", status="Project Registered",
+        raw_street_address="1 Main St", normalized_address_key="1 main st", city="Dallas",
+        source_url="https://www.tdlr.texas.gov/TABS/Search/Project/TABS1",
+    )
+    no_status = filing.model_copy(update={"filing_id": "TDLR_TABS:TABS2", "external_permit_number": "TABS2"})
+
+    rechecked = connector.recheck([filing, no_status])
+
+    assert [(f.filing_id, f.status) for f in rechecked] == [("TDLR_TABS:TABS1", "Project Closed")]

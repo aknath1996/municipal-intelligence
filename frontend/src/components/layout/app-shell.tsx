@@ -41,6 +41,9 @@ export function AppShell({ title, subtitle, children, showBanner = true }: AppSh
             <Link href="/privacy" className="hover:text-slate-700 hover:underline">
               Privacy
             </Link>
+            <Link href="/data-limitations" className="hover:text-slate-700 hover:underline">
+              Data limitations
+            </Link>
             <a href={`mailto:${LEGAL.contactEmail}`} className="hover:text-slate-700 hover:underline">
               Corrections &amp; removal requests
             </a>

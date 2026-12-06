@@ -85,7 +85,17 @@ export const TradeLeadSchema = z.object({
   trade: z.enum(TRADES),
   priority_score: z.number().int().min(1).max(100),
   summary: z.string(),
+  /** A permit for this trade filed on the same parcel under another address (Fort Worth). */
+  same_parcel_permit: z.object({
+    permit_number: z.string(),
+    address: z.string(),
+    filed_date: z.string().date(),
+    source_url: z.string(),
+  }).optional(),
 });
+
+/** Why the lead's own record needs checking first (backend engine/permit_status.py). */
+export const SIGNAL_CHECKS = ["INCOMPLETE", "CITY_HOLD", "UNRECOGNIZED_STATUS", "CLOSED", "UNCONFIRMED"] as const;
 
 export const EvidenceSchema = z.object({
   filing_id: z.string(),
@@ -149,6 +159,9 @@ export const LeadProjectSchema = z.object({
   signal_source_url: z.string().nullable(),
   /** Status the source lists for the record behind the lead (null when the source has none). */
   signal_status: z.string().nullable(),
+  signal_check: z.enum(SIGNAL_CHECKS).nullable(),
+  /** Other live building permits at this address in the lead window (multi-tenant sites). */
+  other_building_permits: z.number().int().min(0),
   status: z.enum(LEAD_STATUSES),
   first_seen: z.string().nullable(),
   latitude: z.number().nullable(),

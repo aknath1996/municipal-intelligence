@@ -9,7 +9,7 @@ export function isNextFiveCandidate(lead: LeadProject, now: Date): boolean {
   const age = recordAge(lead.signal_date, now);
   return lead.status === "NEW"
     && lead.stage !== "NEW_COMMERCIAL_PERMIT"
-    && !needsVerification(lead.signal_status)
+    && !needsVerification(lead)
     && NEXT_FIVE_CITIES.some((city) => city === lead.jurisdiction)
     && lead.priority >= ALERT_THRESHOLD
     && age !== null && age < NEXT_FIVE_RECORD_DAYS;

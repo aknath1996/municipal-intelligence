@@ -28,6 +28,8 @@ const row = (over: Partial<ProjectRow> = {}): ProjectRow => ({
   contractor_raw: null,
   building_permit_filed_date: new Date("2026-11-27T00:00:00Z"),
   signal_filing_id: null,
+  signal_check: null,
+  other_building_permits: 0,
   priority: 85,
   stage: "MISSING_TRADE_PERMIT",
   status: null,
@@ -110,6 +112,7 @@ describe("assembleProject", () => {
       jurisdiction: "Fort Worth, TX",
       building_permit_filed_date: new Date("2026-11-30T00:00:00Z"),
       signal_filing_id: "live",
+      signal_check: "INCOMPLETE",
     });
     const live = filing({
       filing_id: "live", source: "CITY_OPEN_DATA", is_building_permit: true, external_permit_number: "PB26-15661",
@@ -153,7 +156,10 @@ describe("assembleProject", () => {
     assert.match(guidance.detail, /"Incomplete Submittal"/);
   });
   it("titles Dallas jobs by the applicant's description without staff routing or hold notes", () => {
-    const dallas = (description: string) => assembleProject(row({ signal_filing_id: "b" }), [
+    const dallas = (description: string) => assembleProject(row({
+      signal_filing_id: "b",
+      signal_check: /do not issue/i.test(description) ? "CITY_HOLD" : null,
+    }), [
       filing({
         filing_id: "b", is_building_permit: true, permit_type_raw: "Commercial New Construction Permit",
         filed_date: row().building_permit_filed_date, work_description: description,
@@ -173,6 +179,32 @@ describe("assembleProject", () => {
     const long = dallas(`MCR ${"Interior renovation of existing space ".repeat(5)}`);
     assert.ok(long.title.length <= 101 && long.title.endsWith("…"), long.title);
     assert.equal(dallas("QTEAM MEETING 3.10.2026").title, "Commercial New Construction");
+  });
+  it("follows the backend's check on the lead's own record before any timing rule", () => {
+    const lead = assembleProject(row({ signal_filing_id: "b" }), [
+      filing({ filing_id: "b", is_building_permit: true, filed_date: row().building_permit_filed_date, status: "Void" }),
+    ]);
+    const timed = { ...lead, timing: { COMMERCIAL_HVAC: { median: 72, p75: 86 }, PLUMBING: { median: 46, p75: 70 } } };
+    assert.equal(outreachGuidance(timed, 1).action, "Call first");
+    assert.equal(outreachGuidance({ ...timed, signal_check: "CLOSED" }, 1).action, "Deprioritize");
+    assert.match(outreachGuidance({ ...timed, signal_check: "CLOSED" }, 1).detail, /"Void"/);
+    assert.equal(outreachGuidance({ ...timed, signal_check: "UNCONFIRMED" }, 1).action, "Verify first");
+    assert.match(outreachGuidance({ ...timed, signal_check: "UNRECOGNIZED_STATUS" }, 1).detail, /don't recognize/);
+
+    const parcel = assembleProject(row({
+      signal_filing_id: "b",
+      other_building_permits: 2,
+      trades: [{
+        lead_id: "x:COMMERCIAL_HVAC", trade: "COMMERCIAL_HVAC", priority_score: 90, summary: "",
+        same_parcel_permit: { permit_number: "PM26-1", address: "3280 N SYLVANIA AVE", filed_date: "2026-12-01", source_url: "https://data.fortworthtexas.gov/" },
+      }, { lead_id: "x:PLUMBING", trade: "PLUMBING", priority_score: 90, summary: "", same_parcel_permit: null }],
+    }), []);
+    assert.equal(LeadProjectSchema.safeParse(parcel).success, true);
+    assert.equal(parcel.other_building_permits, 2);
+    assert.equal(parcel.trades[1].same_parcel_permit, undefined);
+    const guidance = outreachGuidance({ ...parcel, timing: timed.timing }, 1);
+    assert.equal(guidance.action, "Verify first");
+    assert.match(guidance.detail, /HVAC permit \(PM26-1\) was filed on the same parcel at 3280 N SYLVANIA AVE/);
   });
   it("uses the TDLR project name for the headline of a registration lead", () => {
     const lead = assembleProject(early, [
@@ -469,8 +501,14 @@ describe("inbox workflow (sample gateway)", () => {
         { ...base, project_id: "out-of-pilot", jurisdiction: "Frisco, TX", signal_date: recentDate },
         { ...base, project_id: "weak", priority: 79, signal_date: recentDate },
         { ...base, project_id: "worked", status: "SAVED", signal_date: recentDate },
-        { ...base, project_id: "incomplete-application", signal_date: recentDate, signal_status: "Incomplete Submittal" },
-        { ...base, project_id: "dallas-hold-note", signal_date: recentDate, signal_status: "Hold note in city record" },
+        { ...base, project_id: "incomplete-application", signal_date: recentDate, signal_check: "INCOMPLETE" as const },
+        { ...base, project_id: "unrecognized-status", signal_date: recentDate, signal_check: "UNRECOGNIZED_STATUS" as const },
+        {
+          ...base, project_id: "same-parcel", signal_date: recentDate,
+          trades: base.trades.map((t) => ({
+            ...t, same_parcel_permit: { permit_number: "PP1", address: "1 Next Door St", filed_date: "2026-12-01", source_url: "" },
+          })),
+        },
       ], ["PLUMBING"], { preset: "next5" });
       assert.deepEqual(results.map((l) => l.project_id), recent.map((l) => l.project_id));
       assert.ok(results.every((l) => l.trades.length === 1 && l.trades[0].trade === "PLUMBING"));

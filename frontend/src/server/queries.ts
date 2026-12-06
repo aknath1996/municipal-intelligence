@@ -1,7 +1,7 @@
 import "server-only";
 import { PoolClient } from "pg";
 import { NEXT_FIVE_CITIES, NEXT_FIVE_LIMIT, NEXT_FIVE_RECORD_DAYS } from "@/lib/next-five";
-import { ALERT_THRESHOLD, DFW_TIME_ZONE, TRADE_PERMIT_TIMING, VERIFY_FIRST_STATUSES } from "@/lib/priority";
+import { ALERT_THRESHOLD, DFW_TIME_ZONE, TRADE_PERMIT_TIMING } from "@/lib/priority";
 import {
   Account,
   CoverageCity,
@@ -194,7 +194,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
   const { rows } = await db.query<ProjectRow & { total: string }>(
     `WITH lead_rows AS (
         SELECT l.lead_id, l.project_id, l.trade, l.priority_score, l.lead_stage,
-               l.estimated_scope_summary, tl.created_at AS linked_at
+               l.estimated_scope_summary, l.same_parcel_permit, tl.created_at AS linked_at
           FROM trade_leads l
           JOIN tenant_trade_leads tl ON tl.lead_id = l.lead_id
          WHERE tl.tenant_id = $1::uuid
@@ -207,9 +207,11 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
                max(priority_score)::int AS priority,
                min(lead_stage) AS stage,
                min(linked_at) AS first_seen,
+               bool_or(same_parcel_permit IS NOT NULL) AS same_parcel_flag,
                json_agg(json_build_object(
                    'lead_id', lead_id, 'trade', trade,
-                   'priority_score', priority_score, 'summary', estimated_scope_summary
+                   'priority_score', priority_score, 'summary', estimated_scope_summary,
+                   'same_parcel_permit', same_parcel_permit
                )) AS trades
           FROM lead_rows
          GROUP BY project_id
@@ -217,6 +219,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
      SELECT g.project_id, g.priority, g.stage, g.trades, g.first_seen, s.status, s.updated_at AS status_updated_at,
             p.canonical_address, p.jurisdiction, p.zip_code, p.latest_valuation_usd,
             p.latest_area_sqft, p.contractor_raw, p.building_permit_filed_date, p.signal_filing_id,
+            p.signal_check, p.other_building_permits,
             p.latitude, p.longitude,
             count(*) OVER () AS total
        FROM grouped g
@@ -257,14 +260,14 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
         AND CASE $15::text
           WHEN 'research' THEN g.stage = 'EARLY_TDLR_REGISTRATION'
           WHEN 'call' THEN g.stage = 'MISSING_TRADE_PERMIT' AND outreach.has_all_timings
-            AND NOT (lower(btrim(coalesce(sf.status, ''))) = ANY($17::text[]))
+            AND p.signal_check IS NULL AND NOT g.same_parcel_flag
             AND timezone($13, now())::date - signal.record_date BETWEEN 0 AND outreach.earliest_median
           ELSE true
         END
         AND ($11::text[] IS NULL OR (
              p.jurisdiction = ANY($11::text[])
              AND g.stage IN ('MISSING_TRADE_PERMIT', 'EARLY_TDLR_REGISTRATION')
-             AND NOT (lower(btrim(coalesce(sf.status, ''))) = ANY($17::text[]))
+             AND p.signal_check IS NULL AND NOT g.same_parcel_flag
              AND signal.record_date > timezone($13, now())::date - $12::int
              AND signal.record_date <= timezone($13, now())::date))
       ORDER BY CASE WHEN $11::text[] IS NOT NULL THEN signal.record_date END DESC NULLS LAST,
@@ -287,7 +290,6 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       f.minAreaSqft ?? null,
       f.outreach ?? null,
       TRADE_PERMIT_TIMING,
-      VERIFY_FIRST_STATUSES,
     ]
   );
 

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import func, insert, or_, text
+from sqlalchemy import func, insert, inspect, or_, text
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
@@ -70,6 +70,11 @@ def compute_trade_timing(rows, min_samples: int) -> dict[tuple[str, str], tuple[
             values.sort()
             result[key] = (round(_percentile(values, 0.5), 1), round(_percentile(values, 0.75), 1), len(values))
     return result
+
+
+def _utc(value: Optional[datetime]) -> Optional[datetime]:
+    """SQLite drops time zones; stored timestamps are UTC."""
+    return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
 
 
 def _bulk_upsert(session: Session, table: type, key: str, rows: list[dict]) -> None:
@@ -150,6 +155,8 @@ class MetroRepository:
                         "contractor_raw": project.contractor_raw,
                         "building_permit_filed_date": project.building_permit_filed_date,
                         "signal_filing_id": project.signal_filing_id,
+                        "signal_check": project.signal_check,
+                        "other_building_permits": project.other_building_permits,
                         "created_at": project.created_at,
                         "updated_at": project.updated_at,
                     }
@@ -184,6 +191,7 @@ class MetroRepository:
                         "project_name": filing.project_name,
                         "tdlr_parties": filing.tdlr_parties,
                         "tdlr_schedule": filing.tdlr_schedule,
+                        "parcel_key": filing.parcel_key,
                         "source_url": filing.source_url,
                         "ingested_at": filing.ingested_at,
                     }
@@ -207,6 +215,7 @@ class MetroRepository:
                         "days_since_building_permit": lead.days_since_building_permit,
                         "estimated_scope_summary": lead.estimated_scope_summary,
                         "source_filing_ids": json.dumps(lead.source_filing_ids),
+                        "same_parcel_permit": lead.same_parcel_permit,
                         "is_active": lead.is_active,
                         "created_at": lead.created_at,
                         "updated_at": lead.updated_at,
@@ -216,6 +225,56 @@ class MetroRepository:
             )
 
             session.commit()
+
+    def stored_filings(self, cities: set[str]) -> list[tuple[Optional[str], PermitFiling]]:
+        """(project_id, filing) for every stored filing in these cities ("Fort Worth"), so a run judges each address on its full history."""
+        if not cities:
+            return []
+        with self._session_factory() as session:
+            rows = session.query(PermitFilingTable).filter(PermitFilingTable.city.in_(cities)).all()
+            return [
+                (row.project_id, PermitFiling(
+                    filing_id=row.filing_id,
+                    source=PermitSourceSystem(row.source),
+                    external_permit_number=row.external_permit_number,
+                    permit_type_raw=row.permit_type_raw,
+                    trade=row.trade,
+                    is_building_permit=row.is_building_permit,
+                    status=row.status,
+                    filed_date=_utc(row.filed_date),
+                    raw_street_address=row.raw_street_address,
+                    normalized_address_key=row.normalized_address_key,
+                    city=row.city,
+                    state=row.state,
+                    zip_code=row.zip_code,
+                    valuation_usd=row.valuation_usd,
+                    area_sqft=row.area_sqft,
+                    contractor_raw=row.contractor_raw,
+                    work_description=row.work_description,
+                    project_name=row.project_name,
+                    tdlr_parties=row.tdlr_parties,
+                    tdlr_schedule=row.tdlr_schedule,
+                    parcel_key=row.parcel_key,
+                    source_url=row.source_url,
+                    ingested_at=_utc(row.ingested_at),
+                ))
+                for row in rows
+            ]
+
+    def tracked_project_ids(self) -> set[str]:
+        """
+        Projects some company has Saved or is working (Contacted/Bidding).
+        The ingestion role can't read tenant data, so Postgres answers through
+        municipal_tracked_project_ids(), which returns project ids only.
+        """
+        with self._session_factory() as session:
+            if session.get_bind().dialect.name == "postgresql":
+                sql = "SELECT project_id FROM municipal_tracked_project_ids()"
+            elif inspect(session.get_bind()).has_table("tenant_project_status"):
+                sql = "SELECT DISTINCT project_id FROM tenant_project_status WHERE status IN ('SAVED','CONTACTED','BIDDING')"
+            else:
+                return set()
+            return {row[0] for row in session.execute(text(sql))}
 
     def upsert_tenant(
         self,

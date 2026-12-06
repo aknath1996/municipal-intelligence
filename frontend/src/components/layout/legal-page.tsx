@@ -12,8 +12,9 @@ export function LegalPage({ title, updated, children }: { title: string; updated
         {children}
       </div>
       <footer className="border-t border-slate-200 pt-4 text-sm text-slate-500">
-        See also <Link href="/terms" className="text-primary-700 underline">Terms of Service</Link> and{" "}
-        <Link href="/privacy" className="text-primary-700 underline">Privacy Policy</Link>.
+        See also <Link href="/terms" className="text-primary-700 underline">Terms of Service</Link>,{" "}
+        <Link href="/privacy" className="text-primary-700 underline">Privacy Policy</Link> and{" "}
+        <Link href="/data-limitations" className="text-primary-700 underline">Data limitations</Link>.
       </footer>
     </article>
   );

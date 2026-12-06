@@ -52,23 +52,37 @@ interface OutreachGuidance {
 }
 
 /**
- * Source statuses (compared case-insensitively) that keep a lead at "Verify first"
- * and out of Call first / My Next 5. Backend counterpart: engine/permit_status.py.
+ * Why the lead's own record needs checking first (backend engine/permit_status.py
+ * CHECK_*, stored as projects.signal_check). Any check keeps the lead out of
+ * Call first and My Next 5.
  */
-const VERIFY_FIRST_DETAILS: Record<string, string> = {
-  "incomplete submittal":
-    'The city lists this building permit application as "Incomplete Submittal". Confirm the project is moving before you quote.',
-  "hold note in city record":
-    "The city's permit description says not to issue or process it yet. Confirm the project is moving before you quote.",
-};
-export const VERIFY_FIRST_STATUSES = Object.keys(VERIFY_FIRST_DETAILS);
-
-function verifyFirstDetail(status: string | null | undefined): string | undefined {
-  return VERIFY_FIRST_DETAILS[(status ?? "").trim().toLowerCase()];
+function signalCheckGuidance(project: LeadProject): OutreachGuidance | undefined {
+  const status = project.signal_status?.trim();
+  switch (project.signal_check) {
+    case "CLOSED":
+      return { action: "Deprioritize", detail: `The source now lists this record as "${status}". No work is expected under it.` };
+    case "INCOMPLETE":
+      return { action: "Verify first", detail: `The city lists this building permit application as "${status}". Confirm the project is moving before you quote.` };
+    case "CITY_HOLD":
+      return { action: "Verify first", detail: "The city's permit description says not to issue or process it yet. Confirm the project is moving before you quote." };
+    case "UNRECOGNIZED_STATUS":
+      return { action: "Verify first", detail: `The source lists a status we don't recognize ("${status}"). Check the source before you quote.` };
+    case "UNCONFIRMED":
+      return { action: "Verify first", detail: "This record wasn't in the latest source data we checked, so its current status is unknown. Check the source before you quote." };
+  }
+  const nearby = project.trades.find((t) => t.same_parcel_permit);
+  if (nearby?.same_parcel_permit) {
+    const { permit_number, address } = nearby.same_parcel_permit;
+    return {
+      action: "Verify first",
+      detail: `A ${TRADE_LABELS[nearby.trade]} permit (${permit_number}) was filed on the same parcel at ${address}. It may cover this job.`,
+    };
+  }
+  return undefined;
 }
 
-export function needsVerification(status: string | null | undefined): boolean {
-  return verifyFirstDetail(status) !== undefined;
+export function needsVerification(project: LeadProject): boolean {
+  return signalCheckGuidance(project) !== undefined;
 }
 
 function daysSince(iso: string | null, now: Date): number | null {
@@ -77,6 +91,9 @@ function daysSince(iso: string | null, now: Date): number | null {
 }
 
 export function outreachGuidance(project: LeadProject, age: number | null): OutreachGuidance {
+  const check = signalCheckGuidance(project);
+  if (check) return check;
+
   if (project.stage === "EARLY_TDLR_REGISTRATION") {
     return {
       action: "Research first",
@@ -90,9 +107,6 @@ export function outreachGuidance(project: LeadProject, age: number | null): Outr
       detail: "Ask the project team if they still need your trade before spending time on a quote.",
     };
   }
-
-  const statusDetail = verifyFirstDetail(project.signal_status);
-  if (statusDetail) return { action: "Verify first", detail: statusDetail };
 
   const timings = project.trades.flatMap(({ trade }) => {
     const timing = project.timing?.[trade] ?? (project.jurisdiction === "Dallas, TX" ? TRADE_PERMIT_TIMING[trade] : undefined);

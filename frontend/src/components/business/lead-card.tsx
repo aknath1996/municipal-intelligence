@@ -153,6 +153,21 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
           {lead.signal_source === "APPRAISAL_DISTRICT" && (
             <p className="mt-1.5 text-xs text-slate-600">Appraisal district records can appear weeks after the city permit date.</p>
           )}
+          {lead.other_building_permits > 0 && (
+            <p className="mt-1.5 text-xs text-slate-600">
+              {lead.other_building_permits === 1 ? "1 other active building permit is" : `${lead.other_building_permits} other active building permits are`}{" "}
+              on file at this address. Trade permits here may belong to another job at the same address.
+            </p>
+          )}
+          {lead.trades.filter((t) => t.same_parcel_permit).map(({ trade, same_parcel_permit: p }) => p && (
+            <p key={trade} className="mt-1.5 text-xs text-slate-600">
+              {TRADE_LABELS[trade]} permit {p.permit_number} was filed on the same parcel at {p.address} (
+              <time dateTime={p.filed_date}>{formatDate(p.filed_date)}</time>). It may cover this job.{" "}
+              <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
+                Source<span className="sr-only"> for {p.permit_number} (opens in new tab)</span>
+              </a>
+            </p>
+          ))}
         </section>
 
         {schedule && (
@@ -384,7 +399,10 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
               </ol>
               <p className="mt-2 text-xs text-slate-500">
                 From public records; may be incomplete or out of date. Not affiliated with any city or TDLR.
-                Verify before you bid.
+                Verify before you bid.{" "}
+                <a href="/data-limitations" className="font-medium text-primary-700 underline underline-offset-2">
+                  What our data can and can&apos;t tell you
+                </a>
               </p>
             </section>
           </div>

@@ -165,3 +165,30 @@ def test_composite_permit_number_and_extra_filter_for_arlington_style_layers():
     params = client.calls[0][1]
     assert params["where"].endswith("AND (WORKDESC IN ('New Construction'))")
     assert params["orderByFields"] == "FOLDERYEAR ASC"
+
+def test_parcel_key_needs_every_part_and_recheck_finds_permits_by_number_outside_any_window():
+    connector, client = _connector([])
+    connector.fields["parcel_parts"] = ["B1_LEGAL_DESC", "B1_BLOCK", "B1_LOT"]
+    old = TODAY_MS - 400 * 86_400_000
+    full = dict(FW_BUILDING, File_Date=old, Current_Status="Void", B1_LEGAL_DESC="Oak Park", B1_BLOCK="1", B1_LOT="2")
+    stored = connector._to_filing(dict(FW_BUILDING, File_Date=old))
+    assert connector._to_filing(full).parcel_key == "OAK PARK|1|2"
+    assert connector._to_filing(dict(full, B1_LOT=" ")).parcel_key is None
+
+    client.pages = [_page(full, dict(full, Permit_No="PB26-99999"))]
+    (rechecked,) = connector.recheck([stored])
+
+    assert (rechecked.filing_id, rechecked.status) == (stored.filing_id, "Void")
+    assert client.calls[0][1]["where"] == "(Permit_No = 'PB26-15334')"
+
+
+def test_trade_permits_are_kept_at_suffix_variants_and_parcels_of_building_sites():
+    building = dict(FW_BUILDING, B1_LEGAL_DESC="OAK PARK", B1_BLOCK="1", B1_LOT="2")
+    no_suffix = dict(FW_PLUMBING, Permit_No="PP1", Street_Suffix=None)
+    same_parcel = dict(FW_PLUMBING, Permit_No="PP2", Addr_No=2201, B1_LEGAL_DESC="OAK PARK", B1_BLOCK="1", B1_LOT="2")
+    connector, _ = _connector([_page(building, no_suffix, same_parcel, FW_HOME_PLUMBING)])
+    connector.fields["parcel_parts"] = ["B1_LEGAL_DESC", "B1_BLOCK", "B1_LOT"]
+
+    kept = connector.fetch_permits(since=date.today() - timedelta(days=30))
+
+    assert sorted(f.external_permit_number for f in kept) == ["PB26-15334", "PP1", "PP2"]

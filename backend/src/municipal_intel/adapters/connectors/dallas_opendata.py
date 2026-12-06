@@ -167,14 +167,76 @@ class DallasOpenDataConnector:
         if self._owns_client:
             self._client.close()
 
+    def _get_rows(self, where: str) -> list[dict]:
+        headers = {"X-App-Token": self.app_token} if self.app_token else {}
+        rows: list[dict] = []
+        offset = 0
+        while True:
+            params = {
+                "$where": where,
+                "$order": "permit_number ASC",
+                "$limit": str(self.page_size),
+                "$offset": str(offset),
+            }
+            try:
+                response = self._client.get(DATASET_URL, params=params, headers=headers)
+                if response.status_code == 403 and self.app_token:
+                    raise PortalError(
+                        "Dallas OpenData rejected SOCRATA_APP_TOKEN (HTTP 403). Use the "
+                        "'App Token' value from your Socrata developer settings, not the "
+                        "secret token or API key ID, or remove the setting to run without one."
+                    )
+                response.raise_for_status()
+                page = response.json()
+            except httpx.HTTPError as exc:
+                raise PortalError(f"Dallas OpenData request failed: {exc}") from exc
+            except ValueError as exc:
+                raise PortalError(f"Dallas OpenData returned invalid JSON: {exc}") from exc
+
+            if not isinstance(page, list) or not all(isinstance(row, dict) for row in page):
+                raise PortalError("Dallas OpenData returned an unexpected JSON response shape")
+
+            rows.extend(page)
+            if len(page) < self.page_size:
+                return rows
+            offset += self.page_size
+
+    def _to_filing(self, row: dict) -> Optional[PermitFiling]:
+        filed_date = _parse_issued_date(row.get("issued_date", ""))
+        permit_number = row.get("permit_number", "")
+        if filed_date is None or not permit_number:
+            return None
+        permit_type_raw = row.get("permit_type", "")
+        trade, is_building_permit = classify_permit_type(permit_type_raw)
+        street_address = _CITY_SUFFIX.sub("", row.get("street_address") or "").strip()
+        work_description = row.get("work_description") or None
+        return PermitFiling(
+            filing_id=f"{PermitSourceSystem.DALLAS_OPENDATA.value}:{permit_number}",
+            source=PermitSourceSystem.DALLAS_OPENDATA,
+            external_permit_number=permit_number,
+            permit_type_raw=permit_type_raw,
+            trade=trade,
+            is_building_permit=is_building_permit,
+            status=status_from_hold_note(work_description),
+            filed_date=filed_date,
+            raw_street_address=street_address,
+            normalized_address_key=normalize_address(street_address),
+            city="Dallas",
+            state="TX",
+            zip_code=row.get("zip_code"),
+            valuation_usd=_parse_float(row.get("value")),
+            area_sqft=_parse_float(row.get("area")),
+            contractor_raw=business_name_only(row.get("contractor")),
+            work_description=work_description,
+            source_url=DATASET_PAGE_URL,
+        )
+
     def fetch_permits(
         self,
         since: date,
         zip_codes: Optional[list[str]] = None,
         min_valuation_usd: Optional[float] = None,
     ) -> list[PermitFiling]:
-        headers = {"X-App-Token": self.app_token} if self.app_token else {}
-
         today = date.today()
         if since > today:
             return []
@@ -184,88 +246,35 @@ class DallasOpenDataConnector:
             year_suffix = window_start.strftime("%y")
             start_text = window_start.strftime("%m/%d/%y")
             end_text = window_end.strftime("%m/%d/%y")
-            where = (
+            rows.extend(self._get_rows(
                 "upper(permit_type) like '%COMMERCIAL%' "
                 f"AND issued_date like '%/{year_suffix}' "
                 f"AND issued_date >= '{start_text}' "
                 f"AND issued_date <= '{end_text}'"
-            )
-
-            offset = 0
-            while True:
-                params = {
-                    "$where": where,
-                    "$order": "permit_number ASC",
-                    "$limit": str(self.page_size),
-                    "$offset": str(offset),
-                }
-                try:
-                    response = self._client.get(DATASET_URL, params=params, headers=headers)
-                    if response.status_code == 403 and self.app_token:
-                        raise PortalError(
-                            "Dallas OpenData rejected SOCRATA_APP_TOKEN (HTTP 403). Use the "
-                            "'App Token' value from your Socrata developer settings, not the "
-                            "secret token or API key ID, or remove the setting to run without one."
-                        )
-                    response.raise_for_status()
-                    page = response.json()
-                except httpx.HTTPError as exc:
-                    raise PortalError(f"Dallas OpenData request failed: {exc}") from exc
-                except ValueError as exc:
-                    raise PortalError(f"Dallas OpenData returned invalid JSON: {exc}") from exc
-
-                if not isinstance(page, list) or not all(isinstance(row, dict) for row in page):
-                    raise PortalError("Dallas OpenData returned an unexpected JSON response shape")
-
-                rows.extend(page)
-                if len(page) < self.page_size:
-                    break
-                offset += self.page_size
+            ))
 
         zip_set = set(zip_codes) if zip_codes else None
         filings: list[PermitFiling] = []
-
         for row in rows:
-            filed_date = _parse_issued_date(row.get("issued_date", ""))
-            if filed_date is None or not since <= filed_date.date() <= today:
+            filing = self._to_filing(row)
+            if filing is None or not since <= filing.filed_date.date() <= today:
                 continue
-
-            zip_code = row.get("zip_code")
-            if zip_set is not None and zip_code not in zip_set:
+            if zip_set is not None and filing.zip_code not in zip_set:
                 continue
-
-            valuation = _parse_float(row.get("value"))
-            area = _parse_float(row.get("area"))
-            permit_type_raw = row.get("permit_type", "")
-            trade, is_building_permit = classify_permit_type(permit_type_raw)
-            if is_building_permit and not self._meets_size_threshold(valuation, area, min_valuation_usd):
+            if filing.is_building_permit and not self._meets_size_threshold(
+                filing.valuation_usd, filing.area_sqft, min_valuation_usd
+            ):
                 continue
-
-            street_address = _CITY_SUFFIX.sub("", row.get("street_address") or "").strip()
-            permit_number = row.get("permit_number", "")
-            work_description = row.get("work_description") or None
-
-            filings.append(
-                PermitFiling(
-                    filing_id=f"{PermitSourceSystem.DALLAS_OPENDATA.value}:{permit_number}",
-                    source=PermitSourceSystem.DALLAS_OPENDATA,
-                    external_permit_number=permit_number,
-                    permit_type_raw=permit_type_raw,
-                    trade=trade,
-                    is_building_permit=is_building_permit,
-                    status=status_from_hold_note(work_description),
-                    filed_date=filed_date,
-                    raw_street_address=street_address,
-                    normalized_address_key=normalize_address(street_address),
-                    city="Dallas",
-                    state="TX",
-                    zip_code=zip_code,
-                    valuation_usd=valuation,
-                    area_sqft=area,
-                    contractor_raw=business_name_only(row.get("contractor")),
-                    work_description=work_description,
-                    source_url=DATASET_PAGE_URL,
-                )
-            )
-
+            filings.append(filing)
         return filings
+
+    def recheck(self, filings: list[PermitFiling]) -> list[PermitFiling]:
+        """Current rows for stored filings by permit number (Dallas has no status; hold notes can change)."""
+        wanted = {f.filing_id for f in filings}
+        numbers = sorted({f.external_permit_number for f in filings})
+        rows: list[dict] = []
+        for start in range(0, len(numbers), 50):
+            quoted = ", ".join("'" + n.replace("'", "''") + "'" for n in numbers[start : start + 50])
+            rows.extend(self._get_rows(f"permit_number in ({quoted})"))
+        rechecked = (self._to_filing(row) for row in rows)
+        return [f for f in rechecked if f is not None and f.filing_id in wanted]

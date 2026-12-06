@@ -23,7 +23,14 @@ from municipal_intel.domain.models import (
     TradeLead,
     TradeVertical,
 )
-from municipal_intel.engine.permit_status import is_cancelled, is_closed
+from municipal_intel.engine.address_normalizer import street_suffix_base
+from municipal_intel.engine.permit_status import (
+    CHECK_CLOSED,
+    CHECK_UNCONFIRMED,
+    is_cancelled,
+    is_closed,
+    status_check,
+)
 
 # Trade verticals checked for a missing permit against each building permit.
 WATCHED_TRADES: tuple[str, ...] = (
@@ -168,12 +175,30 @@ def _unverified_trade_leads(
     ]
 
 
+def _merge_suffixless_addresses(filings: list[PermitFiling]) -> dict[tuple[str, str, str], str]:
+    """
+    "3102 Oak Lawn" and "3102 Oak Lawn Ave" in one city are the same site when
+    that is the only suffixed spelling, so a trade permit filed under one
+    counts for the other (each keeps its own project). Different suffixes
+    ("Sanden Rd"/"Sanden Dr") may be different streets and are never merged.
+    """
+    suffixed: dict[tuple[str, str, str], set[str]] = {}
+    for f in filings:
+        base = street_suffix_base(f.normalized_address_key)
+        if base:
+            city = ((f.city or "").strip().lower(), (f.state or "").strip().upper())
+            suffixed.setdefault((*city, base), set()).add(f.normalized_address_key)
+    return {key: next(iter(keys)) for key, keys in suffixed.items() if len(keys) == 1}
+
+
 def join_permits_into_projects(
     filings: list[PermitFiling],
     as_of: datetime | None = None,
     min_days_since_building_permit: int = DEFAULT_MIN_DAYS_SINCE_BUILDING_PERMIT,
     max_days_since_building_permit: int = DEFAULT_MAX_DAYS_SINCE_BUILDING_PERMIT,
     cities_without_trade_permits: frozenset[str] | set[str] = frozenset(),
+    confirmed_ids: set[str] | None = None,
+    lead_eligible_ids: set[str] | None = None,
 ) -> tuple[list[Project], list[TradeLead]]:
     """
     Group filings by normalized address and detect missing trade permits.
@@ -182,6 +207,12 @@ def join_permits_into_projects(
     whose data has no trade permits; their building permits raise weaker
     NEW_COMMERCIAL_PERMIT leads (trade status unknown) instead.
 
+    `filings` may include stored history. `confirmed_ids` are records the
+    source returned in this run (window fetch or recheck by number);
+    `lead_eligible_ids` are those from the window fetch. Only an eligible
+    record can raise leads; a lead's record that wasn't confirmed is marked
+    UNCONFIRMED. None means every filing qualifies (tests, replays).
+
     Filings with an empty normalized_address_key are skipped (never grouped
     under a blank key — see address_normalizer.normalize_address).
 
@@ -189,20 +220,33 @@ def join_permits_into_projects(
     TradeLeads per Project (one per missing watched trade).
     """
     now = as_of or datetime.now(timezone.utc)
+    # Spelling variants of one site share trade permits but keep their own
+    # project (ids stay stable even when a later spelling makes the merge ambiguous).
+    merged_keys = _merge_suffixless_addresses(filings)
+
+    def site(city: tuple[str, str], key: str) -> tuple[str, str, str]:
+        return (*city, merged_keys.get((*city, key), key))
 
     # The same street address can exist in several cities, so the city is part of the key.
     groups: dict[tuple[str, str, str], list[PermitFiling]] = {}
+    site_trades: dict[tuple[str, str, str], list[PermitFiling]] = {}
+    # Trade permits by parcel, for permits filed on the same parcel under another address.
+    parcel_trades: dict[tuple[str, str, str], list[tuple[tuple[str, str, str], PermitFiling]]] = {}
     for filing in filings:
         key = filing.normalized_address_key
         if not key:
             continue
-        city_key = ((filing.city or "").strip().lower(), (filing.state or "").strip().upper(), key)
-        groups.setdefault(city_key, []).append(filing)
+        city = ((filing.city or "").strip().lower(), (filing.state or "").strip().upper())
+        groups.setdefault((*city, key), []).append(filing)
+        if filing.trade:
+            site_trades.setdefault(site(city, key), []).append(filing)
+        if filing.parcel_key and filing.trade and filing.filed_date and not is_cancelled(filing.status):
+            parcel_trades.setdefault((*city, filing.parcel_key), []).append((site(city, key), filing))
 
     projects: list[Project] = []
     trade_leads: list[TradeLead] = []
 
-    for (_city, _state, key), group in groups.items():
+    for (city, state, key), group in groups.items():
         group_sorted = sorted(group, key=lambda f: f.filed_date or now)
         jurisdiction = f"{group_sorted[0].city}, {group_sorted[0].state}"
         project_id = _project_id_for(key, jurisdiction)
@@ -215,14 +259,37 @@ def join_permits_into_projects(
         # Void, withdrawn or finaled records can't signal upcoming work.
         live_building = [f for f in building_filings if f.filed_date is not None and not is_closed(f.status)]
         live_tdlr = [f for f in tdlr_filings if not is_closed(f.status)]
-        if live_building:
-            signal: PermitFiling | None = live_building[-1]
-        elif building_filings:
-            signal = None
+        # Calendar days, like the connectors' fetch window (since = today - lookback days).
+        recent_building = [
+            f for f in building_filings
+            if f.filed_date is not None
+            and (now.date() - _as_utc(f.filed_date).date()).days <= max_days_since_building_permit
+        ]
+        live_recent = [f for f in recent_building if not is_closed(f.status)]
+        if live_recent:
+            candidate: PermitFiling | None = live_recent[-1]
+        elif recent_building:
+            candidate = None
+        # A building permit older than the lead window doesn't outrank a newer registration (a new project at an old site).
+        elif live_tdlr and (not live_building or _as_utc(live_tdlr[-1].filed_date) > _as_utc(live_building[-1].filed_date)):
+            candidate = live_tdlr[-1]
         else:
-            signal = live_tdlr[-1] if live_tdlr else None
+            candidate = live_building[-1] if live_building else None
+        eligible = lead_eligible_ids is None or (candidate is not None and candidate.filing_id in lead_eligible_ids)
+        signal = candidate if eligible else None
         # The record shown as the lead's basis; a closed one only for jobs that no longer raise leads.
-        basis = signal or (building_filings[-1] if building_filings else None)
+        basis = candidate or (building_filings[-1] if building_filings else (tdlr_filings[-1] if tdlr_filings else None))
+
+        check = status_check(basis.status) if basis is not None else None
+        if basis is not None and check != CHECK_CLOSED and confirmed_ids is not None and basis.filing_id not in confirmed_ids:
+            check = CHECK_UNCONFIRMED
+
+        # Other live building permits at this address in the lead window: the
+        # address may hold several jobs (multi-tenant buildings, campuses).
+        others = sum(
+            1 for f in live_building
+            if f is not candidate and 0 <= (now - _as_utc(f.filed_date)).days <= max_days_since_building_permit
+        )
 
         # TDLR registrations fill in size/value only until a city building permit exists.
         valuation_filings = live_building or building_filings or live_tdlr or tdlr_filings
@@ -253,6 +320,8 @@ def join_permits_into_projects(
             contractor_raw=basis.contractor_raw if basis is not None and basis.is_building_permit else None,
             building_permit_filed_date=basis.filed_date if basis is not None and basis.is_building_permit else None,
             signal_filing_id=basis.filing_id if basis is not None else None,
+            signal_check=check,
+            other_building_permits=others,
             filing_ids=[f.filing_id for f in group_sorted],
         )
         projects.append(project)
@@ -267,10 +336,7 @@ def join_permits_into_projects(
             continue
 
         latest_building_permit = signal
-
-        filed_date = latest_building_permit.filed_date
-        if filed_date.tzinfo is None:
-            filed_date = filed_date.replace(tzinfo=timezone.utc)
+        filed_date = _as_utc(latest_building_permit.filed_date)
         days_since = (now - filed_date).days
 
         if days_since < min_days_since_building_permit or days_since > max_days_since_building_permit:
@@ -282,11 +348,17 @@ def join_permits_into_projects(
             )
             continue
 
-        trades_present = _trades_filed_since(group_sorted, filed_date)
+        this_site = site((city, state), key)
+        trades_present = _trades_filed_since(site_trades.get(this_site, []), filed_date)
+        same_parcel = [
+            f for other_site, f in parcel_trades.get((city, state, signal.parcel_key or ""), [])
+            if other_site != this_site and _as_utc(f.filed_date) >= filed_date
+        ]
 
         for trade in WATCHED_TRADES:
             if trade in trades_present:
                 continue
+            nearby = max((f for f in same_parcel if f.trade == trade), key=lambda f: f.filed_date, default=None)
 
             lead = TradeLead(
                 lead_id=f"{project_id}:{trade}",
@@ -301,6 +373,16 @@ def join_permits_into_projects(
                     f"building permit filed {days_since} days ago with no {trade} permit on file."
                 ),
                 source_filing_ids=[f.filing_id for f in group_sorted],
+                same_parcel_permit=(
+                    {
+                        "permit_number": nearby.external_permit_number,
+                        "address": nearby.raw_street_address,
+                        "filed_date": _as_utc(nearby.filed_date).date().isoformat(),
+                        "source_url": nearby.source_url,
+                    }
+                    if nearby is not None
+                    else None
+                ),
             )
             trade_leads.append(lead)
 

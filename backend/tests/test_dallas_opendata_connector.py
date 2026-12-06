@@ -277,3 +277,16 @@ def test_city_hold_notes_become_a_status_dallas_otherwise_lacks(description, exp
 
     assert filing.status == expected
     assert filing.work_description == description
+
+
+def test_recheck_looks_permits_up_by_number_without_date_or_size_filters():
+    old = {**REAL_SAMPLE_ROW, "issued_date": "01/15/24", "work_description": "DO NOT ISSUE - SEE DANIEL - office"}
+    client = _FakeClient([old])
+    connector = DallasOpenDataConnector(client=client)
+    stored = connector._to_filing({**old, "work_description": "office"})
+
+    (rechecked,) = connector.recheck([stored])
+
+    assert rechecked.filing_id == stored.filing_id
+    assert rechecked.status == "Hold note in city record"
+    assert f"permit_number in ('{stored.external_permit_number}')" == client.calls[0]["$where"]

@@ -104,6 +104,36 @@ separate API server. Python stays the daily ingestion worker.
   registration that merely shares a city permit's street address is shown in
   its own "Texas registration at this address" box, never as the permit's
   title, scope, companies or schedule: the sources share no identifier.
+- **Lead checks, history and rechecks (migration 0012).** The backend is the
+  single source of truth for why a lead must be verified:
+  `projects.signal_check` is `INCOMPLETE`, `CITY_HOLD`,
+  `UNRECOGNIZED_STATUS` (a status not listed in `permit_status.py`; unknown
+  statuses fail closed and `run-metro` prints a WARNING naming them),
+  `CLOSED`, or `UNCONFIRMED` (the source didn't return the lead's record this
+  run). Any check, or a same-parcel trade permit, means "Verify first" and
+  keeps the lead out of Call first and My Next 5. Each run joins the window
+  fetch with **every stored filing** for the configured cities, so an address
+  is never rebuilt from a partial set of records; only records the source
+  returned in this run's window can raise leads. Projects a company has Saved
+  or is working (Contacted/Bidding), read through
+  `municipal_tracked_project_ids()` (project ids only; the ingestion role
+  still can't read tenant data), have their building permit/registration
+  rechecked by number (`recheck()` on the Dallas, ArcGIS and TDLR
+  connectors; appraisal-district records have no status to recheck).
+- **Address matching.** Records join by normalized street address (suites
+  dropped). A trade permit filed at an address without its street suffix
+  counts for the city's only suffixed spelling of it and vice versa ("3102
+  Oak Lawn" / "3102 Oak Lawn Ave"; this closed 2 Fort Worth plumbing leads
+  on 2026-12-06), but
+  each spelling keeps its own project so project ids (and companies' saved
+  jobs) never move; different suffixes never match. Cards show how
+  many other live building permits share the address
+  (`projects.other_building_permits`). Fort Worth records carry
+  `parcel_key` (legal description|block|lot, only when all present); a
+  trade permit for the lead's trade filed on the same parcel under another
+  address is stored on the lead (`trade_leads.same_parcel_permit`), not
+  assumed to be a match. Customer-facing summary of all limitations:
+  `frontend/src/app/data-limitations/page.tsx` (`/data-limitations`).
 - **Work leads like an inbox.** Each job has a per-company status
   (`tenant_project_status`, migration 0004): Save, Not a fit, Contacted,
   Bidding, Won, Lost, or back to Inbox; every change offers Undo. The Inbox
@@ -391,6 +421,13 @@ Apply `migrations/0011_project_signal_filing.sql`, then run the metro ingestion
 before deploying the frontend that reads `projects.signal_filing_id`. Until a
 project is re-ingested the column is NULL and the card falls back to matching
 the building permit date.
+
+Apply `migrations/0012_lead_checks_and_tracked_rechecks.sql` (as the owner
+role), then run the metro ingestion, then deploy the frontend that reads
+`signal_check`, `other_building_permits` and `same_parcel_permit`. The first
+run after it fetches Fort Worth trade permits on building parcels and
+rechecks every saved/in-progress lead outside the window (TDLR rechecks are
+one detail page per registration, at one request per second).
 | Task | Command |
 |---|---|
 | Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |

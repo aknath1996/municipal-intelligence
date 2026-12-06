@@ -12,6 +12,8 @@ export interface ProjectRow {
   contractor_raw: string | null;
   building_permit_filed_date: Date | null;
   signal_filing_id: string | null;
+  signal_check: LeadProject["signal_check"];
+  other_building_permits: number | null;
   priority: number;
   stage: LeadStage;
   status: LeadStatus | null;
@@ -19,7 +21,13 @@ export interface ProjectRow {
   first_seen: Date | null;
   latitude: number | null;
   longitude: number | null;
-  trades: { lead_id: string; trade: string; priority_score: number; summary: string }[];
+  trades: {
+    lead_id: string;
+    trade: string;
+    priority_score: number;
+    summary: string;
+    same_parcel_permit?: { permit_number: string; address: string; filed_date: string; source_url: string } | null;
+  }[];
 }
 
 export interface FilingRow {
@@ -177,7 +185,8 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
 
   const trades = row.trades
     .filter((t): t is typeof t & { trade: Trade } => (TRADES as readonly string[]).includes(t.trade))
-    .sort((a, b) => TRADES.indexOf(a.trade) - TRADES.indexOf(b.trade));
+    .sort((a, b) => TRADES.indexOf(a.trade) - TRADES.indexOf(b.trade))
+    .map(({ same_parcel_permit, ...t }) => (same_parcel_permit ? { ...t, same_parcel_permit } : t));
 
   const savedAt = row.status === "SAVED" ? row.status_updated_at : null;
   const savedTradeFilings = savedAt ? trades.flatMap(({ trade }) => {
@@ -231,6 +240,8 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     signal_source: signalRecord?.source ?? null,
     signal_source_url: signalRecord?.source_url || null,
     signal_status: signalRecord?.status ?? null,
+    signal_check: row.signal_check ?? null,
+    other_building_permits: row.other_building_permits ?? 0,
     status: row.status ?? "NEW",
     first_seen: iso(row.first_seen),
     latitude: row.latitude,

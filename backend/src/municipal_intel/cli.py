@@ -10,6 +10,7 @@ here yet — see docs/METRO_PIVOT.md.
 """
 
 import json
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID
@@ -24,8 +25,9 @@ from municipal_intel.adapters.connectors.socrata_permits import SocrataPermitCon
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
 from municipal_intel.adapters.geocoding.census import CensusGeocoder
 from municipal_intel.domain.errors import MunicipalIntelError
-from municipal_intel.domain.models import LeadStage, TradeVertical
+from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
+from municipal_intel.engine.permit_status import is_recognized
 from municipal_intel.persistence.db import BACKEND_ROOT, create_db_engine, create_session_factory
 from municipal_intel.persistence.repository import MetroRepository
 
@@ -38,6 +40,13 @@ _CONNECTORS = {
     "tdlr_tabs": TdlrTabsConnector,
     "arcgis_permits": ArcGisPermitConnector,
     "socrata_permits": SocrataPermitConnector,
+}
+
+# Connectors that can look stored records up again by permit number.
+_RECHECK_SOURCES = {
+    DallasOpenDataConnector: PermitSourceSystem.DALLAS_OPENDATA,
+    ArcGisPermitConnector: PermitSourceSystem.CITY_OPEN_DATA,
+    TdlrTabsConnector: PermitSourceSystem.TDLR_TABS,
 }
 
 
@@ -65,9 +74,24 @@ def run_metro(
     engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
     repo = MetroRepository(create_session_factory(engine))
     fetched: list = []
+    rechecked: list = []
     failed_cities: set[str] = set()
     attempted_cities: set[str] = set()
     no_trade_permit_cities: set[str] = set()
+
+    # Every address is judged on its full stored history, not just this run's window.
+    config_cities = {
+        city.split(",")[0].strip()
+        for source in config.get("permit_sources", [])
+        for city in (source.get("jurisdictions") or [source["jurisdiction"]])
+    }
+    stored = repo.stored_filings(config_cities)
+    tracked = repo.tracked_project_ids()
+    # Records a saved/in-progress lead could be based on; rechecked by number if this run's window misses them.
+    tracked_candidates = [
+        f for project_id, f in stored
+        if project_id in tracked and (f.is_building_permit or f.source == PermitSourceSystem.TDLR_TABS)
+    ]
 
     for source in config.get("permit_sources", []):
         connector_name = source["connector"]
@@ -108,11 +132,49 @@ def run_metro(
             typer.echo(f"    TDLR detail pages requested: {connector.detail_requests} (rest cached)")
         fetched.extend(filings)
 
+        system = _RECHECK_SOURCES.get(connector_cls)
+        fetched_ids = {f.filing_id for f in filings}
+        due = [
+            f for f in tracked_candidates
+            if system is not None and f.source == system and f"{f.city}, {f.state}" in cities
+            and f.filing_id not in fetched_ids
+        ]
+        if due:
+            recheck_connector = connector_cls(page_size=source.get("page_size", 5000), **options)
+            try:
+                found = recheck_connector.recheck(due)
+                rechecked.extend(found)
+                typer.echo(f"    rechecked {len(found)} of {len(due)} saved/in-progress records outside the window")
+            except MunicipalIntelError as exc:
+                # Their leads keep the last known record, marked unconfirmed.
+                typer.echo(f"  warning: {source['id']} recheck failed: {exc}", err=True)
+            finally:
+                if hasattr(recheck_connector, "close"):
+                    recheck_connector.close()
+
     good_cities = attempted_cities - failed_cities
-    all_filings = [f for f in fetched if f"{f.city}, {f.state}" in good_cities]
+    in_good = lambda f: f"{f.city}, {f.state}" in good_cities  # noqa: E731
+    fetched = [f for f in fetched if in_good(f)]
+    rechecked = [f for f in rechecked if in_good(f)]
     if not good_cities:
         typer.echo("No city fetched successfully; nothing saved.", err=True)
         raise typer.Exit(code=1)
+
+    lead_eligible_ids = {f.filing_id for f in fetched}
+    rechecked = [f for f in rechecked if f.filing_id not in lead_eligible_ids]
+    confirmed_ids = lead_eligible_ids | {f.filing_id for f in rechecked}
+    all_filings = fetched + rechecked + [f for _, f in stored if in_good(f) and f.filing_id not in confirmed_ids]
+
+    unrecognized = Counter(
+        (f.source.value, f.city, f.status) for f in fetched + rechecked if not is_recognized(f.status)
+    )
+    if unrecognized:
+        listed = "; ".join(f"{src} {city}: '{status}' x{n}" for (src, city, status), n in unrecognized.most_common())
+        typer.echo(
+            f"WARNING: unrecognized source statuses (their leads are 'Verify first'; "
+            f"classify them in engine/permit_status.py): {listed}",
+            err=True,
+        )
 
     detection = config.get("missing_permit_detection", {})
     projects, trade_leads = join_permits_into_projects(
@@ -120,6 +182,8 @@ def run_metro(
         min_days_since_building_permit=detection.get("min_days_since_building_permit", 5),
         max_days_since_building_permit=detection.get("max_days_since_building_permit", 180),
         cities_without_trade_permits=no_trade_permit_cities,
+        confirmed_ids=confirmed_ids,
+        lead_eligible_ids=lead_eligible_ids,
     )
     # Filings carry the city the record states; keep only cities this run was responsible for.
     dropped_projects = projects

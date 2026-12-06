@@ -9,7 +9,7 @@ Required options (all verbatim from the city's layer, verified live first):
   city, state      the jurisdiction every row belongs to (layers are per-city)
   fields           {permit_number (field or list joined with '-'), permit_type, filed_date,
                     address | address_parts, zip_code?, value?, area?, status?,
-                    status_date?, description_parts?}
+                    status_date?, description_parts?, parcel_parts?}
   building_types   exact permit-type strings that are base commercial building permits
   trade_types      exact permit-type string -> TradeVertical ({} if the city has none)
 Optional:
@@ -32,7 +32,7 @@ import httpx
 from municipal_intel.adapters.connectors.http import PoliteHttpClient
 from municipal_intel.domain.errors import PortalError
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem
-from municipal_intel.engine.address_normalizer import normalize_address
+from municipal_intel.engine.address_normalizer import normalize_address, street_suffix_base
 
 _NUMBER = re.compile(r"[^0-9.]")
 
@@ -84,12 +84,24 @@ def meets_size(
 
 def keep_trade_permits_at_building_sites(filings: list[PermitFiling]) -> list[PermitFiling]:
     """
-    Trade permits matter only where a commercial building permit exists.
-    Dropping the rest keeps home addresses (residential trade work) out of the
-    database entirely.
+    Trade permits matter only where a commercial building permit exists
+    (same address, the same address spelled with/without its street suffix,
+    or the same parcel). Dropping the rest keeps home addresses (residential
+    trade work) out of the database entirely.
     """
-    sites = {(f.city, f.normalized_address_key) for f in filings if f.is_building_permit}
-    return [f for f in filings if f.is_building_permit or (f.city, f.normalized_address_key) in sites]
+    def loose(f: PermitFiling) -> set[tuple[str, str]]:
+        key = f.normalized_address_key
+        return {(f.city, key), (f.city, street_suffix_base(key) or key)}
+
+    sites: set[tuple[str, str]] = set()
+    parcels = {(f.city, f.parcel_key) for f in filings if f.is_building_permit and f.parcel_key}
+    for f in filings:
+        if f.is_building_permit:
+            sites |= loose(f)
+    return [
+        f for f in filings
+        if f.is_building_permit or loose(f) & sites or (f.parcel_key and (f.city, f.parcel_key) in parcels)
+    ]
 
 
 class ArcGisPermitConnector:
@@ -172,14 +184,13 @@ class ArcGisPermitConnector:
     def _meets_size(self, value: Optional[float], area: Optional[float], min_value: Optional[float]) -> bool:
         return meets_size(value, area, min_value, self.min_area_sqft_when_value_missing)
 
-    def _fetch_rows(self, since: date) -> list[dict]:
-        wanted = self.building_types | set(self.trade_types)
-        where = (
-            f"{self.fields['permit_type']} IN ({sql_string_list(wanted)}) "
-            f"AND {self.fields['filed_date']} >= DATE '{since.isoformat()}'"
-        )
-        if self.extra_where:
-            where += f" AND ({self.extra_where})"
+    def _parcel_key(self, attrs: dict) -> Optional[str]:
+        """The layer's own parcel fields (Fort Worth: legal description, block, lot), only when all are present."""
+        names = self.fields.get("parcel_parts") or []
+        parts = [str(attrs.get(n) or "").strip().upper() for n in names]
+        return "|".join(parts) if parts and all(parts) else None
+
+    def _query(self, where: str) -> list[dict]:
         number_spec = self.fields["permit_number"]
         order_by = number_spec[0] if isinstance(number_spec, list) else number_spec
         rows: list[dict] = []
@@ -213,6 +224,50 @@ class ArcGisPermitConnector:
             offset += len(page)
         return rows
 
+    def _fetch_rows(self, since: date) -> list[dict]:
+        wanted = self.building_types | set(self.trade_types)
+        where = (
+            f"{self.fields['permit_type']} IN ({sql_string_list(wanted)}) "
+            f"AND {self.fields['filed_date']} >= DATE '{since.isoformat()}'"
+        )
+        if self.extra_where:
+            where += f" AND ({self.extra_where})"
+        return self._query(where)
+
+    def _to_filing(self, attrs: dict) -> Optional[PermitFiling]:
+        """One source row as a filing, or None when it can't be placed (no date, address or number)."""
+        f = self.fields
+        filed = _parse_epoch_ms(attrs.get(f["filed_date"]))
+        street = self._address(attrs)
+        permit_number = self._permit_number(attrs)
+        if filed is None or not street or not permit_number or any(p.search(street) for p in self.exclude):
+            return None
+        zip_raw = attrs.get(f["zip_code"]) if "zip_code" in f else None
+        permit_type_raw = str(attrs.get(f["permit_type"]) or "")
+        trade, is_building = self.classify(permit_type_raw)
+        address_key = normalize_address(street)
+        return PermitFiling(
+            filing_id=f"{PermitSourceSystem.CITY_OPEN_DATA.value}:{self.city}:{permit_number}:{address_key}",
+            source=PermitSourceSystem.CITY_OPEN_DATA,
+            external_permit_number=permit_number,
+            permit_type_raw=permit_type_raw,
+            trade=trade,
+            is_building_permit=is_building,
+            status=attrs.get(f["status"]) if "status" in f else None,
+            filed_date=filed,
+            raw_street_address=street,
+            normalized_address_key=address_key,
+            city=self.city,
+            state=self.state,
+            zip_code=str(zip_raw).strip()[:5] if zip_raw not in (None, "") else None,
+            valuation_usd=_parse_number(attrs.get(f["value"])) if "value" in f else None,
+            area_sqft=_parse_number(attrs.get(f["area"])) if "area" in f else None,
+            contractor_raw=None,
+            work_description=self._description(attrs),
+            parcel_key=self._parcel_key(attrs),
+            source_url=self.dataset_page,
+        )
+
     def fetch_permits(
         self,
         since: date,
@@ -222,53 +277,41 @@ class ArcGisPermitConnector:
         today = date.today()
         if since > today:
             return []
-        f = self.fields
         zip_set = set(zip_codes) if zip_codes else None
         filings: list[PermitFiling] = []
 
         for attrs in self._latest_row_per_permit(self._fetch_rows(since)):
-            filed = _parse_epoch_ms(attrs.get(f["filed_date"]))
-            if filed is None or not since <= filed.date() <= today:
+            filing = self._to_filing(attrs)
+            if filing is None or not since <= filing.filed_date.date() <= today:
                 continue
-            street = self._address(attrs)
-            if not street or any(p.search(street) for p in self.exclude):
+            if zip_set is not None and filing.zip_code not in zip_set:
                 continue
-            zip_raw = attrs.get(f["zip_code"]) if "zip_code" in f else None
-            zip_code = str(zip_raw).strip()[:5] if zip_raw not in (None, "") else None
-            if zip_set is not None and zip_code not in zip_set:
+            if filing.is_building_permit and not self._meets_size(filing.valuation_usd, filing.area_sqft, min_valuation_usd):
                 continue
-
-            permit_type_raw = str(attrs.get(f["permit_type"]) or "")
-            trade, is_building = self.classify(permit_type_raw)
-            value = _parse_number(attrs.get(f["value"])) if "value" in f else None
-            area = _parse_number(attrs.get(f["area"])) if "area" in f else None
-            if is_building and not self._meets_size(value, area, min_valuation_usd):
-                continue
-
-            permit_number = self._permit_number(attrs)
-            if not permit_number:
-                continue
-            address_key = normalize_address(street)
-            filings.append(
-                PermitFiling(
-                    filing_id=f"{PermitSourceSystem.CITY_OPEN_DATA.value}:{self.city}:{permit_number}:{address_key}",
-                    source=PermitSourceSystem.CITY_OPEN_DATA,
-                    external_permit_number=permit_number,
-                    permit_type_raw=permit_type_raw,
-                    trade=trade,
-                    is_building_permit=is_building,
-                    status=attrs.get(f["status"]) if "status" in f else None,
-                    filed_date=filed,
-                    raw_street_address=street,
-                    normalized_address_key=address_key,
-                    city=self.city,
-                    state=self.state,
-                    zip_code=zip_code,
-                    valuation_usd=value,
-                    area_sqft=area,
-                    contractor_raw=None,
-                    work_description=self._description(attrs),
-                    source_url=self.dataset_page,
-                )
-            )
+            filings.append(filing)
         return keep_trade_permits_at_building_sites(filings)
+
+    def recheck(self, filings: list[PermitFiling]) -> list[PermitFiling]:
+        """
+        Current source rows for stored filings, by permit number, regardless of
+        date window or size filters (saved/in-progress leads older than the
+        window). Filings the source no longer returns are left out.
+        """
+        wanted = {f.filing_id for f in filings}
+        spec = self.fields["permit_number"]
+        names = spec if isinstance(spec, list) else [spec]
+        numbers = sorted({f.external_permit_number for f in filings})
+        rows: list[dict] = []
+        for start in range(0, len(numbers), 40):
+            clauses = []
+            for number in numbers[start : start + 40]:
+                parts = number.split("-", len(names) - 1) if len(names) > 1 else [number]
+                if len(parts) != len(names):
+                    continue
+                clauses.append(
+                    "(" + " AND ".join(f"{n} = {sql_string_list([p])}" for n, p in zip(names, parts, strict=True)) + ")"
+                )
+            if clauses:
+                rows.extend(self._query(" OR ".join(clauses)))
+        rechecked = (self._to_filing(attrs) for attrs in self._latest_row_per_permit(rows))
+        return [f for f in rechecked if f is not None and f.filing_id in wanted]

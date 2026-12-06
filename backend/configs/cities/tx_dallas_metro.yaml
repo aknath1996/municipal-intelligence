@@ -67,6 +67,9 @@ permit_sources:
         status: Current_Status
         status_date: Status_Date         # rows repeat per status change; newest wins
         description_parts: [Permit_SubType, Use_Type, Specific_Use]
+        # Only used when all three are present; links trade permits filed on the
+        # same parcel under another address (they make the lead "Verify first").
+        parcel_parts: [B1_LEGAL_DESC, B1_BLOCK, B1_LOT]
       # Applications not yet tied to a real site use this placeholder street.
       exclude_address_patterns: ["FOR REVIEW ONLY"]
       min_area_sqft_when_value_missing: 2500

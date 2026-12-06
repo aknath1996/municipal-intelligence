@@ -236,6 +236,7 @@ class PermitFiling(BaseModel):
     project_name: Optional[str] = Field(default=None, description="Registrant's project name (TDLR TABS)")
     tdlr_parties: dict[str, str] | None = None
     tdlr_schedule: dict[str, str] | None = None
+    parcel_key: Optional[str] = Field(default=None, description="Source's own lot/block/legal description, when complete")
 
     source_url: str
     ingested_at: datetime = Field(default_factory=datetime.utcnow)
@@ -258,6 +259,8 @@ class Project(BaseModel):
 
     building_permit_filed_date: Optional[datetime] = None
     signal_filing_id: Optional[str] = Field(default=None, description="The live building permit or TDLR registration the leads are based on")
+    signal_check: Optional[str] = Field(default=None, description="Why the basis record needs checking first (engine/permit_status.py CHECK_*)")
+    other_building_permits: int = Field(default=0, description="Other live building permits at this address in the lead window")
     filing_ids: list[str] = Field(default_factory=list, description="All PermitFiling.filing_id rows joined into this project")
 
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -280,6 +283,9 @@ class TradeLead(BaseModel):
 
     estimated_scope_summary: str = Field(default="", description="Deterministic summary built from filing fields, never LLM-invented facts")
     source_filing_ids: list[str] = Field(default_factory=list)
+    same_parcel_permit: Optional[dict[str, str]] = Field(
+        default=None, description="A permit for this trade filed on the same parcel under another address"
+    )
 
     is_active: bool = Field(default=True, description="False once a matching trade permit appears or lead goes stale")
     created_at: datetime = Field(default_factory=datetime.utcnow)

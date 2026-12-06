@@ -59,7 +59,11 @@ The filter uses the same record age and local permit timing as the lead cards. A
 the city lists as Incomplete Submittal, and Dallas permits whose description says not to issue or
 process them, are always "Verify first" and never appear in Call first or My Next 5. When the
 source has no status (City of Dallas, appraisal district), the card says so. Dallas cards are
-titled by the applicant's description with city staff routing notes removed.
+titled by the applicant's description with city staff routing notes removed. Unrecognized statuses,
+records the source no longer returns, and Fort Worth trade permits filed on the same parcel under
+another address also make a lead "Verify first". Cards note when other active building permits share
+the address. `/data-limitations` lists every known limitation in one place and is linked from every
+page footer and each card's evidence.
 
 **Who to contact:** Shows the organizations named on the lead's own TDLR registration or the
 contractor named on the lead's building permit, with links to the records.
