@@ -114,6 +114,26 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const byNewest = (a: FilingRow, b: FilingRow) =>
   (b.filed_date?.getTime() ?? 0) - (a.filed_date?.getTime() ?? 0);
 
+function cityPermitLookup(jurisdiction: string, filing: FilingRow | undefined): LeadProject["city_permit_lookup"] {
+  if (!filing?.is_building_permit) return;
+  const number = filing.external_permit_number.trim();
+  if (!number) return;
+  if (jurisdiction === "Dallas, TX" && filing.source === "DALLAS_OPENDATA") {
+    return {
+      url: "https://aca-prod.accela.com/DALLASTX/Cap/CapHome.aspx?module=Building&TabName=Building",
+      number,
+      field: "Record Number",
+    };
+  }
+  if (jurisdiction === "Fort Worth, TX" && filing.source === "CITY_OPEN_DATA") {
+    return {
+      url: "https://aca-prod.accela.com/CFW/Cap/CapHome.aspx?module=Development&TabName=Development",
+      number,
+      field: "Permit Number",
+    };
+  }
+}
+
 /**
  * Builds the card model. Headline: the newest TDLR project name when one
  * exists, otherwise the newest building permit's type. Nothing is invented:
@@ -138,6 +158,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     ? signalRecord?.filed_date ?? null
     : buildingDate ?? signalRecord?.filed_date ?? null;
   const mainBuilding = signalRecord?.is_building_permit ? signalRecord : undefined;
+  const permitLookup = early ? undefined : cityPermitLookup(row.jurisdiction, recorded);
   // A registration describes this lead only when it is the lead's own record.
   const registration = early ? (signalRecord?.source === "TDLR_TABS" ? signalRecord : tdlr[0]) : undefined;
 
@@ -240,6 +261,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     signal_date: iso(signal),
     signal_source: signalRecord?.source ?? null,
     signal_source_url: signalRecord?.source_url || null,
+    ...(permitLookup ? { city_permit_lookup: permitLookup } : {}),
     signal_status: signalRecord?.status ?? null,
     signal_check: row.signal_check ?? null,
     other_building_permits: row.other_building_permits ?? 0,

@@ -68,6 +68,37 @@ const filing = (over: Partial<FilingRow>): FilingRow => ({
 describe("assembleProject", () => {
   const early = row({ stage: "EARLY_TDLR_REGISTRATION", building_permit_filed_date: null });
 
+  it("provides the official Dallas search and the number from the lead's exact permit", () => {
+    const permit = filing({
+      filing_id: "building", is_building_permit: true, external_permit_number: "COM-ALT-ADD-26-002077",
+    });
+    const project = row({ signal_filing_id: permit.filing_id });
+    const lead = assembleProject(project, [
+      { ...permit, filing_id: "other", external_permit_number: "COM-ALT-ADD-26-002175", filed_date: new Date("2026-11-30") },
+      permit,
+    ]);
+    assert.deepEqual(LeadProjectSchema.parse(lead).city_permit_lookup, {
+      url: "https://aca-prod.accela.com/DALLASTX/Cap/CapHome.aspx?module=Building&TabName=Building",
+      number: "COM-ALT-ADD-26-002077",
+      field: "Record Number",
+    });
+  });
+
+  it("omits the search when the exact city building permit cannot be identified", () => {
+    const permit = filing({ is_building_permit: true, filed_date: row().building_permit_filed_date });
+    const project = row({ signal_filing_id: permit.filing_id });
+    for (const [leadRow, leadFilings] of [
+      [{ ...early, signal_filing_id: permit.filing_id }, [permit]],
+      [project, [{ ...permit, filing_id: "other" }]],
+      [project, [{ ...permit, is_building_permit: false }]],
+      [project, [{ ...permit, source: "APPRAISAL_DISTRICT" }]],
+      [project, [{ ...permit, external_permit_number: " " }]],
+      [{ ...project, jurisdiction: "Arlington, TX" }, [{ ...permit, source: "CITY_OPEN_DATA" }]],
+    ] satisfies [ProjectRow, FilingRow[]][]) {
+      assert.equal(assembleProject(leadRow, leadFilings).city_permit_lookup, undefined);
+    }
+  });
+
   it("keeps planned dates separate from the registration date and ties them to their registration", () => {
     const registration = filing({
       source: "TDLR_TABS",
@@ -134,6 +165,11 @@ describe("assembleProject", () => {
     const lead = assembleProject(fortWorth, [registration, { ...voided, filed_date: live.filed_date }, live]);
 
     assert.equal(lead.title, "Remodel · Storage · Warehouse");
+    assert.deepEqual(lead.city_permit_lookup, {
+      url: "https://aca-prod.accela.com/CFW/Cap/CapHome.aspx?module=Development&TabName=Development",
+      number: "PB26-15661",
+      field: "Permit Number",
+    });
     assert.equal(lead.scope, null);
     assert.equal(lead.signal_status, "Incomplete Submittal");
     assert.equal(lead.contractor, null);

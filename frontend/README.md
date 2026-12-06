@@ -92,6 +92,9 @@ page footer and each card's evidence.
 **Who to contact:** Always shown. Lists the organizations named on the lead's own TDLR registration or the
 contractor named on the lead's building permit, with links to the records. When the record names
 no company (most Dallas permits), the card says so and offers a Google search for the address.
+Dallas and Fort Worth leads tied to a specific city building permit also show its number and a link
+to the official permit search. Customers can check for a contractor or applicant there; MinLane does
+not fetch data from the portal, and an applicant is not necessarily the general contractor.
 These are starting points, not verified bid contacts. Personal contact details
 and unverified phone numbers are not imported by this feature. Each company has
 "Find contact info" links (Google and LinkedIn searches for the name); nothing is

@@ -166,6 +166,11 @@ export const LeadProjectSchema = z.object({
   signal_date: z.string().nullable(),
   signal_source: EvidenceSchema.shape.source.nullable(),
   signal_source_url: z.string().nullable(),
+  city_permit_lookup: z.object({
+    url: z.string().url(),
+    number: z.string().min(1),
+    field: z.enum(["Record Number", "Permit Number"]),
+  }).optional(),
   /** Status the source lists for the record behind the lead (null when the source has none). */
   signal_status: z.string().nullable(),
   signal_check: z.enum(SIGNAL_CHECKS).nullable(),

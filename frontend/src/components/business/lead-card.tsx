@@ -83,6 +83,7 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
   const updates = lead.saved_trade_filings ?? [];
   const hasUpdates = updates.length > 0;
   const parties = lead.project_parties ?? [];
+  const permitLookup = lead.city_permit_lookup;
   const schedule = lead.planned_schedule;
   const sameAddress = lead.address_registration;
 
@@ -230,8 +231,26 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
             No verified bid contact yet.
             {parties.length > 0
               ? " Ask a company below who is handling quotes."
-              : ` No contractor, owner or design firm is named on this ${registration ? "registration" : "permit record"}.`}
+              : registration
+                ? " No contractor, owner or design firm is named on this registration."
+                : " Our permit data does not name a contractor."}
           </p>
+          {permitLookup && (
+            <p className="mt-1 text-xs text-slate-600">
+              <a
+                href={permitLookup.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-primary-700 underline underline-offset-2"
+              >
+                Search the official city permit portal
+                <ExternalLink aria-hidden className="h-3 w-3" />
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>{" "}
+              Enter <span className="font-mono font-semibold text-slate-800">{permitLookup.number}</span> in{" "}
+              <strong>{permitLookup.field}</strong>. Confirm the record matches this job before using any contact listed.
+            </p>
+          )}
           {parties.length > 0 ? (
             <ul className="mt-1 space-y-1">
               {parties.map(({ role, name, source_url }) => (
