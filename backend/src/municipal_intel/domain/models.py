@@ -226,6 +226,7 @@ class PermitFiling(BaseModel):
     area_sqft: Optional[float] = None
     contractor_raw: Optional[str] = None
     work_description: Optional[str] = None
+    project_name: Optional[str] = Field(default=None, description="Registrant's project name (TDLR TABS)")
 
     source_url: str
     ingested_at: datetime = Field(default_factory=datetime.utcnow)

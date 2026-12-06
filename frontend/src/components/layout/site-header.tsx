@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { AuthControls } from "./auth-controls";
 
 const LINKS = [
-  { href: "/feed", label: "My Feed" },
+  { href: "/feed", label: "My Leads" },
   { href: "/permits", label: "Browse" },
   { href: "/digest", label: "Daily digest" },
 ];

@@ -226,10 +226,11 @@ class TdlrTabsConnector:
                 continue
 
             work_type = _WORK_TYPE_LABELS.get(row.get("TypeOfWork"), "Unknown Work Type")
-            name = row.get("ProjectName") or row.get("FacilityName") or ""
-            description = detail.get("description") or (
-                "; ".join(part for part in (name, detail.get("scope")) if part) or None
-            )
+            name = (row.get("ProjectName") or row.get("FacilityName") or "").strip() or None
+            description = detail.get("scope") or detail.get("description")
+            # Older cached rows stored "name; scope" in one field.
+            if description and name and description.startswith(f"{name}; "):
+                description = description[len(name) + 2 :]
 
             filings.append(
                 PermitFiling(
@@ -250,6 +251,7 @@ class TdlrTabsConnector:
                     area_sqft=detail["area_sqft"],
                     contractor_raw=None,
                     work_description=description,
+                    project_name=name,
                     source_url=f"{DETAIL_URL}/{project_number}",
                 )
             )

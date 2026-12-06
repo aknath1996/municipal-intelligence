@@ -31,12 +31,52 @@
                                                batched upserts                (forced RLS)
                                                tenant lead assignment             │
                                                                                   ▼ municipal_app role
-                                                                        Customer-facing app/API
-                                                                        (sees only its tenant's leads)
+                                                                        frontend/ (Next.js) API routes
+                                                                        /api/me /api/leads /api/subscription
+                                                                        Clerk sign-in → verified email →
+                                                                        app.current_user_id (RLS)
+                                                                                  │
+                                                                                  ▼
+                                                                        Customer UI: My Leads, Browse,
+                                                                        Daily digest preview
 ```
 
 Entry point: `municipal-intel run-metro tx_dallas_metro` (`src/municipal_intel/cli.py`),
 configured by `configs/cities/tx_dallas_metro.yaml`.
+
+## Customer-Facing App (frontend/)
+
+The customer app and its API are one Next.js deployment; there is no
+separate API server. Python stays the daily ingestion worker.
+
+| Route | Purpose | Data |
+|---|---|---|
+| `/feed` (My Leads) | Edit trades; top jobs scoring 80+ | `GET /api/me`, `GET /api/leads?minPriority=80`, `PUT /api/subscription` |
+| `/permits` (Browse) | Search address / project name / permit #, filter stage + trade, paged | `GET /api/leads?q=&stage=&trade=&limit=&offset=` |
+| `/digest` | Preview of the 7:00 AM email (top 10, 80+) | `GET /api/leads` |
+| `/` | Marketing page with a fictional sample lead | static |
+
+- **One card per address.** `/api/leads` groups a project's active trade
+  leads; the card shows priority (backend 1–100), headline (TDLR project
+  name, else the building permit type), value, size, scope, the trades
+  still open, and the public records (permit/registration numbers, dates,
+  source links) as evidence.
+- **Identity.** Route handlers call Clerk server-side and use the user's
+  *verified* primary email (lowercased) as `app.current_user_id`, inside a
+  transaction on the `municipal_app` role. Membership is created with
+  `municipal-intel upsert-tenant --user-id <email>`. Identity is never read
+  from the request.
+- **Writes.** `municipal_app` has no table write grants. Changing trades
+  calls `municipal_update_my_subscription()` (migration 0003), a
+  `SECURITY DEFINER` function that re-checks membership, accepts only
+  HVAC/Electrical/Plumbing, updates the subscription and re-links leads
+  immediately.
+- **Fail closed.** No sign-in → 401; signed in but not a member → 403
+  `NO_TENANT`; Clerk not configured → 503. Pages `/feed`, `/permits`,
+  `/digest` require sign-in when `NEXT_PUBLIC_DATA_SOURCE=api`.
+- **Secrets.** `DATABASE_URL` is server-only (`src/server/*` imports
+  `server-only`), must be the `municipal_app` role with `sslmode=require`,
+  and lives in git-ignored `.env.local`.
 
 ## Data Flow
 
@@ -118,7 +158,8 @@ must use**.
 - Neon's default table grants are revoked so new tables are private until a
   migration explicitly grants access.
 - Migrations: `migrations/0001_initial_schema_and_rls.sql`,
-  `migrations/0002_tenant_subscriptions_and_lead_stage.sql`; isolation is
+  `migrations/0002_tenant_subscriptions_and_lead_stage.sql`,
+  `migrations/0003_ui_subscription_and_project_name.sql`; isolation is
   verified by `migrations/verify_rls.sql` (rolled back after the check).
 - All connections use `sslmode=require`.
 

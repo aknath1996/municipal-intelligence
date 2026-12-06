@@ -1,0 +1,152 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { ALERT_THRESHOLD, priorityLabel, whyItMatters } from "./priority";
+import { filterSampleLeads, SampleGateway } from "./api-client";
+import { SAMPLE_LEADS } from "./sample-data";
+import { LeadFiltersSchema, LeadProjectSchema } from "./validators";
+import {
+  assembleProject,
+  cleanAddress,
+  cleanPermitType,
+  FilingRow,
+  likePattern,
+  MAX_EVIDENCE_PER_PROJECT,
+  ProjectRow,
+} from "../server/lead-shape";
+
+const NOW = new Date("2026-12-05T12:00:00Z");
+
+const row = (over: Partial<ProjectRow> = {}): ProjectRow => ({
+  project_id: "dallas_tx:100 main st",
+  canonical_address: "100 MAIN ST",
+  jurisdiction: "Dallas, TX",
+  zip_code: "75201",
+  latest_valuation_usd: 500_000,
+  latest_area_sqft: 2_000,
+  contractor_raw: null,
+  building_permit_filed_date: new Date("2026-11-27T00:00:00Z"),
+  priority: 85,
+  stage: "MISSING_TRADE_PERMIT",
+  trades: [
+    { lead_id: "x:PLUMBING", trade: "PLUMBING", priority_score: 85, summary: "" },
+    { lead_id: "x:COMMERCIAL_HVAC", trade: "COMMERCIAL_HVAC", priority_score: 85, summary: "" },
+  ],
+  ...over,
+});
+
+const filing = (over: Partial<FilingRow>): FilingRow => ({
+  filing_id: "f",
+  project_id: "dallas_tx:100 main st",
+  source: "DALLAS_OPENDATA",
+  external_permit_number: "1",
+  permit_type_raw: "Commercial Mechanical Permit",
+  is_building_permit: false,
+  status: null,
+  filed_date: new Date("2026-11-01T00:00:00Z"),
+  work_description: null,
+  project_name: null,
+  source_url: "https://www.dallasopendata.com/Services/Building-Permits/e7gq-4sah",
+  ...over,
+});
+
+describe("assembleProject", () => {
+  it("prefers the TDLR project name for the headline", () => {
+    const lead = assembleProject(row(), [
+      filing({ filing_id: "b", is_building_permit: true, permit_type_raw: "Building (BU) Commercial  Finish Out" }),
+      filing({ filing_id: "t", source: "TDLR_TABS", project_name: "Casa Linda Animal Hospital", work_description: "Interior renovation" }),
+    ]);
+    assert.equal(lead.title, "Casa Linda Animal Hospital");
+    assert.equal(lead.scope, "Interior renovation");
+  });
+
+  it("falls back to the cleaned building permit type, then the address", () => {
+    const withPermit = assembleProject(row(), [
+      filing({ filing_id: "b", is_building_permit: true, permit_type_raw: "Building (BU) Commercial  Finish Out" }),
+    ]);
+    assert.equal(withPermit.title, "Commercial Finish Out");
+    assert.equal(assembleProject(row(), []).title, "100 MAIN ST");
+  });
+
+  it("uses the building permit date for missing-permit leads and the registration date for early leads", () => {
+    assert.equal(assembleProject(row(), []).signal_date, "2026-11-27T00:00:00.000Z");
+    const early = assembleProject(row({ stage: "EARLY_TDLR_REGISTRATION", building_permit_filed_date: null }), [
+      filing({ filing_id: "t", source: "TDLR_TABS", filed_date: new Date("2026-12-03T00:00:00Z") }),
+    ]);
+    assert.equal(early.signal_date, "2026-12-03T00:00:00.000Z");
+  });
+
+  it("orders trades consistently, lists newest evidence first, caps evidence, and validates", () => {
+    const filings = Array.from({ length: 12 }, (_, i) =>
+      filing({ filing_id: `f${i}`, filed_date: new Date(Date.UTC(2026, 10, i + 1)) })
+    );
+    const lead = assembleProject(row(), filings);
+    assert.deepEqual(lead.trades.map((t) => t.trade), ["COMMERCIAL_HVAC", "PLUMBING"]);
+    assert.equal(lead.evidence.length, MAX_EVIDENCE_PER_PROJECT);
+    assert.equal(lead.evidence[0].filing_id, "f11");
+    assert.equal(LeadProjectSchema.safeParse(lead).success, true);
+  });
+});
+
+describe("helpers", () => {
+  it("escapes LIKE wildcards in search text", () => {
+    assert.equal(likePattern("50%_off\\"), "%50\\%\\_off\\\\%");
+  });
+
+  it("cleans display addresses without losing information", () => {
+    assert.equal(cleanAddress("5201 W LEDBETTER DR, Dallas, TX", "Dallas, TX"), "5201 W LEDBETTER DR");
+    assert.equal(
+      cleanAddress("4860 Mountain Creek Parkway 4860 Mountain Creek Parkway", "Dallas, TX"),
+      "4860 Mountain Creek Parkway"
+    );
+    assert.equal(cleanAddress("100 Dallas Pkwy", "Dallas, TX"), "100 Dallas Pkwy");
+  });
+
+  it("cleans Dallas permit type labels", () => {
+    assert.equal(cleanPermitType("Commercial New Construction Permit"), "Commercial New Construction");
+  });
+
+  it("rejects out-of-range filters", () => {
+    assert.equal(LeadFiltersSchema.safeParse({ limit: "500" }).success, false);
+    assert.equal(LeadFiltersSchema.safeParse({ stage: "BOGUS" }).success, false);
+    assert.deepEqual(LeadFiltersSchema.parse({ minPriority: "80" }), { minPriority: 80 });
+  });
+});
+
+describe("priority", () => {
+  it("labels backend 1-100 scores", () => {
+    assert.equal(priorityLabel(100), "Hot");
+    assert.equal(priorityLabel(ALERT_THRESHOLD), "Strong");
+    assert.equal(priorityLabel(70), "Possible");
+    assert.equal(priorityLabel(40), "Low");
+  });
+
+  it("explains a lead only from stored facts", () => {
+    const lead = assembleProject(row({ latest_valuation_usd: 6_000_000 }), []);
+    assert.deepEqual(whyItMatters(lead, NOW), [
+      "Building permit filed 8 days ago",
+      "No trade permits filed since",
+      "$5M+ project",
+    ]);
+  });
+});
+
+describe("sample data", () => {
+  it("validates against the API schema and never invents source links", () => {
+    for (const lead of SAMPLE_LEADS) {
+      assert.equal(LeadProjectSchema.safeParse(lead).success, true, lead.project_id);
+      assert.ok(lead.evidence.every((e) => e.source_url === ""));
+    }
+  });
+
+  it("filters by subscribed trades, stage, priority and search text", () => {
+    const plumbingOnly = filterSampleLeads(SAMPLE_LEADS, ["PLUMBING"], {});
+    assert.ok(plumbingOnly.every((l) => l.trades.every((t) => t.trade === "PLUMBING")));
+    assert.ok(filterSampleLeads(SAMPLE_LEADS, ["COMMERCIAL_HVAC"], { stage: "EARLY_TDLR_REGISTRATION" }).every((l) => l.stage === "EARLY_TDLR_REGISTRATION"));
+    assert.ok(filterSampleLeads(SAMPLE_LEADS, ["PLUMBING"], { minPriority: 90 }).every((l) => l.priority >= 90));
+    assert.deepEqual(filterSampleLeads(SAMPLE_LEADS, ["PLUMBING"], { q: "demo blvd" }).map((l) => l.project_id), ["sample-3"]);
+  });
+
+  it("requires at least one trade when saving", async () => {
+    await assert.rejects(() => new SampleGateway().updateTrades([]), { code: "INVALID_INPUT" });
+  });
+});

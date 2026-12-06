@@ -64,9 +64,10 @@ only the access needed for each role. Neon-managed role attributes must be
 provisioned with the CLI; the migration does not try to change them. Keep
 Neon’s project-owner role for migrations only.
 In Neon SQL Editor, connected as the owner, run
-[`migrations/0001_initial_schema_and_rls.sql`](./migrations/0001_initial_schema_and_rls.sql)
-and then
+[`migrations/0001_initial_schema_and_rls.sql`](./migrations/0001_initial_schema_and_rls.sql),
 [`migrations/0002_tenant_subscriptions_and_lead_stage.sql`](./migrations/0002_tenant_subscriptions_and_lead_stage.sql)
+and then
+[`migrations/0003_ui_subscription_and_project_name.sql`](./migrations/0003_ui_subscription_and_project_name.sql)
 once each. Then run [`migrations/verify_rls.sql`](./migrations/verify_rls.sql);
 it inserts temporary test rows, switches to the restricted app role, checks
 that unset identity sees no rows and tenant A cannot see tenant B, then rolls

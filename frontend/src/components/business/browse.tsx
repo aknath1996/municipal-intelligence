@@ -2,38 +2,43 @@
 
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { usePermits } from "@/lib/hooks";
-import { PERMIT_STAGES, STAGE_LABELS } from "@/lib/validators";
-import { PermitCard } from "./permit-card";
+import { useAccount, useLeadPages } from "@/lib/hooks";
+import { LEAD_STAGES, LeadStage, STAGE_LABELS, TRADE_LABELS, TRADES, Trade } from "@/lib/validators";
+import { LeadCard } from "./lead-card";
 import { EmptyState, ErrorState, ListSkeleton } from "./states";
 
-const JURISDICTIONS = ["Coppell, TX", "Carrollton, TX"];
-const selectClass =
+const fieldClass =
   "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
 
 export function Browse() {
+  const account = useAccount();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [jurisdiction, setJurisdiction] = useState("");
-  const [stage, setStage] = useState("");
+  const [stage, setStage] = useState<LeadStage | "">("");
+  const [trade, setTrade] = useState<Trade | "">("");
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 250);
     return () => clearTimeout(timer);
   }, [query]);
 
-  const { data, isLoading, error, refetch } = usePermits({
-    q: debounced || undefined,
-    jurisdiction: jurisdiction || undefined,
-    stage: stage || undefined,
-  });
+  const pages = useLeadPages(
+    { q: debounced || undefined, stage: stage || undefined, trade: trade || undefined },
+    account.isSuccess
+  );
 
-  const hasFilters = Boolean(debounced || jurisdiction || stage);
+  const hasFilters = Boolean(debounced || stage || trade);
   const clear = () => {
     setQuery("");
-    setJurisdiction("");
     setStage("");
+    setTrade("");
   };
+
+  if (account.error) return <ErrorState error={account.error} onRetry={() => account.refetch()} />;
+
+  const leads = pages.data?.pages.flatMap((p) => p.projects) ?? [];
+  const total = pages.data?.pages[0]?.total ?? 0;
+  const subscribed = account.data?.trades ?? [];
 
   return (
     <div className="space-y-5">
@@ -53,31 +58,33 @@ export function Browse() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Title, address or case number"
-              className={`${selectClass} pl-9`}
+              placeholder="Address, project name or permit #"
+              className={`${fieldClass} pl-9`}
             />
           </div>
-        </div>
-        <div>
-          <label htmlFor="jurisdiction" className="mb-1 block text-sm font-medium text-slate-700">
-            City
-          </label>
-          <select id="jurisdiction" value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} className={selectClass}>
-            <option value="">All cities</option>
-            {JURISDICTIONS.map((j) => (
-              <option key={j}>{j}</option>
-            ))}
-          </select>
         </div>
         <div>
           <label htmlFor="stage" className="mb-1 block text-sm font-medium text-slate-700">
             Stage
           </label>
-          <select id="stage" value={stage} onChange={(e) => setStage(e.target.value)} className={selectClass}>
+          <select id="stage" value={stage} onChange={(e) => setStage(e.target.value as LeadStage | "")} className={fieldClass}>
             <option value="">All stages</option>
-            {PERMIT_STAGES.map((s) => (
+            {LEAD_STAGES.map((s) => (
               <option key={s} value={s}>
                 {STAGE_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="trade" className="mb-1 block text-sm font-medium text-slate-700">
+            Trade
+          </label>
+          <select id="trade" value={trade} onChange={(e) => setTrade(e.target.value as Trade | "")} className={fieldClass}>
+            <option value="">All my trades</option>
+            {TRADES.filter((t) => subscribed.includes(t)).map((t) => (
+              <option key={t} value={t}>
+                {TRADE_LABELS[t]}
               </option>
             ))}
           </select>
@@ -92,22 +99,32 @@ export function Browse() {
         </button>
       </form>
 
-      {error ? (
-        <ErrorState onRetry={() => refetch()} />
-      ) : isLoading ? (
+      {pages.error ? (
+        <ErrorState error={pages.error} onRetry={() => pages.refetch()} />
+      ) : pages.isLoading || account.isLoading ? (
         <ListSkeleton />
-      ) : !data || data.permits.length === 0 ? (
-        <EmptyState title="No projects match" body="Try a different search or clear your filters." />
+      ) : leads.length === 0 ? (
+        <EmptyState title="No leads match" body="Try a different search or clear your filters." />
       ) : (
         <>
           <p className="text-sm text-slate-600" aria-live="polite">
-            {data.total} project{data.total > 1 ? "s" : ""}
+            Showing {leads.length} of {total} open job{total === 1 ? "" : "s"}, highest priority first
           </p>
           <div className="space-y-4">
-            {data.permits.map((permit) => (
-              <PermitCard key={permit.id ?? permit.case_or_permit_id} permit={permit} />
+            {leads.map((lead) => (
+              <LeadCard key={lead.project_id} lead={lead} />
             ))}
           </div>
+          {pages.hasNextPage && (
+            <button
+              type="button"
+              onClick={() => pages.fetchNextPage()}
+              disabled={pages.isFetchingNextPage}
+              className="w-full rounded-lg border border-slate-300 bg-white py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              {pages.isFetchingNextPage ? "Loading…" : "Load more"}
+            </button>
+          )}
         </>
       )}
     </div>

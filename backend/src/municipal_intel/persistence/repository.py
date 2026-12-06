@@ -136,6 +136,7 @@ class MetroRepository:
                         "area_sqft": filing.area_sqft,
                         "contractor_raw": filing.contractor_raw,
                         "work_description": filing.work_description,
+                        "project_name": filing.project_name,
                         "source_url": filing.source_url,
                         "ingested_at": filing.ingested_at,
                     }

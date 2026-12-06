@@ -1,38 +1,43 @@
 import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
-import { PermitCard } from "@/components/business/permit-card";
-import { MOCK_PERMITS } from "@/lib/mock-data";
-import { scoreProject } from "@/lib/relevance";
+import { LeadCard } from "@/components/business/lead-card";
+import { SAMPLE_LEADS } from "@/lib/sample-data";
 
 const STEPS = [
-  { n: "1", title: "Tell us what you bid on", body: "Pick your trades once: paving, lighting, HVAC, roofing and more." },
-  { n: "2", title: "We read the agendas", body: "Planning and zoning packets and permit filings are read for you, every day." },
-  { n: "3", title: "You get the ones worth your time", body: "Each project is scored 1 to 10 for you. Only 7+ reaches your inbox at 7:00 AM." },
+  {
+    n: "1",
+    title: "Tell us what you bid on",
+    body: "HVAC, electrical or plumbing. We watch Dallas commercial jobs of $100K and up.",
+  },
+  {
+    n: "2",
+    title: "We watch the public records daily",
+    body: "City of Dallas building permits and Texas TDLR project registrations, matched by address.",
+  },
+  {
+    n: "3",
+    title: "You see jobs still open for your trade",
+    body: "A building is registered or permitted, but no permit for your trade is filed yet. Every lead links to the public record.",
+  },
 ];
 
 export default function HomePage() {
-  const example = MOCK_PERMITS[1];
-  const relevance = scoreProject(example, {
-    trades: ["COMMERCIAL_PAVING", "EXTERIOR_LIGHTING"],
-    minValuationUsd: 250_000,
-  });
-
   return (
     <AppShell showBanner={false}>
       <section className="py-6 text-center sm:py-12">
         <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-          Know which commercial projects are coming before your competitors do
+          Find commercial jobs that still need your trade
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
-          We read city planning and permit records, rank every project for your trade, and show you the exact
-          sentence in the document so you can trust it.
+          We match Dallas building permits with state project registrations and flag every job where no HVAC,
+          electrical or plumbing permit has been filed yet, ranked so the best ones come first.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link
             href="/feed"
             className="rounded-lg bg-primary-600 px-6 py-3 font-medium text-white hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
           >
-            See my feed
+            See my leads
           </Link>
           <Link
             href="/digest"
@@ -45,9 +50,9 @@ export default function HomePage() {
 
       <section aria-labelledby="example" className="space-y-3">
         <h2 id="example" className="text-sm font-medium uppercase tracking-wide text-slate-500">
-          What a result looks like (sample)
+          What a lead looks like (fictional sample)
         </h2>
-        <PermitCard permit={example} relevance={relevance} />
+        <LeadCard lead={SAMPLE_LEADS[1]} />
       </section>
 
       <section aria-labelledby="how" className="py-6">

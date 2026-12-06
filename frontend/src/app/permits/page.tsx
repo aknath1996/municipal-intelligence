@@ -3,7 +3,7 @@ import { Browse } from "@/components/business/browse";
 
 export default function PermitsPage() {
   return (
-    <AppShell title="Browse all projects" subtitle="Search every record we have extracted.">
+    <AppShell title="Browse all leads" subtitle="Search every open job for your trades by address, project name or permit number.">
       <Browse />
     </AppShell>
   );

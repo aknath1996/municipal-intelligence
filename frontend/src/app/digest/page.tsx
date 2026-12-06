@@ -5,7 +5,7 @@ export default function DigestPage() {
   return (
     <AppShell
       title="Daily digest"
-      subtitle="The email you would get at 7:00 AM. Only projects scoring 7+ for your trades are included."
+      subtitle="The email you would get at 7:00 AM: your highest-priority open jobs (80+ of 100)."
     >
       <DigestPreview />
     </AppShell>

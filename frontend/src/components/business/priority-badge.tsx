@@ -1,4 +1,4 @@
-import { relevanceLabel } from "@/lib/relevance";
+import { priorityLabel } from "@/lib/priority";
 
 const TONE: Record<string, string> = {
   Hot: "bg-emerald-600 text-white",
@@ -7,17 +7,17 @@ const TONE: Record<string, string> = {
   Low: "bg-slate-100 text-slate-600",
 };
 
-/** Score is conveyed by number and word, never by color alone. */
-export function RelevanceBadge({ score }: { score: number }) {
-  const label = relevanceLabel(score);
+/** Priority is conveyed by number and word, never by color alone. */
+export function PriorityBadge({ score }: { score: number }) {
+  const label = priorityLabel(score);
   return (
     <div
       className="flex shrink-0 flex-col items-center"
       role="img"
-      aria-label={`Relevance ${score} out of 10, ${label}`}
+      aria-label={`Priority ${score} out of 100, ${label}`}
     >
       <span
-        className={`flex h-11 w-11 items-center justify-center rounded-full text-lg font-bold tabular-nums ${TONE[label]}`}
+        className={`flex h-11 w-11 items-center justify-center rounded-full text-base font-bold tabular-nums ${TONE[label]}`}
       >
         {score}
       </span>

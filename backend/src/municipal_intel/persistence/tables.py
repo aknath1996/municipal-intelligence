@@ -105,6 +105,7 @@ class PermitFilingTable(Base):
     area_sqft: Mapped[float | None] = mapped_column(Float, nullable=True)
     contractor_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
     work_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    project_name: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     source_url: Mapped[str] = mapped_column(Text)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

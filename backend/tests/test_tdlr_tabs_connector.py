@@ -109,14 +109,16 @@ def test_fetch_permits_maps_registrations_and_skips_low_value_and_placeholder_ad
 
 
 def test_cached_registrations_skip_the_detail_page_request():
-    cached = {**parse_project_detail(DETAIL_HTML), "description": "cached description"}
+    cached = {**parse_project_detail(DETAIL_HTML), "description": "Project TABS1; cached scope"}
+    del cached["scope"]
     client = _FakeClient(rows=[_search_row("TABS1", 599_729)], details={})
     connector = TdlrTabsConnector(client=client, detail_cache={"TABS1": cached})
 
     filings = connector.fetch_permits(since=date.today(), min_valuation_usd=100_000)
 
     assert client.gets == [] and connector.detail_requests == 0
-    assert filings[0].work_description == "cached description"
+    assert filings[0].work_description == "cached scope"
+    assert filings[0].project_name == "Project TABS1"
     assert filings[0].zip_code == "75225"
 
 

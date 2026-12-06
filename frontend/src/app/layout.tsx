@@ -8,9 +8,9 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "MinLane | Commercial permit and zoning alerts",
+  title: "MinLane | Dallas commercial trade leads",
   description:
-    "Know which commercial projects are coming before your competitors do. Ranked for your trade, with the exact source text.",
+    "Dallas commercial jobs where no HVAC, electrical or plumbing permit is filed yet, ranked and linked to the public record.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

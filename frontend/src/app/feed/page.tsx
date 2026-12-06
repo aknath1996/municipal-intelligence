@@ -3,7 +3,7 @@ import { Feed } from "@/components/business/feed";
 
 export default function FeedPage() {
   return (
-    <AppShell title="My Feed" subtitle="New projects ranked for the trades you bid on.">
+    <AppShell title="My Leads" subtitle="Dallas commercial jobs still open for the trades you bid on.">
       <Feed />
     </AppShell>
   );
