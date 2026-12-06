@@ -82,7 +82,18 @@ def test_parse_project_detail_extracts_project_facts_without_personal_contacts()
         "scope": "961 sqft, new storefront including glazing & doors",
         "area_sqft": 961.0,
         "tdlr_parties": {},
+        "tdlr_schedule": {},
     }
+
+
+@pytest.mark.parametrize("completion,expected", [
+    ("5/31/2029", {"start_date": "2026-12-01", "completion_date": "2029-05-31"}),
+    ("2/30/2029", {"start_date": "2026-12-01"}),
+])
+def test_planned_dates_keep_valid_calendar_dates_without_using_filing_date(completion, expected):
+    page = DETAIL_HTML + f"<dl><dt>Start Date:</dt><dd>12/1/2026</dd><dt>Completion Date:</dt><dd>{completion}</dd></dl>"
+    client = _FakeClient([_search_row("TABS1", 500000)], {"TABS1": page})
+    assert TdlrTabsConnector(client=client).fetch_permits(date.today())[0].tdlr_schedule == expected
 
 
 @pytest.mark.parametrize("owner,expected", [

@@ -122,6 +122,11 @@ export const LeadProjectSchema = z.object({
     name: z.string().min(1),
     source_url: z.string(),
   })).optional(),
+  planned_schedule: z.object({
+    start_date: z.string().date().optional(),
+    completion_date: z.string().date().optional(),
+    source_url: z.string(),
+  }).optional(),
   scope: z.string().nullable(),
   signal_date: z.string().nullable(),
   signal_source: EvidenceSchema.shape.source.nullable(),

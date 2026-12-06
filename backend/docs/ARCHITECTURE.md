@@ -358,6 +358,11 @@ once, at the existing request pace. Expect this run to take longer than normal.
 The worker stores organization names from the Owner and Design Firm fields only
 when the label resembles an organization; it does not store personal contacts
 or phone numbers. No role is inferred to be a GC or a verified bid contact.
+
+Apply `migrations/0010_tdlr_planned_schedule.sql` before deploying planned
+construction dates. The next metro run refreshes registrations within the
+configured lookback that have not been checked for dates. An empty schedule
+means the detail page was checked but did not provide usable dates.
 | Task | Command |
 |---|---|
 | Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |

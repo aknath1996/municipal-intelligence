@@ -61,6 +61,10 @@ contractor named on the matching building permit, with links to the records.
 These are starting points, not verified bid contacts. Personal contact details
 and unverified phone numbers are not imported by this feature.
 
+**Planned construction:** When the latest Texas registration lists a start or
+completion date, the card shows it separately from filing and feed dates.
+These are reported estimates, not bid deadlines or confirmed milestones.
+
 **Saved leads:** An in-app notice highlights the latest matching trade permit dated after the
 day the lead was saved, with a source link when available. Same-day records have no reliable
 ordering relative to the save and don't trigger the notice. No email is sent.

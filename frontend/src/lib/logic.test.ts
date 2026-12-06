@@ -56,10 +56,27 @@ const filing = (over: Partial<FilingRow>): FilingRow => ({
   source_url: "https://www.dallasopendata.com/Services/Building-Permits/e7gq-4sah",
   contractor_raw: null,
   tdlr_parties: null,
+  tdlr_schedule: null,
   ...over,
 });
 
 describe("assembleProject", () => {
+  it("keeps planned dates separate from the permit date and ties them to their registration", () => {
+    const registration = filing({
+      source: "TDLR_TABS",
+      tdlr_schedule: { start_date: "2026-12-01", completion_date: "2029-05-31" },
+      source_url: "https://example.com/registration",
+    });
+    const lead = assembleProject(row(), [registration]);
+    assert.deepEqual(lead.planned_schedule, {
+      start_date: "2026-12-01",
+      completion_date: "2029-05-31",
+      source_url: registration.source_url,
+    });
+    assert.equal(lead.signal_date, row().building_permit_filed_date?.toISOString());
+    assert.equal(LeadProjectSchema.safeParse(lead).success, true);
+    assert.equal(assembleProject(row(), [{ ...registration, tdlr_schedule: {} }]).planned_schedule, undefined);
+  });
   it("ties each company role to its source and doesn't treat a trade contractor as the builder", () => {
     const registration = filing({
       source: "TDLR_TABS", filing_id: "registration",

@@ -116,6 +116,7 @@ class PermitFilingTable(Base):
 
     source_url: Mapped[str] = mapped_column(Text)
     tdlr_parties: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    tdlr_schedule: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     project: Mapped["ProjectTable | None"] = relationship(back_populates="permit_filings")

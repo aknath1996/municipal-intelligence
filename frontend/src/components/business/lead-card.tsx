@@ -52,6 +52,7 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
   const updates = lead.saved_trade_filings ?? [];
   const hasUpdates = updates.length > 0;
   const parties = lead.project_parties ?? [];
+  const schedule = lead.planned_schedule;
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -142,6 +143,28 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
             <p className="mt-1.5 text-xs text-slate-600">Appraisal district records can appear weeks after the city permit date.</p>
           )}
         </section>
+
+        {schedule && (
+          <section aria-label="Planned construction schedule" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+            <p className="font-semibold text-slate-900">Planned construction</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700">
+              {schedule.start_date && (
+                <span>Start: <time dateTime={schedule.start_date}>{formatDate(schedule.start_date)}</time></span>
+              )}
+              {schedule.completion_date && (
+                <span>Completion: <time dateTime={schedule.completion_date}>{formatDate(schedule.completion_date)}</time></span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Estimates from the Texas project registration, not bid deadlines.{" "}
+              {schedule.source_url && (
+                <a href={schedule.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
+                  View schedule source<span className="sr-only"> (opens in new tab)</span>
+                </a>
+              )}
+            </p>
+          </section>
+        )}
 
         {(parties.length > 0 || registration) && (
           <section aria-label="Who to contact" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">

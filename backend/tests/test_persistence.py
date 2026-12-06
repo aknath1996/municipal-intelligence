@@ -88,9 +88,10 @@ def test_tdlr_cache_refreshes_old_rows_but_reuses_checked_organization_data():
     assert "registration" not in repository.tdlr_detail_cache()
 
     for parties in ({"owner": "Example Health Resources"}, {}):
-        updated = registration.model_copy(update={"tdlr_parties": parties})
+        updated = registration.model_copy(update={"tdlr_parties": parties, "tdlr_schedule": {}})
         repository.save_join_results(projects, [updated], leads)
         assert repository.tdlr_detail_cache()["registration"]["tdlr_parties"] == parties
+        assert repository.tdlr_detail_cache()["registration"]["tdlr_schedule"] == {}
     engine.dispose()
 
 

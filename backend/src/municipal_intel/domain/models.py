@@ -235,6 +235,7 @@ class PermitFiling(BaseModel):
     work_description: Optional[str] = None
     project_name: Optional[str] = Field(default=None, description="Registrant's project name (TDLR TABS)")
     tdlr_parties: dict[str, str] | None = None
+    tdlr_schedule: dict[str, str] | None = None
 
     source_url: str
     ingested_at: datetime = Field(default_factory=datetime.utcnow)

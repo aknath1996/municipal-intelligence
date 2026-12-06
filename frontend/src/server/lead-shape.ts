@@ -36,6 +36,7 @@ export interface FilingRow {
   source_url: string;
   contractor_raw: string | null;
   tdlr_parties: { owner?: string; design_firm?: string } | null;
+  tdlr_schedule: { start_date?: string; completion_date?: string } | null;
 }
 
 export const MAX_EVIDENCE_PER_PROJECT = 10;
@@ -97,6 +98,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     projectParties.push({ role: "permit_contractor", name: mainBuilding.contractor_raw, source_url: mainBuilding.source_url });
   }
   const registration = tdlr[0];
+  const schedule = registration?.tdlr_schedule;
   if (registration?.tdlr_parties) {
     for (const role of ["owner", "design_firm"] as const) {
       const name = registration.tdlr_parties[role];
@@ -149,6 +151,9 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     area_sqft: row.latest_area_sqft,
     contractor: row.contractor_raw,
     ...(projectParties.length > 0 ? { project_parties: projectParties } : {}),
+    ...(registration && (schedule?.start_date || schedule?.completion_date)
+      ? { planned_schedule: { ...schedule, source_url: registration.source_url } }
+      : {}),
     scope,
     signal_date: iso(signal),
     signal_source: signalRecord?.source ?? null,

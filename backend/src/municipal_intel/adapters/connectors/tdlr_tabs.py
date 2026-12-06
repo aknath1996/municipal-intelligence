@@ -13,8 +13,8 @@ Verified live on 2026-12-05:
     Lookup.CITIES — Dallas = 415), RegistrationDateBegin/End (MM/DD/YYYY).
   * Search rows carry no street address, so each candidate's public detail
     page (GET /TABS/Search/Project/{ProjectNumber}) is parsed for
-    "Location Address", "Scope of Work" and "Square Footage". Contact names
-    and phone numbers on that page are deliberately NOT ingested.
+    project facts, planned dates and organization names. Personal contact
+    names and phone numbers on that page are deliberately NOT ingested.
 
 TABS registrations are required for most commercial projects >= $50K and
 are usually filed before the city building permit, so they are an
@@ -115,6 +115,15 @@ def parse_project_detail(page: str) -> dict:
             if len(name) <= 160 and "@" not in name and _ORGANIZATION_NAME.search(name):
                 parties[role] = name
 
+    schedule = {}
+    for key, label in (("start_date", "Start Date"), ("completion_date", "Completion Date")):
+        values = _dd_values(page, label)
+        if values and re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", values[0]):
+            try:
+                schedule[key] = datetime.strptime(values[0], "%m/%d/%Y").date().isoformat()
+            except ValueError:
+                continue
+
     return {
         "street": street,
         "city": city,
@@ -123,6 +132,7 @@ def parse_project_detail(page: str) -> dict:
         "scope": scope[0] if scope else None,
         "area_sqft": area,
         "tdlr_parties": parties,
+        "tdlr_schedule": schedule,
     }
 
 
@@ -273,6 +283,7 @@ class TdlrTabsConnector:
                     work_description=description,
                     project_name=name,
                     tdlr_parties=detail["tdlr_parties"],
+                    tdlr_schedule=detail["tdlr_schedule"],
                     source_url=f"{DETAIL_URL}/{project_number}",
                 )
             )
