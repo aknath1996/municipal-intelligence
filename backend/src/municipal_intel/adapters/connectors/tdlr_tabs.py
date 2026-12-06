@@ -82,8 +82,15 @@ def _dd_values(page: str, label: str) -> list[str]:
     return [_clean(value) for value in re.findall(r"<dd[^>]*>(.*?)</dd>", match.group(1), re.DOTALL)]
 
 
+_ORGANIZATION_NAME = re.compile(
+    r"(?:\b(?:L\.?L\.?C\.?|L\.?L\.?P\.?|L\.?P\.?|INC\.?|CORP(?:ORATION)?\.?|LTD\.?)$"
+    r"|\b(?:health resources|hospital|university|school district|architects|engineering)\b)",
+    re.IGNORECASE,
+)
+
+
 def parse_project_detail(page: str) -> dict:
-    """Extract address, scope and square footage from a TABS detail page."""
+    """Extract project facts and explicitly labeled organizations, not personal contacts."""
     address_lines = _dd_values(page, "Location Address")
     street = address_lines[0] if address_lines else ""
     city = state = zip_code = None
@@ -100,6 +107,14 @@ def parse_project_detail(page: str) -> dict:
         if digits:
             area = float(digits.group(0).replace(",", ""))
 
+    parties = {}
+    for role, label in (("owner", "Owner Name"), ("design_firm", "Design Firm Name")):
+        names = _dd_values(page, label)
+        if names:
+            name = " ".join(names[0].split())
+            if len(name) <= 160 and "@" not in name and _ORGANIZATION_NAME.search(name):
+                parties[role] = name
+
     return {
         "street": street,
         "city": city,
@@ -107,6 +122,7 @@ def parse_project_detail(page: str) -> dict:
         "zip_code": zip_code,
         "scope": scope[0] if scope else None,
         "area_sqft": area,
+        "tdlr_parties": parties,
     }
 
 
@@ -256,6 +272,7 @@ class TdlrTabsConnector:
                     contractor_raw=None,
                     work_description=description,
                     project_name=name,
+                    tdlr_parties=detail["tdlr_parties"],
                     source_url=f"{DETAIL_URL}/{project_number}",
                 )
             )

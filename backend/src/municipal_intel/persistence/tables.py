@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -115,6 +115,7 @@ class PermitFilingTable(Base):
     project_name: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     source_url: Mapped[str] = mapped_column(Text)
+    tdlr_parties: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     project: Mapped["ProjectTable | None"] = relationship(back_populates="permit_filings")

@@ -75,6 +75,25 @@ def test_repository_persists_leads_and_deactivates_resolved_trade_leads():
     engine.dispose()
 
 
+def test_tdlr_cache_refreshes_old_rows_but_reuses_checked_organization_data():
+    engine = create_db_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    repository = MetroRepository(create_session_factory(engine))
+    registration = _filing("registration").model_copy(update={
+        "source": PermitSourceSystem.TDLR_TABS,
+        "is_building_permit": False,
+    })
+    projects, leads = join_permits_into_projects([registration])
+    repository.save_join_results(projects, [registration], leads)
+    assert "registration" not in repository.tdlr_detail_cache()
+
+    for parties in ({"owner": "Example Health Resources"}, {}):
+        updated = registration.model_copy(update={"tdlr_parties": parties})
+        repository.save_join_results(projects, [updated], leads)
+        assert repository.tdlr_detail_cache()["registration"]["tdlr_parties"] == parties
+    engine.dispose()
+
+
 def test_subscriptions_assign_matching_leads_and_unlink_ones_that_stop_matching():
     engine = create_db_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

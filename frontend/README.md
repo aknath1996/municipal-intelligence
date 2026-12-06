@@ -56,6 +56,11 @@ it does not identify or verify a GC contact.
 **Suggested next step:** Filter the full Inbox or My Next 5 by Call first or Research first.
 The filter uses the same record age and local permit timing as the lead cards.
 
+**Who to contact:** Shows the organizations named on a TDLR registration or the
+contractor named on the matching building permit, with links to the records.
+These are starting points, not verified bid contacts. Personal contact details
+and unverified phone numbers are not imported by this feature.
+
 **Saved leads:** An in-app notice highlights the latest matching trade permit dated after the
 day the lead was saved, with a source link when available. Same-day records have no reliable
 ordering relative to the save and don't trigger the notice. No email is sent.

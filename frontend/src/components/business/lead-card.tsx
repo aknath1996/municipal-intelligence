@@ -24,6 +24,11 @@ const ACTION_STYLE: Record<ReturnType<typeof outreachGuidance>["action"], string
 };
 
 const WORKFLOW: LeadStatus[] = ["CONTACTED", "BIDDING", "WON", "LOST"];
+const PARTY_LABELS = {
+  permit_contractor: "Contractor on building permit",
+  owner: "Owner on registration",
+  design_firm: "Design firm on registration",
+} as const;
 
 interface LeadCardProps {
   lead: LeadProject;
@@ -46,6 +51,7 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
   const registration = lead.stage === "EARLY_TDLR_REGISTRATION";
   const updates = lead.saved_trade_filings ?? [];
   const hasUpdates = updates.length > 0;
+  const parties = lead.project_parties ?? [];
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -137,6 +143,28 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
           )}
         </section>
 
+        {(parties.length > 0 || registration) && (
+          <section aria-label="Who to contact" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+            <p className="font-semibold text-slate-900">Who to contact</p>
+            <p className="text-slate-600">No verified bid contact yet.{parties.length > 0 && " Ask a company below who is handling quotes."}</p>
+            {parties.length > 0 && (
+              <ul className="mt-1 space-y-1">
+                {parties.map(({ role, name, source_url }) => (
+                  <li key={role} className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="font-medium text-slate-900">{name}</span>
+                    <span className="text-xs text-slate-600">{PARTY_LABELS[role]}</span>
+                    {source_url && (
+                      <a href={source_url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary-700 underline underline-offset-2">
+                        View source<span className="sr-only"> for {name} (opens in new tab)</span>
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-slate-500">Relevant trades:</span>
           <ul className="flex flex-wrap gap-1.5" aria-label="Relevant trades">
@@ -164,7 +192,7 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
         {showCallOpener && (
           <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
             <summary className="cursor-pointer font-medium text-primary-800">Draft a call opener</summary>
-            <p className="my-2 text-xs text-slate-600">Confirm the right company before calling. No verified GC contact is supplied by this pilot.</p>
+            <p className="my-2 text-xs text-slate-600">Confirm who handles quotes before calling. Companies on record are not verified bid contacts.</p>
             <label className="block">
               <span className="sr-only">Editable call opener for {lead.title}</span>
               <textarea

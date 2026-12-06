@@ -117,6 +117,11 @@ export const LeadProjectSchema = z.object({
   value_usd: z.number().nullable(),
   area_sqft: z.number().nullable(),
   contractor: z.string().nullable(),
+  project_parties: z.array(z.object({
+    role: z.enum(["owner", "design_firm", "permit_contractor"]),
+    name: z.string().min(1),
+    source_url: z.string(),
+  })).optional(),
   scope: z.string().nullable(),
   signal_date: z.string().nullable(),
   signal_source: EvidenceSchema.shape.source.nullable(),

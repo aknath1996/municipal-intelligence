@@ -71,7 +71,7 @@ class _FakeClient:
         return _Response(text=self.details[url.rsplit("/", 1)[1]])
 
 
-def test_parse_project_detail_extracts_address_scope_and_area_only():
+def test_parse_project_detail_extracts_project_facts_without_personal_contacts():
     detail = parse_project_detail(DETAIL_HTML)
 
     assert detail == {
@@ -81,7 +81,25 @@ def test_parse_project_detail_extracts_address_scope_and_area_only():
         "zip_code": "75225",
         "scope": "961 sqft, new storefront including glazing & doors",
         "area_sqft": 961.0,
+        "tdlr_parties": {},
     }
+
+
+@pytest.mark.parametrize("owner,expected", [
+    ("Example Health Resources", {"owner": "Example Health Resources", "design_firm": "Example Design, Inc."}),
+    ("Jane Example", {"design_firm": "Example Design, Inc."}),
+])
+def test_tdlr_filing_extracts_only_organization_names(owner, expected):
+    html = DETAIL_HTML + f"""
+    <dl><dt>Owner Name:</dt><dd>{owner}</dd>
+    <dt>Owner Phone:</dt><dd>555-0100</dd><dt>Contact Name:</dt><dd>Jane Example</dd></dl>
+    <dl><dt>Design Firm Name:</dt><dd>Example Design, Inc.</dd>
+    <dt>Design Firm Phone:</dt><dd>555-0101</dd></dl>
+    """
+    client = _FakeClient([_search_row("TABS1", 500000)], {"TABS1": html})
+    filings = TdlrTabsConnector(client=client).fetch_permits(date.today())
+    assert filings[0].tdlr_parties == expected
+    assert filings[0].contractor_raw is None
 
 
 def test_fetch_permits_maps_registrations_and_skips_low_value_and_placeholder_addresses():

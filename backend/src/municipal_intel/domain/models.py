@@ -234,6 +234,7 @@ class PermitFiling(BaseModel):
     contractor_raw: Optional[str] = None
     work_description: Optional[str] = None
     project_name: Optional[str] = Field(default=None, description="Registrant's project name (TDLR TABS)")
+    tdlr_parties: dict[str, str] | None = None
 
     source_url: str
     ingested_at: datetime = Field(default_factory=datetime.utcnow)

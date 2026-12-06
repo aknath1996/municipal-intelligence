@@ -34,6 +34,8 @@ export interface FilingRow {
   work_description: string | null;
   project_name: string | null;
   source_url: string;
+  contractor_raw: string | null;
+  tdlr_parties: { owner?: string; design_firm?: string } | null;
 }
 
 export const MAX_EVIDENCE_PER_PROJECT = 10;
@@ -87,6 +89,21 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     ? signalRecord?.filed_date ?? null
     : buildingDate ?? signalRecord?.filed_date ?? null;
 
+  const projectParties: NonNullable<LeadProject["project_parties"]> = [];
+  const mainBuilding = buildingDate
+    ? building.find((f) => f.filed_date?.getTime() === buildingDate.getTime())
+    : building[0];
+  if (mainBuilding?.contractor_raw) {
+    projectParties.push({ role: "permit_contractor", name: mainBuilding.contractor_raw, source_url: mainBuilding.source_url });
+  }
+  const registration = tdlr[0];
+  if (registration?.tdlr_parties) {
+    for (const role of ["owner", "design_firm"] as const) {
+      const name = registration.tdlr_parties[role];
+      if (name) projectParties.push({ role, name, source_url: registration.source_url });
+    }
+  }
+
   const evidence: Evidence[] = sorted.slice(0, MAX_EVIDENCE_PER_PROJECT).map((f) => ({
     filing_id: f.filing_id,
     source: f.source,
@@ -131,6 +148,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     value_usd: row.latest_valuation_usd,
     area_sqft: row.latest_area_sqft,
     contractor: row.contractor_raw,
+    ...(projectParties.length > 0 ? { project_parties: projectParties } : {}),
     scope,
     signal_date: iso(signal),
     signal_source: signalRecord?.source ?? null,

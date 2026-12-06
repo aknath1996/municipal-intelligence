@@ -180,6 +180,7 @@ class MetroRepository:
                         "contractor_raw": filing.contractor_raw,
                         "work_description": filing.work_description,
                         "project_name": filing.project_name,
+                        "tdlr_parties": filing.tdlr_parties,
                         "source_url": filing.source_url,
                         "ingested_at": filing.ingested_at,
                     }
@@ -435,8 +436,11 @@ class MetroRepository:
                     "zip_code": row.zip_code,
                     "area_sqft": row.area_sqft,
                     "description": row.work_description,
+                    "tdlr_parties": row.tdlr_parties,
                 }
+                # Null denotes a pre-enrichment record; refresh it once when it next appears.
                 for row in rows
+                if row.tdlr_parties is not None
             }
 
     def query_active_leads(

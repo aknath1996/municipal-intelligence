@@ -54,10 +54,32 @@ const filing = (over: Partial<FilingRow>): FilingRow => ({
   work_description: null,
   project_name: null,
   source_url: "https://www.dallasopendata.com/Services/Building-Permits/e7gq-4sah",
+  contractor_raw: null,
+  tdlr_parties: null,
   ...over,
 });
 
 describe("assembleProject", () => {
+  it("ties each company role to its source and doesn't treat a trade contractor as the builder", () => {
+    const registration = filing({
+      source: "TDLR_TABS", filing_id: "registration",
+      tdlr_parties: { owner: "Example Health Resources", design_firm: "Example Design Inc." },
+      source_url: "https://example.com/registration",
+    });
+    const building = filing({
+      filing_id: "building", is_building_permit: true, filed_date: row().building_permit_filed_date,
+      contractor_raw: "Example Builders LLC", source_url: "https://example.com/building",
+    });
+    const trade = filing({ filing_id: "trade", contractor_raw: "Example Electrical LLC" });
+    const lead = assembleProject(row(), [trade, building, registration]);
+    assert.deepEqual(lead.project_parties, [
+      { role: "permit_contractor", name: "Example Builders LLC", source_url: building.source_url },
+      { role: "owner", name: "Example Health Resources", source_url: registration.source_url },
+      { role: "design_firm", name: "Example Design Inc.", source_url: registration.source_url },
+    ]);
+    assert.equal(LeadProjectSchema.safeParse(lead).success, true);
+    assert.equal(assembleProject(row(), [trade]).project_parties, undefined);
+  });
   it("shows the most recent matching trade record dated after the lead was saved", () => {
     const saved = row({ status: "SAVED", status_updated_at: new Date("2026-12-04T04:00:00Z") });
     const filings = [

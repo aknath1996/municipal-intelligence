@@ -351,6 +351,13 @@ Clerk **Development** instance keys (`pk_test_`/`sk_test_`) in
 `frontend/.env.local`.
 
 ### Commands
+
+Before deploying the project-party card, apply `migrations/0009_tdlr_project_parties.sql`.
+The next metro ingestion refreshes older TDLR details in the configured lookback
+once, at the existing request pace. Expect this run to take longer than normal.
+The worker stores organization names from the Owner and Design Firm fields only
+when the label resembles an organization; it does not store personal contacts
+or phone numbers. No role is inferred to be a GC or a verified bid contact.
 | Task | Command |
 |---|---|
 | Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |
