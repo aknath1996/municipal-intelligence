@@ -73,3 +73,6 @@ Thumbs.db
 .DS_Store
 .cache/
 
+.vercel
+.env*
+!.env.example

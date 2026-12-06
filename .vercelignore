@@ -1,0 +1,12 @@
+# Only frontend/ is deployed (Vercel root directory). Never upload the
+# Python backend, its virtualenv, local env files or build output.
+/backend
+/docs
+/*.md
+/*.txt
+**/.env*
+!**/.env.example
+**/node_modules
+**/.next
+**/.test-build
+**/*.tsbuildinfo

@@ -165,6 +165,29 @@ must use**.
 
 ## Operations
 
+### Hosting and deployment (Vercel)
+
+| Item | Value |
+|---|---|
+| Vercel project | `municipal-intelligence` (team `minlane`), root directory `frontend/`, Next.js, Node 24.x |
+| Production domain | **minlane.com**; `www.minlane.com` → 308 redirect to minlane.com (DNS at Cloudflare) |
+| Previous app | `trueset` project, still deployed at `trueset-xi.vercel.app` (no custom domain since 2026-12-05) |
+| Production env | Clerk **live** keys (`clerk.minlane.com`), `DATABASE_URL` = `municipal_app` role (stored as Vercel *sensitive*, write-only), `NEXT_PUBLIC_DATA_SOURCE=api` |
+| Upload filter | `.vercelignore` excludes `backend/`, every `.env*` (except examples), build output |
+| Deploy | `npx vercel deploy --prod` from the repo root; automatic on push to `main` once the Vercel GitHub app has access to the repo (`npx vercel git connect`) |
+
+Rollback to trueset (moves both domains back in one step each):
+
+```bash
+npx vercel domains add minlane.com trueset --force
+npx vercel domains add www.minlane.com trueset --force
+```
+
+Clerk production keys only work on minlane.com; local development uses the
+Clerk **Development** instance keys (`pk_test_`/`sk_test_`) in
+`frontend/.env.local`.
+
+### Commands
 | Task | Command |
 |---|---|
 | Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |
