@@ -6,7 +6,7 @@ import { FormEvent, useState } from "react";
 import { BadgeCheck, Building2 } from "lucide-react";
 import { AppError } from "@/lib/api-client";
 import { useAccount, useCreateCompany, useVerifyLicense } from "@/lib/hooks";
-import { TRIAL_DAYS } from "@/lib/legal";
+import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { Account, OnboardingSchema, Trade } from "@/lib/validators";
 import { ErrorState, ListSkeleton } from "./states";
 import { TradePicker } from "./trade-picker";
@@ -68,7 +68,8 @@ function CompanyForm() {
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Tell us about your company</h2>
           <p className="text-sm text-slate-600">
-            Takes a minute. Your {TRIAL_DAYS}-day free trial starts right away; no card needed.
+            Takes a minute. Your {TRIAL_DAYS}-day free trial starts right away, no card needed. After that it&rsquo;s $
+            {PRICE_MONTHLY_USD}/month if you choose to subscribe.
           </p>
         </div>
       </div>

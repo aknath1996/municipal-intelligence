@@ -1,69 +1,179 @@
 import Link from "next/link";
+import { BadgeCheck, CheckCircle2, Clock, FileSearch, MapPinned, ShieldCheck, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { LeadCard } from "@/components/business/lead-card";
+import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
+import { formatDate } from "@/lib/format";
+import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { SAMPLE_LEADS } from "@/lib/sample-data";
+import { getPublicStats, PublicStats } from "@/server/public-stats";
+
+// Live, aggregate-only numbers; refreshed at most hourly.
+export const revalidate = 3600;
+
+const REASSURANCE = ["No credit card", "Cancel anytime", "Set up in 2 minutes"];
 
 const STEPS = [
   {
-    n: "1",
-    title: "Tell us what you bid on",
-    body: "HVAC, electrical or plumbing. We watch Dallas commercial jobs of $100K and up.",
+    title: "Start your free trial",
+    body: "Create a login, then tell us your company and the trades you bid on: HVAC, electrical or plumbing.",
   },
   {
-    n: "2",
     title: "We watch the public records daily",
-    body: "City of Dallas building permits and Texas TDLR project registrations, matched by address.",
+    body: "City of Dallas building permits and Texas TDLR project registrations, matched by address every morning.",
   },
   {
-    n: "3",
-    title: "You see jobs still open for your trade",
-    body: "A building is registered or permitted, but no permit for your trade is filed yet. Every lead links to the public record.",
+    title: "Work the jobs still open for you",
+    body: "Each lead shows how long the bid window usually stays open, with the public record behind it. Save it, mark it contacted, track what you win.",
   },
 ];
 
-export default function HomePage() {
+const BENEFITS = [
+  {
+    icon: Clock,
+    title: "Get there before the competition",
+    body: "See jobs when the building permit or state registration is filed, before a trade permit exists. In Dallas, electrical permits usually follow within 17 days, plumbing 22 and HVAC 26.",
+  },
+  {
+    icon: FileSearch,
+    title: "Proof on every lead",
+    body: "Every job links to the City of Dallas or TDLR record it came from. No guesswork, no recycled lists.",
+  },
+  {
+    icon: MapPinned,
+    title: "Built for the way you work",
+    body: "An inbox you can clear from your phone, a map of your service area, and a short list of the jobs worth calling first.",
+  },
+];
+
+const PLAN_FEATURES = [
+  "Every open Dallas commercial job for your trades",
+  "Daily updates from city permits and state registrations",
+  "Bid-window timer, map and lead inbox",
+  "Evidence links to the public record on every lead",
+  "Your whole team on one company account",
+];
+
+const FAQ = [
+  {
+    q: "Where does the data come from?",
+    a: "Public records: City of Dallas building permits (Dallas OpenData) and Texas Department of Licensing and Regulation (TDLR) project registrations. We match them by address and flag jobs where no permit for your trade has been filed yet.",
+  },
+  {
+    q: "Is this allowed?",
+    a: "Yes. These are public government records, and selling organized access to them is a long-established business model in construction (similar to Dodge or ConstructConnect). We use official data feeds, access them politely, and focus on commercial projects and businesses.",
+  },
+  {
+    q: "How fresh are the leads?",
+    a: "We check the sources every day. Each lead shows the filing date and how many days have passed, so you know how urgent it is.",
+  },
+  {
+    q: "Which trades and areas do you cover?",
+    a: "Commercial HVAC, electrical and plumbing jobs in the City of Dallas, for projects of $100K+ or 2,500+ sq ft. More cities are coming.",
+  },
+  {
+    q: "Do I need a credit card for the trial?",
+    a: `No. Your ${TRIAL_DAYS}-day trial starts as soon as you set up your company, with no card required.`,
+  },
+  {
+    q: "What happens when the trial ends?",
+    a: `To keep your leads, subscribe for $${PRICE_MONTHLY_USD}/month. We never charge you without asking; if you don't subscribe, your access simply pauses.`,
+  },
+  {
+    q: "Can I cancel?",
+    a: "Anytime. There are no contracts, and you keep access until the end of the period you paid for.",
+  },
+];
+
+function compactUsd(value: number): string {
+  if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(1)}B`;
+  if (value >= 1_000_000) return `$${Math.round(value / 1_000_000)}M`;
+  return `$${Math.round(value).toLocaleString()}`;
+}
+
+function Reassurance({ center = true }: { center?: boolean }) {
+  return (
+    <ul className={`flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600 ${center ? "justify-center" : ""}`}>
+      {REASSURANCE.map((item) => (
+        <li key={item} className="inline-flex items-center gap-1.5">
+          <CheckCircle2 aria-hidden className="h-4 w-4 text-emerald-600" /> {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LiveStats({ stats }: { stats: PublicStats }) {
+  const items = [
+    { value: stats.openJobs.toLocaleString(), label: "open Dallas jobs right now" },
+    { value: stats.newThisWeek.toLocaleString(), label: "new in the last 7 days" },
+    { value: compactUsd(stats.statedValueUsd), label: "in stated project value" },
+  ];
+  return (
+    <section aria-label="Live numbers" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <dl className="grid gap-4 sm:grid-cols-3">
+        {items.map((i) => (
+          <div key={i.label} className="text-center">
+            <dd className="text-3xl font-bold tabular-nums text-slate-900">{i.value}</dd>
+            <dt className="text-sm text-slate-600">{i.label}</dt>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-center text-xs text-slate-500">
+        HVAC {stats.hvacJobs.toLocaleString()} · Electrical {stats.electricalJobs.toLocaleString()} · Plumbing{" "}
+        {stats.plumbingJobs.toLocaleString()} open jobs · Updated daily from public records
+        {stats.dataAsOf && `, last on ${formatDate(stats.dataAsOf)}`}
+      </p>
+    </section>
+  );
+}
+
+export default async function HomePage() {
+  const stats = await getPublicStats();
+
   return (
     <AppShell showBanner={false}>
-      <section className="py-6 text-center sm:py-12">
-        <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+      {/* Hero */}
+      <section className="pb-4 pt-6 text-center sm:pt-12">
+        <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-sm font-medium text-primary-800 ring-1 ring-primary-200">
+          <Zap aria-hidden className="h-4 w-4" /> For Dallas HVAC, electrical and plumbing contractors
+        </p>
+        <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
           Find commercial jobs that still need your trade
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
           We match Dallas building permits with state project registrations and flag every job where no HVAC,
-          electrical or plumbing permit has been filed yet, ranked so the best ones come first.
+          electrical or plumbing permit is filed yet, so you can bid before your competitors know it exists.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link
-            href="/feed"
-            className="rounded-lg bg-primary-600 px-6 py-3 font-medium text-white hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
-          >
-            See my leads
-          </Link>
-          <Link
-            href="/digest"
-            className="rounded-lg px-6 py-3 font-medium text-primary-700 hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-          >
-            Preview the 7:00 AM email
-          </Link>
+          <TrialCta />
+          <a href="#sample" className="rounded-lg px-5 py-3 font-medium text-primary-700 hover:bg-primary-50">
+            See a sample lead
+          </a>
+        </div>
+        <div className="mt-4">
+          <Reassurance />
         </div>
       </section>
 
-      <section aria-labelledby="example" className="space-y-3">
-        <h2 id="example" className="text-sm font-medium uppercase tracking-wide text-slate-500">
+      {stats && stats.openJobs > 0 && <LiveStats stats={stats} />}
+
+      {/* Product proof */}
+      <section id="sample" aria-labelledby="sample-title" className="scroll-mt-20 space-y-3 pt-6">
+        <h2 id="sample-title" className="text-sm font-medium uppercase tracking-wide text-slate-500">
           What a lead looks like (fictional sample)
         </h2>
         <LeadCard lead={SAMPLE_LEADS[1]} />
       </section>
 
-      <section aria-labelledby="how" className="py-6">
-        <h2 id="how" className="mb-4 text-xl font-semibold text-slate-900">
-          How it works
-        </h2>
+      {/* How it works */}
+      <section aria-labelledby="how" className="pt-8">
+        <h2 id="how" className="mb-4 text-2xl font-bold text-slate-900">How it works</h2>
         <ol className="grid gap-4 sm:grid-cols-3">
-          {STEPS.map((s) => (
-            <li key={s.n} className="rounded-xl border border-slate-200 bg-white p-5">
+          {STEPS.map((s, i) => (
+            <li key={s.title} className="rounded-xl border border-slate-200 bg-white p-5">
               <span className="mb-3 flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 font-bold text-primary-800">
-                {s.n}
+                {i + 1}
               </span>
               <h3 className="font-semibold text-slate-900">{s.title}</h3>
               <p className="mt-1 text-sm text-slate-600">{s.body}</p>
@@ -71,6 +181,90 @@ export default function HomePage() {
           ))}
         </ol>
       </section>
+
+      {/* Why */}
+      <section aria-labelledby="why" className="pt-8">
+        <h2 id="why" className="mb-4 text-2xl font-bold text-slate-900">Why contractors use MinLane</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {BENEFITS.map(({ icon: Icon, title, body }) => (
+            <div key={title} className="rounded-xl border border-slate-200 bg-white p-5">
+              <Icon aria-hidden className="mb-3 h-6 w-6 text-primary-600" />
+              <h3 className="font-semibold text-slate-900">{title}</h3>
+              <p className="mt-1 text-sm text-slate-600">{body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Pricing */}
+      <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 pt-8">
+        <h2 id="pricing-title" className="mb-4 text-center text-2xl font-bold text-slate-900">
+          One simple plan
+        </h2>
+        <div className="mx-auto max-w-md rounded-2xl border-2 border-primary-600 bg-white p-6 shadow-sm sm:p-8">
+          <p className="text-center text-sm font-semibold uppercase tracking-wide text-primary-700">MinLane Dallas</p>
+          <p className="mt-2 text-center">
+            <span className="text-5xl font-bold tabular-nums text-slate-900">${PRICE_MONTHLY_USD}</span>
+            <span className="text-slate-600"> / month</span>
+          </p>
+          <p className="mt-1 text-center text-sm text-slate-600">
+            after your {TRIAL_DAYS}-day free trial · one company, your whole team
+          </p>
+          <ul className="mt-6 space-y-2 text-sm text-slate-700">
+            {PLAN_FEATURES.map((f) => (
+              <li key={f} className="flex gap-2">
+                <BadgeCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-600" /> {f}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-6 flex flex-col items-center gap-3">
+            <TrialCta className="w-full" />
+            <p className="text-xs text-slate-500">No credit card for the trial. Cancel anytime.</p>
+          </div>
+          <p className="mt-4 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
+            One won commercial job can pay for years of MinLane.
+          </p>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section aria-labelledby="faq" className="pt-8">
+        <h2 id="faq" className="mb-4 text-2xl font-bold text-slate-900">Questions</h2>
+        <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+          {FAQ.map(({ q, a }) => (
+            <details key={q} className="group px-5 py-4">
+              <summary className="cursor-pointer list-none font-medium text-slate-900 marker:hidden">
+                <span className="flex items-center justify-between gap-4">
+                  {q}
+                  <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-45">+</span>
+                </span>
+              </summary>
+              <p className="mt-2 text-sm text-slate-600">{a}</p>
+            </details>
+          ))}
+        </div>
+        <p className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+          <ShieldCheck aria-hidden className="h-4 w-4" /> Read our <Link href="/terms" className="underline">Terms</Link>{" "}
+          and <Link href="/privacy" className="underline">Privacy Policy</Link>. We never sell personal information.
+        </p>
+      </section>
+
+      {/* Closing CTA */}
+      <section className="my-8 rounded-2xl bg-primary-700 px-6 py-10 text-center text-white sm:px-10">
+        <h2 className="text-2xl font-bold sm:text-3xl">Your next job is already on file</h2>
+        <p className="mx-auto mt-2 max-w-xl text-primary-100">
+          {stats && stats.openJobs > 0
+            ? `${stats.openJobs.toLocaleString()} Dallas commercial jobs are open for HVAC, electrical or plumbing right now.`
+            : "Dallas commercial jobs are open for HVAC, electrical and plumbing right now."}
+        </p>
+        <div className="mt-6 flex justify-center">
+          <TrialCta tone="light" />
+        </div>
+        <p className="mt-3 text-sm text-primary-100">No credit card · Cancel anytime · Set up in 2 minutes</p>
+      </section>
+
+      <div className="h-20 sm:hidden" aria-hidden />
+      <MobileTrialBar />
     </AppShell>
   );
 }
