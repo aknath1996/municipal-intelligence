@@ -17,18 +17,18 @@ export const LEAD_STAGES = ["EARLY_TDLR_REGISTRATION", "MISSING_TRADE_PERMIT", "
 export type LeadStage = (typeof LEAD_STAGES)[number];
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
-  EARLY_TDLR_REGISTRATION: "Early: state registration",
-  MISSING_TRADE_PERMIT: "Building permit, trade not filed",
-  NEW_COMMERCIAL_PERMIT: "New commercial permit · trade status unknown",
+  EARLY_TDLR_REGISTRATION: "Texas project registration found",
+  MISSING_TRADE_PERMIT: "No matching trade permit found",
+  NEW_COMMERCIAL_PERMIT: "Commercial building permit found",
 };
 
 export const STAGE_DESCRIPTIONS: Record<LeadStage, string> = {
   EARLY_TDLR_REGISTRATION:
-    "Registered with the state (TDLR) but no city building permit yet: the earliest time to bid.",
+    "We found a Texas Department of Licensing and Regulation (TDLR) registration, but no matching city building permit in the records we checked.",
   MISSING_TRADE_PERMIT:
-    "City building permit is filed, but no permit for your trade yet: a contractor is likely still being chosen.",
+    "We found a building permit but no matching permit for the trades listed below in the records we checked. Confirm whether the GC still needs a quote.",
   NEW_COMMERCIAL_PERMIT:
-    "A commercial building permit was issued, but this city doesn't publish HVAC, electrical or plumbing permits, so we can't tell whether a contractor is already chosen. Ranked below verified leads; confirm before bidding.",
+    "Our sources don't include separate HVAC, electrical or plumbing permits here. Check with the project team to see whether your trade is still needed.",
 };
 
 export const SOURCE_LABELS = {
@@ -113,6 +113,7 @@ export const LeadProjectSchema = z.object({
   contractor: z.string().nullable(),
   scope: z.string().nullable(),
   signal_date: z.string().nullable(),
+  signal_source_url: z.string().nullable(),
   status: z.enum(LEAD_STATUSES),
   first_seen: z.string().nullable(),
   latitude: z.number().nullable(),

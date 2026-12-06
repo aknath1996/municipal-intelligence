@@ -7,11 +7,10 @@ import {
   LeadStatus,
   sourceLabel,
   STAGE_DESCRIPTIONS,
-  STAGE_LABELS,
   STATUS_LABELS,
   TRADE_LABELS,
 } from "@/lib/validators";
-import { bidWindow, isNew, whyItMatters, WindowTone } from "@/lib/priority";
+import { bidWindow, isNew, leadSignalLabel, WindowTone } from "@/lib/priority";
 import { formatCompactUsd, formatDate } from "@/lib/format";
 import { PriorityBadge } from "./priority-badge";
 
@@ -40,7 +39,8 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
   const value = formatCompactUsd(lead.value_usd);
   const size = lead.area_sqft ? `${Math.round(lead.area_sqft).toLocaleString()} sq ft` : null;
   const saved = lead.status === "SAVED";
-  const unverified = lead.stage === "NEW_COMMERCIAL_PERMIT";
+  const signalDate = formatDate(lead.signal_date);
+  const registration = lead.stage === "EARLY_TDLR_REGISTRATION";
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -69,7 +69,6 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
                 {lead.zip_code && ` ${lead.zip_code}`}
               </span>
             </p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">{STAGE_LABELS[lead.stage]}</p>
           </div>
           {(value || size) && (
             <div className="shrink-0 text-right">
@@ -79,32 +78,51 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
           )}
         </div>
 
-        {/* Level 2: how urgent, and for which trades */}
-        <div className={`rounded-lg border px-3 py-2 ${style.box}`}>
-          <div className={`flex flex-wrap items-baseline justify-between gap-x-3 text-sm ${style.text}`}>
-            <span className="font-semibold">{timing.headline}</span>
-            <span>{timing.detail}</span>
+        <section aria-label="Lead signal" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+          <p className="text-sm font-semibold text-slate-900">{leadSignalLabel(lead)}</p>
+          <p className="mt-0.5 text-sm text-slate-700">{STAGE_DESCRIPTIONS[lead.stage]}</p>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-slate-600">
+            <span>
+              {registration ? "Registration date" : "Building permit date"}:{" "}
+              {signalDate && lead.signal_date ? <time dateTime={lead.signal_date}>{signalDate}</time> : "Not stated"}
+            </span>
+            {lead.signal_source_url && (
+              <a
+                href={lead.signal_source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+              >
+                {registration ? "View registration source" : "View building permit source"}
+                <ExternalLink aria-hidden className="h-3 w-3" />
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            )}
           </div>
-          {timing.progress !== null && (
+        </section>
+
+        {timing.progress !== null && (
+          <div className={`rounded-lg border px-3 py-2 ${style.box}`}>
+            <div className={`flex flex-wrap items-baseline justify-between gap-x-3 text-sm ${style.text}`}>
+              <span className="font-semibold">{timing.headline}</span>
+              <span>{timing.detail}</span>
+            </div>
             <div
               className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/70"
               role="progressbar"
-              aria-label="Bid window used"
+              aria-label="Estimated permit timing"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(timing.progress * 100)}
             >
               <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${Math.max(4, timing.progress * 100)}%` }} />
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-slate-500">{unverified ? "Pitch for:" : "Open for:"}</span>
-          <ul
-            className="flex flex-wrap gap-1.5"
-            aria-label={unverified ? "Trades to pitch; permit status unknown" : "Trades with no permit filed yet"}
-          >
+          <span className="text-xs text-slate-500">Relevant trades:</span>
+          <ul className="flex flex-wrap gap-1.5" aria-label="Relevant trades">
             {lead.trades.map((t) => (
               <li
                 key={t.lead_id}
@@ -114,7 +132,6 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
               </li>
             ))}
           </ul>
-          <span className="ml-1 text-xs text-slate-500">· {whyItMatters(lead).join(" · ")}</span>
         </div>
 
         {lead.scope && (
@@ -199,13 +216,10 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
         {/* Level 3: evidence on demand */}
         {open && (
           <div id={panelId} className="space-y-4 border-t border-slate-200 pt-4">
-            <p className="text-sm text-slate-700">{STAGE_DESCRIPTIONS[lead.stage]}</p>
-
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
               <Fact label="Project value" value={value} />
               <Fact label="Building size" value={size} />
               <Fact label="Contractor on file" value={lead.contractor} />
-              <Fact label="Signal date" value={formatDate(lead.signal_date)} />
             </dl>
 
             <section aria-label="Public records">

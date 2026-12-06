@@ -1,4 +1,4 @@
-import { LeadProject, LeadStage, Trade, TRADE_LABELS } from "./validators";
+import { LeadProject, STAGE_DESCRIPTIONS, STAGE_LABELS, Trade, TRADE_LABELS } from "./validators";
 
 /** Mirrors the backend's deterministic 1-100 priority (engine/permit_joiner.py). */
 export const ALERT_THRESHOLD = 80;
@@ -49,7 +49,7 @@ export function bidWindow(project: LeadProject, now: Date = new Date()): BidWind
       day,
       tone: "early",
       headline: day === null ? "Earliest stage" : `Day ${day} · earliest stage`,
-      detail: "Registered with the state; no city building permit yet.",
+      detail: STAGE_DESCRIPTIONS[project.stage],
       progress: null,
     };
   }
@@ -59,7 +59,7 @@ export function bidWindow(project: LeadProject, now: Date = new Date()): BidWind
       day,
       tone: "unknown",
       headline: day === null ? "New commercial permit" : `Day ${day} since building permit`,
-      detail: "This city doesn't publish trade permits. Call to confirm your trade is still open.",
+      detail: STAGE_DESCRIPTIONS[project.stage],
       progress: null,
     };
   }
@@ -68,14 +68,14 @@ export function bidWindow(project: LeadProject, now: Date = new Date()): BidWind
     .map((t) => ({ trade: t.trade, ...(project.timing?.[t.trade] ?? TRADE_PERMIT_TIMING[t.trade]) }))
     .sort((a, b) => a.median - b.median)[0];
   if (day === null || !soonest) {
-    return { day, tone: "open", headline: "Trade permit not filed", detail: "", progress: null };
+    return { day, tone: "open", headline: STAGE_LABELS[project.stage], detail: "", progress: null };
   }
 
   const tone: WindowTone = day <= soonest.median ? "open" : day <= soonest.p75 ? "closing" : "late";
   const label = TRADE_LABELS[soonest.trade];
   const detail =
     tone === "open"
-      ? `${label} permits are usually filed by day ${soonest.median}. Act now.`
+      ? `${label} permits are usually filed by day ${soonest.median}.`
       : tone === "closing"
         ? `Past the typical day ${soonest.median} for ${label.toLowerCase()}; most are filed by day ${soonest.p75}.`
         : `Past day ${soonest.p75}; a ${label.toLowerCase()} contractor may already be chosen.`;
@@ -88,29 +88,13 @@ export function bidWindow(project: LeadProject, now: Date = new Date()): BidWind
   };
 }
 
-const SIGNAL_VERB: Record<LeadStage, string> = {
-  EARLY_TDLR_REGISTRATION: "Registered with TDLR",
-  MISSING_TRADE_PERMIT: "Building permit filed",
-  NEW_COMMERCIAL_PERMIT: "Building permit filed",
-};
-
-const SECOND_REASON: Record<LeadStage, (tradeCount: number) => string> = {
-  EARLY_TDLR_REGISTRATION: () => "No city building permit yet",
-  MISSING_TRADE_PERMIT: (n) => `No ${n === 1 ? "trade permit" : "trade permits"} filed since`,
-  NEW_COMMERCIAL_PERMIT: () => "Trade permit status unknown",
-};
-
-/** Plain-language reasons shown on the card; every reason comes from a stored fact. */
-export function whyItMatters(project: LeadProject, now: Date = new Date()): string[] {
-  const reasons: string[] = [];
-  const days = daysSince(project.signal_date, now);
-  if (days !== null) {
-    reasons.push(`${SIGNAL_VERB[project.stage]} ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}`);
-  }
-  reasons.push(SECOND_REASON[project.stage](project.trades.length));
-  if ((project.value_usd ?? 0) >= 5_000_000) reasons.push("$5M+ project");
-  else if (!project.value_usd && (project.area_sqft ?? 0) >= 25_000) reasons.push("25,000+ sq ft");
-  return reasons;
+export function leadSignalLabel(project: LeadProject): string {
+  if (project.stage !== "MISSING_TRADE_PERMIT" || !project.trades.length) return STAGE_LABELS[project.stage];
+  const trades = project.trades.map(({ trade }) =>
+    trade === "COMMERCIAL_HVAC" ? TRADE_LABELS[trade] : TRADE_LABELS[trade].toLowerCase()
+  );
+  if (trades.length === 1) return `No matching ${trades[0]} permit found`;
+  return `No matching ${trades.slice(0, -1).join(", ")} or ${trades[trades.length - 1]} permits found`;
 }
 
 /** Shown on a job for 3 days after it first reached this company. */

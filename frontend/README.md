@@ -42,10 +42,10 @@ blocked by Application Control on some Windows machines.
 
 **Lead card** (one per address): priority badge, "New" / status badges, headline (TDLR project
 name, else building permit type), address, value (or building size when the city leaves value
-blank), a **bid-window bar** ("Day 8 · Plumbing permits are usually filed by day 22", measured
-from Dallas data in `src/lib/priority.ts`), trades still open, scope, actions (Save, Move to
-Contacted/Bidding/Won/Lost, Not a fit, Back to inbox, each with Undo), and on demand the public
-records behind the lead with source links. Missing facts render "Not stated".
+blank), and a **lead signal** with the record date and source link when available. Cards show
+relevant trades, not confirmed bid openings. Leads with a trade-record check can show an
+estimated permit-timing bar, not a bid deadline. Cards also show scope, inbox actions with Undo,
+and the full list of supporting public records on demand. Missing dates render "Not stated".
 
 **Map**: MapLibre GL + OpenFreeMap tiles (free, no key, no cookies). `npm run dev`/`build`
 first copy MapLibre's worker into `public/maplibre/` (`scripts/copy-maplibre-worker.mjs`,

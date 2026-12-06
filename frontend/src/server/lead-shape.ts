@@ -74,10 +74,15 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
     null;
   const scope = description === title ? null : description;
 
-  const signal =
-    row.stage === "EARLY_TDLR_REGISTRATION"
-      ? tdlr[0]?.filed_date ?? null
-      : row.building_permit_filed_date ?? building[0]?.filed_date ?? null;
+  const buildingDate = row.building_permit_filed_date;
+  const signalRecord = row.stage === "EARLY_TDLR_REGISTRATION"
+    ? tdlr[0]
+    : buildingDate
+      ? building.find((f) => f.filed_date?.getTime() === buildingDate.getTime())
+      : building[0];
+  const signal = row.stage === "EARLY_TDLR_REGISTRATION"
+    ? signalRecord?.filed_date ?? null
+    : buildingDate ?? signalRecord?.filed_date ?? null;
 
   const evidence: Evidence[] = sorted.slice(0, MAX_EVIDENCE_PER_PROJECT).map((f) => ({
     filing_id: f.filing_id,
@@ -107,6 +112,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
     contractor: row.contractor_raw,
     scope,
     signal_date: iso(signal),
+    signal_source_url: signalRecord?.source_url || null,
     status: row.status ?? "NEW",
     first_seen: iso(row.first_seen),
     latitude: row.latitude,

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ALERT_THRESHOLD, bidWindow, isNew, priorityLabel, whyItMatters } from "./priority";
+import { ALERT_THRESHOLD, bidWindow, isNew, leadSignalLabel, priorityLabel } from "./priority";
 import { filterSampleLeads, SampleGateway } from "./api-client";
 import { SAMPLE_LEADS } from "./sample-data";
 import { LeadFiltersSchema, LeadProjectSchema, OnboardingSchema, sourceLabel } from "./validators";
@@ -88,12 +88,30 @@ describe("assembleProject", () => {
     assert.equal(sourceLabel("DALLAS_OPENDATA", "Dallas, TX"), "City of Dallas permit");
   });
 
-  it("uses the building permit date for missing-permit leads and the registration date for early leads", () => {
-    assert.equal(assembleProject(row(), []).signal_date, "2026-11-27T00:00:00.000Z");
+  it("pairs early leads with the registration date and source, not the newest city record", () => {
     const early = assembleProject(row({ stage: "EARLY_TDLR_REGISTRATION", building_permit_filed_date: null }), [
-      filing({ filing_id: "t", source: "TDLR_TABS", filed_date: new Date("2026-12-03T00:00:00Z") }),
+      filing({ filing_id: "t", source: "TDLR_TABS", filed_date: new Date("2026-12-03T00:00:00Z"), source_url: "https://example.com/registration" }),
+      filing({ filed_date: new Date("2026-12-04T00:00:00Z") }),
     ]);
     assert.equal(early.signal_date, "2026-12-03T00:00:00.000Z");
+    assert.equal(early.signal_source_url, "https://example.com/registration");
+  });
+
+  it("links to the building permit behind the signal even if newer records fill the evidence list", () => {
+    const permit = filing({
+      filing_id: "building",
+      is_building_permit: true,
+      filed_date: row().building_permit_filed_date,
+      source_url: "https://example.com/building",
+    });
+    const newerFilings = Array.from({ length: MAX_EVIDENCE_PER_PROJECT }, (_, i) =>
+      filing({ filing_id: `newer${i}`, filed_date: new Date("2026-12-01T00:00:00Z") })
+    );
+    const lead = assembleProject(row(), [...newerFilings, permit]);
+    assert.equal(lead.signal_date, "2026-11-27T00:00:00.000Z");
+    assert.equal(lead.signal_source_url, permit.source_url);
+    assert.ok(!lead.evidence.some((e) => e.filing_id === permit.filing_id));
+    assert.equal(assembleProject(row(), newerFilings).signal_source_url, null);
   });
 
   it("orders trades consistently, lists newest evidence first, caps evidence, and validates", () => {
@@ -141,13 +159,10 @@ describe("priority", () => {
     assert.equal(priorityLabel(40), "Low");
   });
 
-  it("explains a lead only from stored facts", () => {
-    const lead = assembleProject(row({ latest_valuation_usd: 6_000_000 }), []);
-    assert.deepEqual(whyItMatters(lead, NOW), [
-      "Building permit filed 8 days ago",
-      "No trade permits filed since",
-      "$5M+ project",
-    ]);
+  it("names the relevant trades when no matching permit was found", () => {
+    const lead = assembleProject(row(), []);
+    assert.equal(leadSignalLabel(lead), "No matching HVAC or plumbing permits found");
+    assert.equal(leadSignalLabel({ ...lead, trades: [lead.trades[0]] }), "No matching HVAC permit found");
   });
 });
 
@@ -156,6 +171,7 @@ describe("sample data", () => {
     for (const lead of SAMPLE_LEADS) {
       assert.equal(LeadProjectSchema.safeParse(lead).success, true, lead.project_id);
       assert.ok(lead.evidence.every((e) => e.source_url === ""));
+      assert.equal(lead.signal_source_url, null);
     }
   });
 
@@ -228,7 +244,7 @@ describe("bid window", () => {
     assert.equal(w.tone, "unknown");
     assert.equal(w.progress, null);
     assert.equal(w.headline, "Day 8 since building permit");
-    assert.ok(whyItMatters(unknown, NOW).includes("Trade permit status unknown"));
+    assert.equal(leadSignalLabel(unknown), "Commercial building permit found");
     assert.equal(unknown.title, "ELLIE MENTAL HEALTH");
     assert.equal(LeadProjectSchema.safeParse(unknown).success, true);
   });
