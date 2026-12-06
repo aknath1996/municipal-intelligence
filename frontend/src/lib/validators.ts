@@ -144,7 +144,7 @@ export const LeadPageSchema = z.object({
 export const CoverageCitySchema = z.object({
   jurisdiction: z.string(),
   name: z.string(),
-  /** false = the city publishes no trade permits, so its leads are "trade status unknown". */
+  /** false = the sources we use don't include separate trade permit records. */
   verifies_trade_permits: z.boolean(),
 });
 

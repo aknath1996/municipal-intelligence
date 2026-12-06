@@ -224,12 +224,13 @@ NULL = all covered cities, including future ones) through
 | Irving | ArcGIS commercial permits | Stale (ends 2025-02-28); has trade permits; re-check |
 | Garland, Carrollton, Grand Prairie, Lewisville, Mesquite | none found | — |
 
-**Cities without trade permits** (`trade_permits: false` on the source,
+**Cities whose sources don't include trade permits** (`trade_permits: false` on the source,
 `coverage_areas.verifies_trade_permits = FALSE`, migration 0008): their
 building permits raise `NEW_COMMERCIAL_PERMIT` leads ("trade status
 unknown") for every watched trade, scored `UNVERIFIED_TRADE_PENALTY` (15)
-below an identical verified lead, with no bid timer. The UI marks these
-cities with an asterisk and tells the contractor to confirm before bidding.
+below an otherwise equivalent lead backed by a trade-record check, with no
+bid timer. The UI marks these cities with an asterisk and explains which
+records are missing from our sources.
 TDLR early-stage leads work the same in every city. TABS city ids: Dallas
 415, Fort Worth 606, Arlington 62, Plano 1362, Frisco 623, McKinney 1107,
 Allen 27, Richardson 1453. Sources may list several cities with

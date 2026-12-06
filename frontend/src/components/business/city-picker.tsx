@@ -40,7 +40,7 @@ export function CityPicker({ coverage, selected, onChange, disabled }: CityPicke
               aria-pressed={on}
               onClick={() => toggle(city.jurisdiction)}
               className={chip(on)}
-              title={city.verifies_trade_permits ? undefined : "Trade status unknown: this city publishes no trade permits"}
+              title={city.verifies_trade_permits ? undefined : "Our sources don't include separate trade permits for this city"}
             >
               {city.name}
               {!city.verifies_trade_permits && <span aria-hidden>*</span>}
@@ -53,7 +53,7 @@ export function CityPicker({ coverage, selected, onChange, disabled }: CityPicke
           ? "You'll also get new cities automatically as we add them."
           : "Only jobs in the cities you pick. Change this any time."}
         {coverage.some((c) => !c.verifies_trade_permits) &&
-          " * These cities don't publish trade permits, so their leads are new commercial permits with trade status unknown."}
+          " * Our data sources for these cities show commercial building permits but not separate HVAC, electrical or plumbing permits."}
       </p>
     </fieldset>
   );

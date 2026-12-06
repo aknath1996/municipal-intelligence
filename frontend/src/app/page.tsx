@@ -61,12 +61,12 @@ function joinNames(names: string[]): string {
 }
 
 const faq = (coverage: PublicCity[]) => {
-  const verified = coverage.filter((c) => c.verifies_trade_permits).map((c) => c.name);
-  const unverified = coverage.filter((c) => !c.verifies_trade_permits).map((c) => c.name);
+  const withTradeRecords = coverage.filter((c) => c.verifies_trade_permits).map((c) => c.name);
+  const withoutTradeRecords = coverage.filter((c) => !c.verifies_trade_permits).map((c) => c.name);
   return [
   {
     q: "Where does the data come from?",
-    a: "Public records: city building permits from each city's official open-data feed (for Collin County cities, the appraisal district's copy), and Texas Department of Licensing and Regulation (TDLR) project registrations. We match them by address and flag jobs where no permit for your trade has been filed yet.",
+    a: "We use public building permit records (from the appraisal district for Collin County cities) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
   },
   {
     q: "Is this allowed?",
@@ -78,11 +78,13 @@ const faq = (coverage: PublicCity[]) => {
   },
   {
     q: "Which trades and areas do you cover?",
-    a: `Commercial HVAC, electrical and plumbing jobs for projects of $100K+ or 2,500+ sq ft. In ${
-      verified.length ? joinNames(verified) : "Dallas–Fort Worth"
-    } we confirm no permit for your trade is filed yet.${
-      unverified.length
-        ? ` ${joinNames(unverified)} don't publish trade permits, so there we show new commercial permits with trade status unknown, ranked lower.`
+    a: `Commercial HVAC, electrical and plumbing jobs for projects of $100K+ or 2,500+ sq ft.${
+      withTradeRecords.length
+        ? ` In ${joinNames(withTradeRecords)}, we check for separate trade permits. No match in the records doesn't mean the job is open for bids.`
+        : ""
+    }${
+      withoutTradeRecords.length
+        ? ` For ${joinNames(withoutTradeRecords)}, our data sources show commercial building permits but not separate HVAC, electrical or plumbing permits. These projects are worth checking, but you'll need to confirm whether your trade is still needed.`
         : ""
     } We add DFW cities as their public permit data allows, and they're included in your plan.`,
   },
@@ -154,8 +156,8 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
           </ul>
           {coverage.some((c) => !c.verifies_trade_permits) && (
             <p className="mt-2 text-center text-xs text-slate-500">
-              * These cities don&rsquo;t publish trade permits, so their leads are new commercial permits with trade
-              status unknown, ranked below verified leads.
+              * Our data sources for these cities show commercial building permits but not separate HVAC, electrical
+              or plumbing permits. Check with the project team to see whether your trade is still needed.
             </p>
           )}
         </>
