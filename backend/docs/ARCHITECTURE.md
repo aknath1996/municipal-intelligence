@@ -174,7 +174,7 @@ must use**.
 | Previous app | `trueset` project, still deployed at `trueset-xi.vercel.app` (no custom domain since 2026-12-05) |
 | Production env | Clerk **live** keys (`clerk.minlane.com`), `DATABASE_URL` = `municipal_app` role (stored as Vercel *sensitive*, write-only), `NEXT_PUBLIC_DATA_SOURCE=api` |
 | Upload filter | `.vercelignore` excludes `backend/`, every `.env*` (except examples), build output |
-| Deploy | `npx vercel deploy --prod` from the repo root; automatic on push to `main` once the Vercel GitHub app has access to the repo (`npx vercel git connect`) |
+| Deploy | Automatic on every push to `main` (GitHub `aknath1996/municipal-intelligence` connected 2026-12-05); manual fallback: `npx vercel deploy --prod` from the repo root |
 
 Rollback to trueset (moves both domains back in one step each):
 
