@@ -73,7 +73,7 @@ def test_saved_lead_outside_the_window_keeps_its_history_and_gets_its_status_rec
         "permit_sources": [{"id": "fake_fw", "connector": "fake", "jurisdiction": "Fort Worth, TX", "lookback_days": 180}],
     })
     monkeypatch.setitem(cli._CONNECTORS, "fake", _FakeConnector)
-    monkeypatch.setitem(cli._RECHECK_SOURCES, _FakeConnector, PermitSourceSystem.CITY_OPEN_DATA)
+    monkeypatch.setitem(cli._SOURCE_SYSTEMS, _FakeConnector, PermitSourceSystem.CITY_OPEN_DATA)
 
     result = CliRunner().invoke(cli.app, ["run-metro", "anything", "--database-url", url])
 
@@ -92,3 +92,84 @@ def test_saved_lead_outside_the_window_keeps_its_history_and_gets_its_status_rec
     assert (project.signal_filing_id, project.signal_check, project.latest_valuation_usd) == (old_permit.filing_id, "CLOSED", 950_000)
     assert project.building_permit_filed_date is not None
     assert [tuple(row) for row in filings] == [("PB-OLD", "Void"), ("PP-NEW", "Issued")]
+
+
+class _FailingConnector:
+    """A source that is down (TDLR returned 503 on 2026-12-06)."""
+
+    def __init__(self, **_):
+        pass
+
+    def fetch_permits(self, **_):
+        from municipal_intel.domain.errors import PortalError
+
+        raise PortalError("Server error '503 Service Unavailable'")
+
+    def close(self):
+        pass
+
+
+def _setup(tmp_path, monkeypatch, connector_cls):
+    url = f"sqlite:///{tmp_path / 'metro.db'}"
+    engine = create_db_engine(url)
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(cli, "_load_metro_config", lambda _: {
+        "metro": "DFW",
+        "permit_sources": [{"id": "fake_fw", "connector": "fake", "jurisdiction": "Fort Worth, TX", "lookback_days": 180}],
+    })
+    monkeypatch.setitem(cli._CONNECTORS, "fake", connector_cls)
+    monkeypatch.setitem(cli._SOURCE_SYSTEMS, connector_cls, PermitSourceSystem.CITY_OPEN_DATA)
+    return url, engine
+
+
+class _RecentPermitConnector(_FakeConnector):
+    def fetch_permits(self, **_):
+        return [_filing("PB-NEW", 20)]
+
+
+def _active_leads(engine) -> int:
+    with engine.connect() as connection:
+        return connection.execute(text("SELECT count(*) FROM trade_leads WHERE is_active")).scalar_one()
+
+
+def test_a_failed_source_keeps_its_data_and_the_build_still_runs(tmp_path, monkeypatch):
+    url, engine = _setup(tmp_path, monkeypatch, _RecentPermitConnector)
+    runner = CliRunner()
+    assert runner.invoke(cli.app, ["run-metro", "x", "--database-url", url]).exit_code == 0
+    assert _active_leads(engine) == 3
+
+    # The source goes down: fetch reports it, the build still runs on the stored data.
+    monkeypatch.setitem(cli._CONNECTORS, "fake", _FailingConnector)
+    monkeypatch.setitem(cli._SOURCE_SYSTEMS, _FailingConnector, PermitSourceSystem.CITY_OPEN_DATA)
+    result = runner.invoke(cli.app, ["run-metro", "x", "--database-url", url])
+
+    assert result.exit_code == 2, result.output
+    assert "Built:" in result.output and "kept their previous data: fake_fw" in result.output
+    assert _active_leads(engine) == 3
+    with engine.connect() as connection:
+        status = connection.execute(text("SELECT last_success_at IS NOT NULL, last_error FROM source_fetch_status")).one()
+    assert status[0] and "503" in status[1]
+
+
+def test_build_needs_no_source_and_only_the_latest_fetch_raises_leads(tmp_path, monkeypatch):
+    url, engine = _setup(tmp_path, monkeypatch, _RecentPermitConnector)
+    runner = CliRunner()
+    assert runner.invoke(cli.app, ["fetch-metro", "x", "--database-url", url]).exit_code == 0
+    assert _active_leads(engine) == 0  # fetching alone builds nothing
+
+    # build-leads never touches a connector.
+    monkeypatch.setitem(cli._CONNECTORS, "fake", _FailingConnector)
+    assert runner.invoke(cli.app, ["build-leads", "x", "--database-url", url]).exit_code == 0
+    assert _active_leads(engine) == 3
+
+    # The source stops returning the permit: it can no longer raise leads.
+    class _EmptyConnector(_FakeConnector):
+        def fetch_permits(self, **_):
+            return []
+
+    monkeypatch.setitem(cli._CONNECTORS, "fake", _EmptyConnector)
+    monkeypatch.setitem(cli._SOURCE_SYSTEMS, _EmptyConnector, PermitSourceSystem.CITY_OPEN_DATA)
+    assert runner.invoke(cli.app, ["run-metro", "x", "--database-url", url]).exit_code == 0
+    assert _active_leads(engine) == 0
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT signal_check FROM projects")).scalar_one() == "UNCONFIRMED"

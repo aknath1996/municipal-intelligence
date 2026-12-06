@@ -98,7 +98,7 @@ Customers see only leads explicitly linked to a tenant where their
 authenticated user is a member. The application must set
 `app.current_user_id` transaction-locally from a verified server-side
 identity before querying tenant leads; never trust a user ID supplied
-directly by a client. Each `run-metro` assigns active leads to tenants
+directly by a client. Each lead build assigns active leads to tenants
 whose subscription (trades, optional ZIP codes, minimum priority) matches.
 
 ### CLI Commands
@@ -109,15 +109,16 @@ whose subscription (trades, optional ZIP codes, minimum priority) matches.
 municipal-intel run-metro tx_dallas_metro
 ```
 
-This will:
-1. Fetch recent commercial permits from Dallas OpenData (Socrata) and
-   TDLR TABS registrations (>= $100K) for the City of Dallas
-2. Group them by normalized address into `Project`s
-3. Raise `MISSING_TRADE_PERMIT` leads (building permit, no HVAC/Electrical/
-   Plumbing permit) and `EARLY_TDLR_REGISTRATION` leads (TDLR registration,
-   no city building permit yet)
-4. Persist `Project`/`PermitFiling`/`TradeLead` rows to Neon and assign
-   leads to matching tenant subscriptions
+This runs two independent stages (each can also run alone):
+1. **Fetch** (`municipal-intel fetch-metro tx_dallas_metro`): pull each
+   configured source (city permit feeds, the Collin appraisal district, TDLR
+   TABS registrations) and store what it returned. A source that fails keeps
+   its last successful data; the others still save.
+2. **Build** (`municipal-intel build-leads tx_dallas_metro`): from stored data
+   only (no source calls), group filings by normalized address into
+   `Project`s, raise `MISSING_TRADE_PERMIT` / `EARLY_TDLR_REGISTRATION` /
+   `NEW_COMMERCIAL_PERMIT` leads, score them, and assign leads to matching
+   tenant subscriptions. Rerun it any time scoring or lead rules change.
 
 ```bash
 municipal-intel leads --trade COMMERCIAL_HVAC --min-priority 50

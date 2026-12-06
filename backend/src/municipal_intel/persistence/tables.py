@@ -122,6 +122,8 @@ class PermitFilingTable(Base):
     tdlr_parties: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     tdlr_schedule: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     parcel_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # IN_WINDOW / RECHECKED: returned by its source's latest successful fetch; NULL: not returned (or never fetched).
+    source_state: Mapped[str | None] = mapped_column(String, nullable=True)
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     project: Mapped["ProjectTable | None"] = relationship(back_populates="permit_filings")
@@ -193,3 +195,14 @@ class TradePermitTimingTable(Base):
     p75_days: Mapped[float] = mapped_column(Float)
     sample_size: Mapped[int] = mapped_column(Integer)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+class SourceFetchStatusTable(Base):
+    """Last fetch attempt/success per configured source (migration 0014); written by the fetch stage."""
+
+    __tablename__ = "source_fetch_status"
+
+    source_id: Mapped[str] = mapped_column(String, primary_key=True)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_rows: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)

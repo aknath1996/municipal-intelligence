@@ -1,8 +1,9 @@
 # Dallas–Fort Worth config (see docs/ARCHITECTURE.md, "Multi-city design").
 #
 # One `permit_sources` entry per city feed. Every entry declares the
-# `jurisdiction` it covers; if any source for a city fails, that city is left
-# out of the run and keeps its existing leads. Only add a city after its
+# `jurisdiction` it covers. Sources are fetched independently
+# (`fetch-metro`): one that fails keeps its last successful data and the
+# lead build (`build-leads`, never calls a source) still runs. Only add a city after its
 # official feed (with separate trade permits) is verified live. Cities with no
 # usable feed are listed in ARCHITECTURE.md.
 

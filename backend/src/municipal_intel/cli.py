@@ -29,7 +29,7 @@ from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVe
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
 from municipal_intel.engine.permit_status import is_recognized
 from municipal_intel.persistence.db import BACKEND_ROOT, create_db_engine, create_session_factory
-from municipal_intel.persistence.repository import MetroRepository
+from municipal_intel.persistence.repository import SOURCE_STATE_IN_WINDOW, SOURCE_STATE_RECHECKED, MetroRepository
 
 app = typer.Typer(help="Municipal Intelligence Engine CLI")
 
@@ -42,8 +42,8 @@ _CONNECTORS = {
     "socrata_permits": SocrataPermitConnector,
 }
 
-# Connectors that can look stored records up again by permit number.
-_RECHECK_SOURCES = {
+# The record source each connector writes (Socrata layers declare theirs in config).
+_SOURCE_SYSTEMS = {
     DallasOpenDataConnector: PermitSourceSystem.DALLAS_OPENDATA,
     ArcGisPermitConnector: PermitSourceSystem.CITY_OPEN_DATA,
     TdlrTabsConnector: PermitSourceSystem.TDLR_TABS,
@@ -58,55 +58,61 @@ def _load_metro_config(config_name: str) -> dict:
         return yaml.safe_load(f)
 
 
-@app.command("run-metro")
-def run_metro(
-    config_name: str = typer.Argument(..., help="Config file stem under configs/cities/, e.g. tx_dallas_metro"),
-    database_url: str | None = typer.Option(None, help="Overrides INGEST_DATABASE_URL env var"),
-) -> None:
-    """Fetch metro sources and persist global data using the restricted ingestion role.
+def _source_cities(source: dict) -> list[str]:
+    return source.get("jurisdictions") or [source["jurisdiction"]]
 
-    Each source declares the city it covers. If any source for a city fails,
-    that whole city is left out of this run, so its existing leads stay as they
-    were instead of being judged on half the data. Other cities still update.
-    """
-    config = _load_metro_config(config_name)
+
+def _source_system(connector_cls: type, source: dict) -> PermitSourceSystem:
+    """The PermitSourceSystem a configured source writes (one per source)."""
+    if connector_cls is SocrataPermitConnector:
+        return PermitSourceSystem(source.get("options", {}).get("source_system", PermitSourceSystem.CITY_OPEN_DATA.value))
+    return _SOURCE_SYSTEMS[connector_cls]
+
+
+def _active_sources(config: dict) -> list[tuple[dict, type]]:
+    sources = []
+    for source in config.get("permit_sources", []):
+        connector_cls = _CONNECTORS.get(source["connector"])
+        if connector_cls is None:
+            typer.echo(f"  skip {source['id']}: connector '{source['connector']}' not implemented yet")
+        elif source.get("status") == "NOT_VERIFIED":
+            typer.echo(f"  skip {source['id']}: marked NOT_VERIFIED in config")
+        else:
+            sources.append((source, connector_cls))
+    return sources
+
+
+def _config_cities(config: dict) -> set[str]:
+    return {city for source, _ in _active_sources(config) for city in _source_cities(source)}
+
+
+def _repo(database_url: str | None) -> MetroRepository:
     load_dotenv(BACKEND_ROOT / ".env")
     engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
-    repo = MetroRepository(create_session_factory(engine))
-    fetched: list = []
-    rechecked: list = []
-    failed_cities: set[str] = set()
-    attempted_cities: set[str] = set()
-    no_trade_permit_cities: set[str] = set()
+    return MetroRepository(create_session_factory(engine))
 
-    # Every address is judged on its full stored history, not just this run's window.
-    config_cities = {
-        city.split(",")[0].strip()
-        for source in config.get("permit_sources", [])
-        for city in (source.get("jurisdictions") or [source["jurisdiction"]])
-    }
-    stored = repo.stored_filings(config_cities)
+
+def _fetch(config: dict, repo: MetroRepository) -> set[str]:
+    """
+    Fetch stage: pull each source and store what it returned. Sources are
+    independent: one failing leaves its last successful data (and its state
+    marks) untouched and never stops the others. Returns failed source ids.
+    """
+    names = {city.split(",")[0].strip() for city in _config_cities(config)}
+    stored = repo.stored_filings(names)
     tracked = repo.tracked_project_ids()
-    # Records a saved/in-progress lead could be based on; rechecked by number if this run's window misses them.
+    # Records a saved/in-progress lead could be based on; rechecked by number if the window misses them.
     tracked_candidates = [
-        f for project_id, f in stored
+        f for project_id, f, _ in stored
         if project_id in tracked and (f.is_building_permit or f.source == PermitSourceSystem.TDLR_TABS)
     ]
+    failed: set[str] = set()
+    succeeded_cities: dict[str, bool] = {}
 
-    for source in config.get("permit_sources", []):
-        connector_name = source["connector"]
-        connector_cls = _CONNECTORS.get(connector_name)
-        if connector_cls is None:
-            typer.echo(f"  skip {source['id']}: connector '{connector_name}' not implemented yet")
-            continue
-        if source.get("status") == "NOT_VERIFIED":
-            typer.echo(f"  skip {source['id']}: marked NOT_VERIFIED in config")
-            continue
-
-        cities = source.get("jurisdictions") or [source["jurisdiction"]]
-        attempted_cities.update(cities)
-        if source.get("trade_permits") is False:
-            no_trade_permit_cities.update(cities)
+    for source, connector_cls in _active_sources(config):
+        cities = _source_cities(source)
+        city_names = {city.split(",")[0].strip() for city in cities}
+        system = _source_system(connector_cls, source)
         since = date.today() - timedelta(days=source.get("lookback_days", 30))
         options = dict(source.get("options", {}))
         if connector_cls is TdlrTabsConnector:
@@ -119,95 +125,111 @@ def run_metro(
                 zip_codes=source.get("zip_codes"),
                 min_valuation_usd=source.get("min_valuation_usd"),
             )
+            # Records stating a city this source isn't responsible for are left out.
+            filings = [f for f in filings if f.city in city_names]
+            fetched_ids = {f.filing_id for f in filings}
+            due = [
+                f for f in tracked_candidates
+                if f.source == system and f.city in city_names and f.filing_id not in fetched_ids
+            ]
+            rechecked = []
+            if due and hasattr(connector, "recheck"):
+                try:
+                    rechecked = connector.recheck(due)
+                    typer.echo(f"    rechecked {len(rechecked)} of {len(due)} saved/in-progress records outside the window")
+                except MunicipalIntelError as exc:
+                    # Their leads keep the last known record, marked unconfirmed.
+                    typer.echo(f"  warning: {source['id']} recheck failed: {exc}", err=True)
         except MunicipalIntelError as exc:
-            typer.echo(f"  {source['id']} FAILED ({', '.join(cities)} skipped this run): {exc}", err=True)
-            failed_cities.update(cities)
+            typer.echo(f"  {source['id']} FAILED (its last successful data is kept): {exc}", err=True)
+            repo.record_source_fetch(source["id"], ok=False, error=str(exc))
+            failed.add(source["id"])
+            for city in cities:
+                succeeded_cities[city] = False
             continue
         finally:
             if connector is not None and hasattr(connector, "close"):
                 connector.close()
 
+        repo.save_source_fetch(system, city_names, filings, rechecked)
+        repo.record_source_fetch(source["id"], ok=True, rows=len(filings))
+        for city in cities:
+            succeeded_cities.setdefault(city, True)
         typer.echo(f"  {source['id']}: fetched {len(filings)} permit rows since {since}")
         if isinstance(connector, TdlrTabsConnector):
             typer.echo(f"    TDLR detail pages requested: {connector.detail_requests} (rest cached)")
-        fetched.extend(filings)
 
-        system = _RECHECK_SOURCES.get(connector_cls)
-        fetched_ids = {f.filing_id for f in filings}
-        due = [
-            f for f in tracked_candidates
-            if system is not None and f.source == system and f"{f.city}, {f.state}" in cities
-            and f.filing_id not in fetched_ids
-        ]
-        if due:
-            recheck_connector = connector_cls(page_size=source.get("page_size", 5000), **options)
-            try:
-                found = recheck_connector.recheck(due)
-                rechecked.extend(found)
-                typer.echo(f"    rechecked {len(found)} of {len(due)} saved/in-progress records outside the window")
-            except MunicipalIntelError as exc:
-                # Their leads keep the last known record, marked unconfirmed.
-                typer.echo(f"  warning: {source['id']} recheck failed: {exc}", err=True)
-            finally:
-                if hasattr(recheck_connector, "close"):
-                    recheck_connector.close()
+    # A city is "updated" when every one of its sources succeeded in this fetch.
+    fresh = sorted(city for city, ok in succeeded_cities.items() if ok)
+    if fresh:
+        repo.upsert_coverage(_coverage_rows(config, fresh), ingested_at=datetime.now(timezone.utc))
+    return failed
 
-    good_cities = attempted_cities - failed_cities
-    in_good = lambda f: f"{f.city}, {f.state}" in good_cities  # noqa: E731
-    fetched = [f for f in fetched if in_good(f)]
-    rechecked = [f for f in rechecked if in_good(f)]
-    if not good_cities:
-        typer.echo("No city fetched successfully; nothing saved.", err=True)
-        raise typer.Exit(code=1)
 
-    lead_eligible_ids = {f.filing_id for f in fetched}
-    rechecked = [f for f in rechecked if f.filing_id not in lead_eligible_ids]
-    confirmed_ids = lead_eligible_ids | {f.filing_id for f in rechecked}
-    all_filings = fetched + rechecked + [f for _, f in stored if in_good(f) and f.filing_id not in confirmed_ids]
+def _coverage_rows(config: dict, cities: list[str]) -> list[dict]:
+    no_trade = {c for source, _ in _active_sources(config) if source.get("trade_permits") is False for c in _source_cities(source)}
+    return [
+        {
+            "jurisdiction": city,
+            "display_name": city.split(",")[0].strip(),
+            "metro": config["metro"],
+            "verifies_trade_permits": city not in no_trade,
+        }
+        for city in cities
+    ]
+
+
+STALE_SOURCE_HOURS = 36
+
+
+def _build(config: dict, repo: MetroRepository) -> None:
+    """
+    Build stage: projects, leads, scores, timing and tenant assignment from
+    stored data only (no source requests; geocoding is best-effort). A
+    record raises leads only if its source returned it in that source's
+    latest successful window fetch (IN_WINDOW); rechecked records confirm
+    status but don't raise leads.
+    """
+    cities = sorted(_config_cities(config))
+    names = {city.split(",")[0].strip() for city in cities}
+    stored = [(pid, f, state) for pid, f, state in repo.stored_filings(names) if f"{f.city}, {f.state}" in cities]
+    filings = [f for _, f, _ in stored]
+    lead_eligible_ids = {f.filing_id for _, f, state in stored if state == SOURCE_STATE_IN_WINDOW}
+    confirmed_ids = lead_eligible_ids | {f.filing_id for _, f, state in stored if state == SOURCE_STATE_RECHECKED}
+
+    status = repo.source_fetch_status()
+    now = datetime.now(timezone.utc)
+    stale = []
+    for source, _ in _active_sources(config):
+        last_success = status.get(source["id"], (None, None, None))[1]
+        if last_success is not None and now - last_success > timedelta(hours=STALE_SOURCE_HOURS):
+            stale.append(f"{source['id']} (last success {last_success:%Y-%m-%d %H:%M} UTC)")
+    if stale:
+        typer.echo(f"WARNING: building on stale source data: {'; '.join(stale)}", err=True)
 
     unrecognized = Counter(
-        (f.source.value, f.city, f.status) for f in fetched + rechecked if not is_recognized(f.status)
+        (f.source.value, f.city, f.status) for f in filings if f.filing_id in confirmed_ids and not is_recognized(f.status)
     )
     if unrecognized:
-        listed = "; ".join(f"{src} {city}: '{status}' x{n}" for (src, city, status), n in unrecognized.most_common())
+        listed = "; ".join(f"{src} {city}: '{s}' x{n}" for (src, city, s), n in unrecognized.most_common())
         typer.echo(
             f"WARNING: unrecognized source statuses (their leads are 'Verify first'; "
             f"classify them in engine/permit_status.py): {listed}",
             err=True,
         )
 
+    no_trade = {c for source, _ in _active_sources(config) if source.get("trade_permits") is False for c in _source_cities(source)}
     detection = config.get("missing_permit_detection", {})
     projects, trade_leads = join_permits_into_projects(
-        all_filings,
+        filings,
         min_days_since_building_permit=detection.get("min_days_since_building_permit", 5),
         max_days_since_building_permit=detection.get("max_days_since_building_permit", 180),
-        cities_without_trade_permits=no_trade_permit_cities,
+        cities_without_trade_permits=no_trade,
         confirmed_ids=confirmed_ids,
         lead_eligible_ids=lead_eligible_ids,
     )
-    # Filings carry the city the record states; keep only cities this run was responsible for.
-    dropped_projects = projects
-    projects = [p for p in projects if p.jurisdiction in good_cities]
-    kept = {p.project_id for p in projects}
-    trade_leads = [lead for lead in trade_leads if lead.project_id in kept]
-    dropped_filings = {
-        fid for p in dropped_projects if p.project_id not in kept for fid in p.filing_ids
-    }
-    all_filings = [f for f in all_filings if f.filing_id not in dropped_filings]
-
-    repo.save_join_results(projects, all_filings, trade_leads)
-    repo.upsert_coverage(
-        [
-            {
-                "jurisdiction": city,
-                "display_name": city.split(",")[0].strip(),
-                "metro": config["metro"],
-                "verifies_trade_permits": city not in no_trade_permit_cities,
-            }
-            for city in sorted(good_cities)
-        ],
-        ingested_at=datetime.now(timezone.utc),
-    )
+    repo.save_build_results(projects, trade_leads, {f.filing_id: pid for pid, f, _ in stored})
+    repo.upsert_coverage(_coverage_rows(config, cities))
     timing = repo.recompute_trade_timing()
     typer.echo(f"  bid-window timing stored for {len(timing)} city/trade pair(s)")
     assigned = repo.assign_leads_to_tenants()
@@ -219,19 +241,51 @@ def run_metro(
             matched = repo.save_geocodes(geocoder.geocode(pending))
             typer.echo(f"  geocoded {matched} of {len(pending)} new job addresses for the map")
         except MunicipalIntelError as exc:
-            # Leads are already saved; only map pins are missing until the next run.
+            # Leads are already saved; only map pins are missing until the next build.
             typer.echo(f"  warning: geocoding skipped: {exc}", err=True)
         finally:
             geocoder.close()
 
     early = sum(1 for lead in trade_leads if lead.lead_stage == LeadStage.EARLY_TDLR_REGISTRATION)
     typer.echo(
-        f"Done: {len(all_filings)} filings -> {len(projects)} projects -> "
+        f"Built: {len(filings)} stored filings -> {len(projects)} projects -> "
         f"{len(trade_leads)} active trade leads ({early} early-stage TDLR); "
         f"assigned to {len(assigned)} tenant subscription(s)"
     )
-    if failed_cities:
-        typer.echo(f"PARTIAL: not updated this run: {', '.join(sorted(failed_cities))}", err=True)
+
+
+_CONFIG_ARG = typer.Argument(..., help="Config file stem under configs/cities/, e.g. tx_dallas_metro")
+_DB_OPTION = typer.Option(None, help="Overrides INGEST_DATABASE_URL env var")
+
+
+@app.command("fetch-metro")
+def fetch_metro(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_OPTION) -> None:
+    """Fetch stage only: pull every source and store it. Exit 2 if any source failed (others are still saved)."""
+    config = _load_metro_config(config_name)
+    failed = _fetch(config, _repo(database_url))
+    if failed:
+        typer.echo(f"PARTIAL: these sources kept their previous data: {', '.join(sorted(failed))}", err=True)
+        raise typer.Exit(code=2)
+
+
+@app.command("build-leads")
+def build_leads(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_OPTION) -> None:
+    """Build stage only: rebuild projects, leads and scores from stored data. Never calls a permit source."""
+    _build(_load_metro_config(config_name), _repo(database_url))
+
+
+@app.command("run-metro")
+def run_metro(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_OPTION) -> None:
+    """
+    Fetch, then build. The build always runs on the best stored data, even
+    when some sources failed to fetch (exit code 2 reports that).
+    """
+    config = _load_metro_config(config_name)
+    repo = _repo(database_url)
+    failed = _fetch(config, repo)
+    _build(config, repo)
+    if failed:
+        typer.echo(f"PARTIAL: these sources kept their previous data: {', '.join(sorted(failed))}", err=True)
         raise typer.Exit(code=2)
 
 

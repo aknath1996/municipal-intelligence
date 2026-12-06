@@ -43,8 +43,26 @@
                                                                         Daily digest preview
 ```
 
-Entry point: `municipal-intel run-metro tx_dallas_metro` (`src/municipal_intel/cli.py`),
-configured by `configs/cities/tx_dallas_metro.yaml`.
+Entry points (`src/municipal_intel/cli.py`), configured by
+`configs/cities/tx_dallas_metro.yaml`, in two independent stages:
+
+- **Fetch** — `municipal-intel fetch-metro tx_dallas_metro`: pulls each
+  source and stores what it returned, one source at a time. A source that
+  fails (e.g. TDLR returning 503) is recorded in `source_fetch_status` and
+  keeps its last successful data; the others still save. Each stored filing's
+  `source_state` says whether its source returned it in that source's latest
+  successful fetch (`IN_WINDOW`), looked it up by number for a saved or
+  in-progress lead (`RECHECKED`), or didn't return it (NULL). Exit 2 if any
+  source failed.
+- **Build** — `municipal-intel build-leads tx_dallas_metro`: rebuilds
+  projects, leads, scores, size bands, permit timing and tenant assignment
+  from stored data only. It never calls a permit source, so a source outage
+  can't block scoring or lead changes (geocoding map pins is best-effort).
+  Only `IN_WINDOW` records raise leads. It warns when a source's last
+  successful fetch is older than 36 hours, or a status is unrecognized.
+- `municipal-intel run-metro tx_dallas_metro` runs fetch, then build (the
+  build runs even if some sources failed; exit 2 reports that). Schedule
+  this, and alert on a nonzero exit or any `WARNING:` line.
 
 ## Customer-Facing App (frontend/)
 
@@ -116,13 +134,13 @@ separate API server. Python stays the daily ingestion worker.
   single source of truth for why a lead must be verified:
   `projects.signal_check` is `INCOMPLETE`, `CITY_HOLD`,
   `UNRECOGNIZED_STATUS` (a status not listed in `permit_status.py`; unknown
-  statuses fail closed and `run-metro` prints a WARNING naming them),
-  `CLOSED`, or `UNCONFIRMED` (the source didn't return the lead's record this
-  run). Any check, or a same-parcel trade permit, means "Verify first" and
-  keeps the lead out of Call first and My Next 5. Each run joins the window
-  fetch with **every stored filing** for the configured cities, so an address
-  is never rebuilt from a partial set of records; only records the source
-  returned in this run's window can raise leads. Projects a company has Saved
+  statuses fail closed and the build prints a WARNING naming them),
+  `CLOSED`, or `UNCONFIRMED` (the source didn't return the lead's record in
+  its latest successful fetch). Any check, or a same-parcel trade permit, means "Verify first" and
+  keeps the lead out of Call first and My Next 5. Each build uses **every
+  stored filing** for the configured cities, so an address is never rebuilt
+  from a partial set of records; only records whose source returned them in
+  its latest successful window fetch can raise leads. During the fetch stage, projects a company has Saved
   or is working (Contacted/Bidding), read through
   `municipal_tracked_project_ids()` (project ids only; the ingestion role
   still can't read tenant data), have their building permit/registration
@@ -266,7 +284,7 @@ A city is **data, not code**. Everything that differs per city lives in a
    `<option>` list on `https://www.tdlr.texas.gov/TABS/Search`).
 3. Dry-run the connector and join (no DB writes) and check: duplicate
    filing ids = 0, lead count sane, sample addresses real.
-4. Run `run-metro`. The city appears in `coverage_areas`, in the home-page
+4. Run `run-metro` (or `fetch-metro`, then `build-leads`). The city appears in `coverage_areas`, in the home-page
    city list, the onboarding/settings city picker and the workspace city
    filter automatically, and its bid-window timing is measured once it has
    ≥ 20 jobs per trade.
@@ -440,9 +458,16 @@ one detail page per registration, at one request per second).
 Apply `migrations/0013_size_band_and_outreach_profile.sql`, then run the metro
 ingestion (recomputes every score and size band), then deploy the frontend
 that reads `size_band` and `outreach_profile`.
+
+Apply `migrations/0014_separate_fetch_and_build.sql` before running the split
+pipeline. It adds `permits_and_filings.source_state` (backfilled from the last
+combined run: rows each source re-saved in it, verified 2026-12-06 to match
+that run's row counts exactly) and `source_fetch_status`.
 | Task | Command |
 |---|---|
-| Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |
+| Daily ingestion + lead assignment (fetch, then build) | `municipal-intel run-metro tx_dallas_metro` |
+| Fetch sources only | `municipal-intel fetch-metro tx_dallas_metro` |
+| Rebuild leads/scores from stored data only (no source calls) | `municipal-intel build-leads tx_dallas_metro` |
 | Add/update a customer | `municipal-intel upsert-tenant --name ... --user-id ... --trades ...` |
 | See exactly what a customer sees (via RLS) | `municipal-intel tenant-leads --tenant-id ... --user-id ...` |
 | Internal view of all leads | `municipal-intel leads --min-priority 50` |

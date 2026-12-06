@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import func, insert, inspect, or_, text
+from sqlalchemy import func, insert, inspect, or_, text, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
@@ -21,6 +21,7 @@ from municipal_intel.persistence.tables import (
     CoverageAreaTable,
     PermitFilingTable,
     ProjectTable,
+    SourceFetchStatusTable,
     TenantMembershipTable,
     TenantSubscriptionTable,
     TenantTable,
@@ -100,6 +101,106 @@ def _bulk_upsert(session: Session, table: type, key: str, rows: list[dict]) -> N
         session.execute(statement)
 
 
+SOURCE_STATE_IN_WINDOW = "IN_WINDOW"
+SOURCE_STATE_RECHECKED = "RECHECKED"
+
+
+def _filing_row(filing: PermitFiling) -> dict:
+    """Source columns of a filing (no project link, no source_state)."""
+    return {
+        "filing_id": filing.filing_id,
+        "source": filing.source.value,
+        "external_permit_number": filing.external_permit_number,
+        "permit_type_raw": filing.permit_type_raw,
+        "trade": filing.trade,
+        "is_building_permit": filing.is_building_permit,
+        "status": filing.status,
+        "filed_date": filing.filed_date,
+        "raw_street_address": filing.raw_street_address,
+        "normalized_address_key": filing.normalized_address_key,
+        "city": filing.city,
+        "state": filing.state,
+        "zip_code": filing.zip_code,
+        "valuation_usd": filing.valuation_usd,
+        "area_sqft": filing.area_sqft,
+        "contractor_raw": filing.contractor_raw,
+        "work_description": filing.work_description,
+        "project_name": filing.project_name,
+        "tdlr_parties": filing.tdlr_parties,
+        "tdlr_schedule": filing.tdlr_schedule,
+        "parcel_key": filing.parcel_key,
+        "source_url": filing.source_url,
+        "ingested_at": filing.ingested_at,
+    }
+
+
+def _save_projects_and_leads(session: Session, projects: list[Project], trade_leads: list[TradeLead]) -> None:
+    """Upsert projects and leads; deactivate active leads in these cities that the join no longer raises."""
+    active_lead_ids = {lead.lead_id for lead in trade_leads}
+    jurisdictions = {project.jurisdiction for project in projects}
+    if jurisdictions:
+        existing_leads = (
+            session.query(TradeLeadTable)
+            .join(ProjectTable)
+            .filter(ProjectTable.jurisdiction.in_(jurisdictions), TradeLeadTable.is_active.is_(True))
+            .all()
+        )
+        for existing_lead in existing_leads:
+            if existing_lead.lead_id not in active_lead_ids:
+                existing_lead.is_active = False
+                existing_lead.updated_at = datetime.now(timezone.utc)
+
+    _bulk_upsert(
+        session,
+        ProjectTable,
+        "project_id",
+        [
+            {
+                "project_id": project.project_id,
+                "canonical_address": project.canonical_address,
+                "normalized_address_key": project.normalized_address_key,
+                "jurisdiction": project.jurisdiction,
+                "metro_quadrant": project.metro_quadrant,
+                "zip_code": project.zip_code,
+                "latest_valuation_usd": project.latest_valuation_usd,
+                "latest_area_sqft": project.latest_area_sqft,
+                "contractor_raw": project.contractor_raw,
+                "building_permit_filed_date": project.building_permit_filed_date,
+                "signal_filing_id": project.signal_filing_id,
+                "signal_check": project.signal_check,
+                "other_building_permits": project.other_building_permits,
+                "size_band": project.size_band,
+                "created_at": project.created_at,
+                "updated_at": project.updated_at,
+            }
+            for project in projects
+        ],
+    )
+    _bulk_upsert(
+        session,
+        TradeLeadTable,
+        "lead_id",
+        [
+            {
+                "lead_id": lead.lead_id,
+                "project_id": lead.project_id,
+                "trade": lead.trade,
+                "lead_stage": lead.lead_stage.value,
+                "priority_score": lead.priority_score,
+                "missing_permit_types": json.dumps(lead.missing_permit_types),
+                "days_since_building_permit": lead.days_since_building_permit,
+                "estimated_scope_summary": lead.estimated_scope_summary,
+                "source_filing_ids": json.dumps(lead.source_filing_ids),
+                "same_parcel_permit": lead.same_parcel_permit,
+                "is_active": lead.is_active,
+                "created_at": lead.created_at,
+                "updated_at": lead.updated_at,
+            }
+            for lead in trade_leads
+        ],
+    )
+
+
 class MetroRepository:
     def __init__(self, session_factory: sessionmaker[Session]):
         self._session_factory = session_factory
@@ -111,124 +212,97 @@ class MetroRepository:
         trade_leads: list[TradeLead],
     ) -> None:
         """
-        Persist one run of engine.permit_joiner.join_permits_into_projects()
-        output. Upserts by primary key so re-running an ingestion for the
-        same window is idempotent.
+        Persist filings and one join of them in a single step (tests and
+        replays). The pipeline uses save_source_fetch() and
+        save_build_results() so fetching and building stay independent.
         """
-        filing_id_to_project_id = {
-            filing_id: project.project_id for project in projects for filing_id in project.filing_ids
-        }
-        filings_by_id = {f.filing_id: f for f in filings}
-        active_lead_ids = {lead.lead_id for lead in trade_leads}
-        jurisdictions = {project.jurisdiction for project in projects}
-
+        filing_project = {fid: p.project_id for p in projects for fid in p.filing_ids}
         with self._session_factory() as session:
-            if jurisdictions:
-                existing_leads = (
-                    session.query(TradeLeadTable)
-                    .join(ProjectTable)
-                    .filter(
-                        ProjectTable.jurisdiction.in_(jurisdictions),
-                        TradeLeadTable.is_active.is_(True),
-                    )
-                    .all()
-                )
-                for existing_lead in existing_leads:
-                    if existing_lead.lead_id not in active_lead_ids:
-                        existing_lead.is_active = False
-                        existing_lead.updated_at = datetime.now(timezone.utc)
-
-            _bulk_upsert(
-                session,
-                ProjectTable,
-                "project_id",
-                [
-                    {
-                        "project_id": project.project_id,
-                        "canonical_address": project.canonical_address,
-                        "normalized_address_key": project.normalized_address_key,
-                        "jurisdiction": project.jurisdiction,
-                        "metro_quadrant": project.metro_quadrant,
-                        "zip_code": project.zip_code,
-                        "latest_valuation_usd": project.latest_valuation_usd,
-                        "latest_area_sqft": project.latest_area_sqft,
-                        "contractor_raw": project.contractor_raw,
-                        "building_permit_filed_date": project.building_permit_filed_date,
-                        "signal_filing_id": project.signal_filing_id,
-                        "signal_check": project.signal_check,
-                        "other_building_permits": project.other_building_permits,
-                        "size_band": project.size_band,
-                        "created_at": project.created_at,
-                        "updated_at": project.updated_at,
-                    }
-                    for project in projects
-                ],
-            )
-
             _bulk_upsert(
                 session,
                 PermitFilingTable,
                 "filing_id",
                 [
-                    {
-                        "filing_id": filing.filing_id,
-                        "project_id": project_id,
-                        "source": filing.source.value,
-                        "external_permit_number": filing.external_permit_number,
-                        "permit_type_raw": filing.permit_type_raw,
-                        "trade": filing.trade,
-                        "is_building_permit": filing.is_building_permit,
-                        "status": filing.status,
-                        "filed_date": filing.filed_date,
-                        "raw_street_address": filing.raw_street_address,
-                        "normalized_address_key": filing.normalized_address_key,
-                        "city": filing.city,
-                        "state": filing.state,
-                        "zip_code": filing.zip_code,
-                        "valuation_usd": filing.valuation_usd,
-                        "area_sqft": filing.area_sqft,
-                        "contractor_raw": filing.contractor_raw,
-                        "work_description": filing.work_description,
-                        "project_name": filing.project_name,
-                        "tdlr_parties": filing.tdlr_parties,
-                        "tdlr_schedule": filing.tdlr_schedule,
-                        "parcel_key": filing.parcel_key,
-                        "source_url": filing.source_url,
-                        "ingested_at": filing.ingested_at,
-                    }
-                    for filing_id, project_id in filing_id_to_project_id.items()
-                    if (filing := filings_by_id.get(filing_id)) is not None
+                    {**_filing_row(f), "project_id": filing_project.get(f.filing_id)}
+                    for f in filings
+                    if f.filing_id in filing_project
                 ],
             )
-
-            _bulk_upsert(
-                session,
-                TradeLeadTable,
-                "lead_id",
-                [
-                    {
-                        "lead_id": lead.lead_id,
-                        "project_id": lead.project_id,
-                        "trade": lead.trade,
-                        "lead_stage": lead.lead_stage.value,
-                        "priority_score": lead.priority_score,
-                        "missing_permit_types": json.dumps(lead.missing_permit_types),
-                        "days_since_building_permit": lead.days_since_building_permit,
-                        "estimated_scope_summary": lead.estimated_scope_summary,
-                        "source_filing_ids": json.dumps(lead.source_filing_ids),
-                        "same_parcel_permit": lead.same_parcel_permit,
-                        "is_active": lead.is_active,
-                        "created_at": lead.created_at,
-                        "updated_at": lead.updated_at,
-                    }
-                    for lead in trade_leads
-                ],
-            )
-
+            _save_projects_and_leads(session, projects, trade_leads)
             session.commit()
 
-    def stored_filings(self, cities: set[str]) -> list[tuple[Optional[str], PermitFiling]]:
-        """(project_id, filing) for every stored filing in these cities ("Fort Worth"), so a run judges each address on its full history."""
+    def save_source_fetch(
+        self,
+        source: PermitSourceSystem,
+        cities: set[str],
+        fetched: list[PermitFiling],
+        rechecked: list[PermitFiling],
+    ) -> None:
+        """
+        Store one source's successful fetch. Its stored rows for these cities
+        lose their state first, so only the records the source returned this
+        time are IN_WINDOW (window fetch) or RECHECKED (looked up by number).
+        Existing project links are kept; the build stage maintains them.
+        """
+        fetched_ids = {f.filing_id for f in fetched}
+        with self._session_factory() as session:
+            session.query(PermitFilingTable).filter(
+                PermitFilingTable.source == source.value, PermitFilingTable.city.in_(cities)
+            ).update({PermitFilingTable.source_state: None}, synchronize_session=False)
+            rows = [{**_filing_row(f), "source_state": SOURCE_STATE_IN_WINDOW} for f in fetched]
+            rows += [
+                {**_filing_row(f), "source_state": SOURCE_STATE_RECHECKED}
+                for f in rechecked
+                if f.filing_id not in fetched_ids
+            ]
+            _bulk_upsert(session, PermitFilingTable, "filing_id", rows)
+            session.commit()
+
+    def record_source_fetch(self, source_id: str, ok: bool, rows: int = 0, error: Optional[str] = None) -> None:
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            row = session.get(SourceFetchStatusTable, source_id)
+            if row is None:
+                row = SourceFetchStatusTable(source_id=source_id)
+                session.add(row)
+            row.last_attempt_at = now
+            if ok:
+                row.last_success_at = now
+                row.last_rows = rows
+                row.last_error = None
+            else:
+                row.last_error = (error or "")[:1000]
+            session.commit()
+
+    def source_fetch_status(self) -> dict[str, tuple[Optional[datetime], Optional[datetime], Optional[str]]]:
+        """source_id -> (last_attempt_at, last_success_at, last_error)."""
+        with self._session_factory() as session:
+            return {
+                row.source_id: (_utc(row.last_attempt_at), _utc(row.last_success_at), row.last_error)
+                for row in session.query(SourceFetchStatusTable).all()
+            }
+
+    def save_build_results(
+        self,
+        projects: list[Project],
+        trade_leads: list[TradeLead],
+        current_project_ids: dict[str, Optional[str]],
+    ) -> None:
+        """Persist a build from stored filings: projects, leads, and changed filing-to-project links only."""
+        moved = [
+            {"filing_id": fid, "project_id": p.project_id}
+            for p in projects
+            for fid in p.filing_ids
+            if current_project_ids.get(fid) != p.project_id
+        ]
+        with self._session_factory() as session:
+            _save_projects_and_leads(session, projects, trade_leads)
+            if moved:
+                session.execute(update(PermitFilingTable), moved)
+            session.commit()
+
+    def stored_filings(self, cities: set[str]) -> list[tuple[Optional[str], PermitFiling, Optional[str]]]:
+        """(project_id, filing, source_state) for every stored filing in these cities ("Fort Worth")."""
         if not cities:
             return []
         with self._session_factory() as session:
@@ -258,7 +332,7 @@ class MetroRepository:
                     parcel_key=row.parcel_key,
                     source_url=row.source_url,
                     ingested_at=_utc(row.ingested_at),
-                ))
+                ), row.source_state)
                 for row in rows
             ]
 
