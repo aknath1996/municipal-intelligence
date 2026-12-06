@@ -273,11 +273,14 @@ export const ServiceAreaSchema = z.object({
 export const OUTREACH_FILTER_LABELS = {
   call: "Call first",
   research: "Research first",
+  verify: "Verify first",
+  deprioritize: "Deprioritize",
 } as const;
+export const OUTREACH_FILTERS = ["call", "research", "verify", "deprioritize"] as const;
 
 export const LeadFiltersSchema = z.object({
   preset: z.literal("next5").optional(),
-  outreach: z.enum(["call", "research"]).optional(),
+  outreach: z.enum(OUTREACH_FILTERS).optional(),
   view: z.enum(LEAD_VIEWS).optional(),
   q: z.string().trim().max(100).optional(),
   stage: z.enum(LEAD_STAGES).optional(),

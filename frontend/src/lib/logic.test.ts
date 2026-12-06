@@ -477,12 +477,18 @@ describe("inbox workflow (sample gateway)", () => {
       { ...permit, signal_date: recent },
       { ...permit, project_id: "older-permit", signal_date: older },
       { ...permit, project_id: "missing-timing", jurisdiction: "Fort Worth, TX", signal_date: recent },
+      { ...permit, project_id: "past-range", signal_date: new Date(Date.now() - 60 * 86_400_000).toISOString() },
       { ...registration, project_id: "already-saved", status: "SAVED" as const },
     ];
     const trades = ["PLUMBING"] as const;
     assert.deepEqual(filterSampleLeads(leads, trades, { outreach: "call" }).map((p) => p.project_id), [permit.project_id]);
     assert.deepEqual(filterSampleLeads(leads, trades, { preset: "next5", outreach: "research" }).map((p) => p.project_id), [registration.project_id]);
     assert.equal(filterSampleLeads(leads, trades, { outreach: "call", city: "Fort Worth, TX" }).length, 0);
+    assert.deepEqual(
+      filterSampleLeads(leads, trades, { outreach: "verify" }).map((p) => p.project_id).sort(),
+      ["missing-timing", "older-permit"]
+    );
+    assert.deepEqual(filterSampleLeads(leads, trades, { outreach: "deprioritize" }).map((p) => p.project_id), ["past-range"]);
   });
 
   it("moves a job between tabs and keeps counts consistent", async () => {

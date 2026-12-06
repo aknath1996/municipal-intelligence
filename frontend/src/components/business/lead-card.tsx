@@ -224,28 +224,44 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
           </section>
         )}
 
-        {(parties.length > 0 || registration) && (
-          <section aria-label="Who to contact" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-            <p className="font-semibold text-slate-900">Who to contact</p>
-            <p className="text-slate-600">No verified bid contact yet.{parties.length > 0 && " Ask a company below who is handling quotes."}</p>
-            {parties.length > 0 && (
-              <ul className="mt-1 space-y-1">
-                {parties.map(({ role, name, source_url }) => (
-                  <li key={role} className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="font-medium text-slate-900">{name}</span>
-                    <span className="text-xs text-slate-600">{PARTY_LABELS[role]}</span>
-                    {source_url && (
-                      <a href={source_url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary-700 underline underline-offset-2">
-                        View source<span className="sr-only"> for {name} (opens in new tab)</span>
-                      </a>
-                    )}
-                    <CompanySearchLinks name={name} jurisdiction={lead.jurisdiction} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
+        <section aria-label="Who to contact" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+          <p className="font-semibold text-slate-900">Who to contact</p>
+          <p className="text-slate-600">
+            No verified bid contact yet.
+            {parties.length > 0
+              ? " Ask a company below who is handling quotes."
+              : ` No contractor, owner or design firm is named on this ${registration ? "registration" : "permit record"}.`}
+          </p>
+          {parties.length > 0 ? (
+            <ul className="mt-1 space-y-1">
+              {parties.map(({ role, name, source_url }) => (
+                <li key={role} className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium text-slate-900">{name}</span>
+                  <span className="text-xs text-slate-600">{PARTY_LABELS[role]}</span>
+                  {source_url && (
+                    <a href={source_url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary-700 underline underline-offset-2">
+                      View source<span className="sr-only"> for {name} (opens in new tab)</span>
+                    </a>
+                  )}
+                  <CompanySearchLinks name={name} jurisdiction={lead.jurisdiction} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-xs text-slate-600">
+              Find who&rsquo;s building:{" "}
+              <a
+                href={`https://www.google.com/search?q=${encodeURIComponent(`"${lead.address}" ${lead.jurisdiction.replace(/,\s*TX$/, "")} TX construction`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-primary-700 underline underline-offset-2"
+              >
+                Search this address<span className="sr-only"> on Google (opens in new tab)</span>
+              </a>
+              {(sameAddress?.owner || sameAddress?.design_firm) && " · The Texas registration at this address below names companies that may be involved."}
+            </p>
+          )}
+        </section>
 
         {sameAddress && (
           <section aria-label="Texas registration at this address" className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm">

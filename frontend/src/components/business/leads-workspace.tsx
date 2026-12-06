@@ -13,6 +13,7 @@ import {
   LeadStatus,
   LeadView,
   OUTREACH_FILTER_LABELS,
+  OUTREACH_FILTERS,
   OUTREACH_PROFILE_MAX,
   SIZE_BAND_LABELS,
   SIZE_BANDS,
@@ -153,7 +154,7 @@ export function LeadsWorkspace() {
       {view === "inbox" && (
         <div role="group" aria-label="Suggested next step" className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-slate-700">Suggested next step</span>
-          {([undefined, "call", "research"] as const).map((action) => (
+          {([undefined, ...OUTREACH_FILTERS] as const).map((action) => (
             <button
               key={action ?? "all"}
               type="button"

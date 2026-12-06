@@ -246,20 +246,30 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
            ELSE coalesce(p.building_permit_filed_date, max(f.filed_date) FILTER (WHERE f.is_building_permit))
          END)::date AS record_date
          FROM permits_and_filings f
-         WHERE ($11::text[] IS NOT NULL OR $15::text = 'call') AND f.project_id = g.project_id
+         WHERE ($11::text[] IS NOT NULL OR $15::text IS NOT NULL) AND f.project_id = g.project_id
        ) signal ON true
        LEFT JOIN LATERAL (
-         SELECT count(*) = count(median) AS has_all_timings, min(median) AS earliest_median
+          -- The soonest trade's timing, as outreachGuidance picks it (lowest median, trade order breaks ties).
+          SELECT count(*) = count(median) AS has_all_timings,
+                 min(median) AS earliest_median,
+                 (array_agg(p75 ORDER BY median, trade_order) FILTER (WHERE median IS NOT NULL))[1] AS soonest_p75
            FROM (
              SELECT coalesce(round(t.median_days),
                       CASE WHEN p.jurisdiction = 'Dallas, TX'
-                        THEN ($16::jsonb -> (entry.value ->> 'trade') ->> 'median')::numeric END) AS median
+                         THEN ($16::jsonb -> (entry.value ->> 'trade') ->> 'median')::numeric END) AS median,
+                     coalesce(round(t.p75_days),
+                       CASE WHEN p.jurisdiction = 'Dallas, TX'
+                         THEN ($16::jsonb -> (entry.value ->> 'trade') ->> 'p75')::numeric END) AS p75,
+                     array_position($18::text[], entry.value ->> 'trade') AS trade_order
                FROM json_array_elements(g.trades) AS entry(value)
                LEFT JOIN trade_permit_timing t
                  ON t.jurisdiction = p.jurisdiction AND t.trade = entry.value ->> 'trade'
-              WHERE $15::text = 'call' AND g.stage = 'MISSING_TRADE_PERMIT'
+               WHERE $15::text IS NOT NULL AND g.stage = 'MISSING_TRADE_PERMIT'
            ) timings
        ) outreach ON true
+       LEFT JOIN LATERAL (
+          SELECT timezone($13, now())::date - signal.record_date AS age
+       ) record ON true
       WHERE g.priority >= $4
         AND ($8::text[] IS NULL OR coalesce(s.status, 'NEW') = ANY($8::text[]))
         AND ($5::text IS NULL
@@ -270,13 +280,17 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
         AND ($10::text IS NULL OR p.jurisdiction = $10)
         AND ($14::int IS NULL OR p.latest_area_sqft >= $14::int)
         AND ($17::text IS NULL OR p.size_band = $17::text)
-        AND CASE $15::text
-          WHEN 'research' THEN g.stage = 'EARLY_TDLR_REGISTRATION'
-          WHEN 'call' THEN g.stage = 'MISSING_TRADE_PERMIT' AND outreach.has_all_timings
-            AND p.signal_check IS NULL AND NOT g.same_parcel_flag
-            AND timezone($13, now())::date - signal.record_date BETWEEN 0 AND outreach.earliest_median
-          ELSE true
-        END
+        -- Mirrors outreachGuidance() in lib/priority.ts, step for step.
+        AND ($15::text IS NULL OR $15::text = CASE
+          WHEN p.signal_check = 'CLOSED' THEN 'deprioritize'
+          WHEN p.signal_check IS NOT NULL OR g.same_parcel_flag THEN 'verify'
+          WHEN g.stage = 'EARLY_TDLR_REGISTRATION' THEN 'research'
+          WHEN g.stage = 'NEW_COMMERCIAL_PERMIT' THEN 'verify'
+          WHEN NOT coalesce(outreach.has_all_timings, false) OR record.age IS NULL OR record.age < 0 THEN 'verify'
+          WHEN record.age <= outreach.earliest_median THEN 'call'
+          WHEN record.age <= outreach.soonest_p75 THEN 'verify'
+          ELSE 'deprioritize'
+        END)
         AND ($11::text[] IS NULL OR (
              p.jurisdiction = ANY($11::text[])
              AND g.stage IN ('MISSING_TRADE_PERMIT', 'EARLY_TDLR_REGISTRATION')
@@ -304,6 +318,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       f.outreach ?? null,
       TRADE_PERMIT_TIMING,
       f.sizeBand ?? null,
+      [...TRADES],
     ]
   );
 
