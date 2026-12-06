@@ -41,7 +41,8 @@ blocked by Application Control on some Windows machines.
 | `/sign-in`, `/sign-up` | Clerk (sign-up redirects to `/onboarding`) |
 
 **Today (`/feed`, where sign-in lands):** the daily work queue, modeled on sales task queues
-(Salesloft/Outreach "today" lists, Superhuman-style inbox zero): ① **Call today** — Call first
+(Salesloft/Outreach "today" lists, Superhuman-style inbox zero) as three tabs, one open at a time
+(the first with work opens, and a finished tab offers the next): ① **Call today** — Call first
 leads until the company has worked 5 jobs today (a finishable daily goal, then a caught-up state);
 ② **Follow up** — Saved jobs with a matching trade permit filed after saving, Contacted jobs with no
 update for 3 days, Bidding jobs with none for 7; ③ **New early projects** — up to 3 Research first

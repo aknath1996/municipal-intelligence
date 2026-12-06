@@ -37,6 +37,7 @@ export function TodayWorkspace() {
   const setStatus = useSetStatus();
   const snooze = useSnooze();
   const [undo, setUndo] = useState<Undo | null>(null);
+  const [tab, setTab] = useState<SectionId | null>(null);
 
   useEffect(() => {
     if (!undo) return;
@@ -112,40 +113,43 @@ export function TodayWorkspace() {
         </p>
       </section>
 
-      <TodaySection
-        step={1}
-        title="Call today"
-        subtitle="Recent records still inside the usual window before trade permits are filed."
-        empty={
-          callSlots === 0
-            ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in All leads.` }
-            : { text: "No Call first leads right now. New records arrive with each data refresh." }
-        }
-      >
-        {calls.map((lead) => (
-          <TodayItem
-            key={lead.project_id}
-            lead={lead}
-            company={account.data}
-            why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
-            busy={busy}
-            actions={[
-              { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-              { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
-              { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-            ]}
+      <TodayTabs
+        selected={tab}
+        onSelect={setTab}
+        sections={[
+          {
+            id: "call",
+            step: 1,
+            title: "Call today",
+            subtitle: "Recent records still inside the usual window before trade permits are filed.",
+            empty:
+              callSlots === 0
+                ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in All leads.` }
+                : { text: "No Call first leads right now. New records arrive with each data refresh." },
+            items: calls.map((lead) => (
+              <TodayItem
+                key={lead.project_id}
+                lead={lead}
+                company={account.data}
+                why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+                busy={busy}
+                actions={[
+                  { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                  { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
+                  { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                ]}
             onLater={() => later(lead)}
           />
-        ))}
-      </TodaySection>
+        )),
+          },
 
-      <TodaySection
-        step={2}
-        title="Follow up"
-        subtitle="Jobs you're working that changed or haven't moved in a while."
-        empty={{ text: "No follow-ups due. Jobs you call come back here after 3 days without an update." }}
-      >
-        {followUps.map(({ lead, reason }: FollowUp) => (
+          {
+            id: "followup",
+            step: 2,
+            title: "Follow up",
+            subtitle: "Jobs you're working that changed or haven't moved in a while.",
+            empty: { text: "No follow-ups due. Jobs you call come back here after 3 days without an update." },
+            items: followUps.map(({ lead, reason }: FollowUp) => (
           <TodayItem
             key={lead.project_id}
             lead={lead}
@@ -168,16 +172,16 @@ export function TodayWorkspace() {
             }
             onLater={() => later(lead)}
           />
-        ))}
-      </TodaySection>
+        )),
+          },
 
-      <TodaySection
-        step={3}
-        title="New early projects"
-        subtitle="Texas registrations with no city permit yet. Find the GC before bidding opens."
-        empty={{ text: "No new early projects right now." }}
-      >
-        {early.map((lead) => (
+          {
+            id: "early",
+            step: 3,
+            title: "New early projects",
+            subtitle: "Texas registrations with no city permit yet. Find the GC before bidding opens.",
+            empty: { text: "No new early projects right now." },
+            items: early.map((lead) => (
           <TodayItem
             key={lead.project_id}
             lead={lead}
@@ -190,8 +194,10 @@ export function TodayWorkspace() {
             ]}
             onLater={() => later(lead)}
           />
-        ))}
-      </TodaySection>
+        )),
+          },
+        ]}
+      />
 
       <Link
         href="/leads"
@@ -230,38 +236,88 @@ export function TodayWorkspace() {
   );
 }
 
-function TodaySection({
-  step,
-  title,
-  subtitle,
-  empty,
-  children,
-}: {
+type SectionId = "call" | "followup" | "early";
+
+interface TodaySectionConfig {
+  id: SectionId;
   step: number;
   title: string;
   subtitle: string;
   empty: { text: string; icon?: boolean };
-  children: React.ReactNode[];
+  items: React.ReactNode[];
+}
+
+/**
+ * One kind of work open at a time (like an inbox's tabs): the first tab with
+ * work opens by default; a finished tab offers the next one.
+ */
+function TodayTabs({
+  sections,
+  selected,
+  onSelect,
+}: {
+  sections: TodaySectionConfig[];
+  selected: SectionId | null;
+  onSelect: (id: SectionId) => void;
 }) {
-  const items = children.filter(Boolean);
+  const current = sections.find((s) => s.id === selected) ?? sections.find((s) => s.items.length > 0) ?? sections[0];
+  const next = sections.find((s) => s.id !== current.id && s.items.length > 0);
   return (
-    <section aria-labelledby={`today-${step}`} className="space-y-3">
-      <div>
-        <h2 id={`today-${step}`} className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">{step}</span>
-          {title}
-          {items.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{items.length}</span>}
-        </h2>
-        <p className="text-sm text-slate-600">{subtitle}</p>
+    <section aria-label="Today's work" className="space-y-3">
+      <div role="tablist" aria-label="Today's work" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+        {sections.map((s) => {
+          const active = s.id === current.id;
+          return (
+            <button
+              key={s.id}
+              id={`today-tab-${s.id}`}
+              role="tab"
+              type="button"
+              aria-selected={active}
+              aria-controls={`today-panel-${s.id}`}
+              onClick={() => onSelect(s.id)}
+              className={`flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:justify-start sm:px-3 ${
+                active ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <span className={`hidden h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold sm:flex ${active ? "bg-slate-900 text-white" : "bg-slate-300 text-slate-700"}`}>
+                {s.step}
+              </span>
+              <span className="truncate">{s.title}</span>
+              <span
+                className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
+                  s.items.length > 0 ? "bg-primary-100 text-primary-800" : "bg-slate-200 text-slate-500"
+                }`}
+              >
+                {s.items.length}
+              </span>
+            </button>
+          );
+        })}
       </div>
-      {items.length > 0 ? (
-        <ul className="space-y-3">{items}</ul>
-      ) : (
-        <p className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 px-4 py-3 text-sm text-slate-600">
-          {empty.icon && <PartyPopper aria-hidden className="h-4 w-4 text-emerald-600" />}
-          {empty.text}
-        </p>
-      )}
+
+      <div id={`today-panel-${current.id}`} role="tabpanel" aria-labelledby={`today-tab-${current.id}`} className="space-y-3">
+        <p className="text-sm text-slate-600">{current.subtitle}</p>
+        {current.items.length > 0 ? (
+          <ul className="space-y-3">{current.items}</ul>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 px-4 py-3 text-sm text-slate-600">
+            <p className="flex items-center gap-2">
+              {current.empty.icon && <PartyPopper aria-hidden className="h-4 w-4 text-emerald-600" />}
+              {current.empty.text}
+            </p>
+            {next && (
+              <button
+                type="button"
+                onClick={() => onSelect(next.id)}
+                className="inline-flex items-center gap-1 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+              >
+                Next: {next.title} ({next.items.length}) <ArrowRight aria-hidden className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
