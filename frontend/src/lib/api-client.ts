@@ -36,6 +36,22 @@ export type DataSource = "sample" | "api";
 export const dataSource: DataSource =
   process.env.NEXT_PUBLIC_DATA_SOURCE === "api" ? "api" : "sample";
 
+export interface HydrateResult {
+  cached: boolean;
+  portal_status: string | null;
+  contractor: string | null;
+  applicant: string | null;
+  record_url: string | null;
+}
+
+const HydrateResultSchema = z.object({
+  cached: z.boolean(),
+  portal_status: z.string().nullable(),
+  contractor: z.string().nullable(),
+  applicant: z.string().nullable(),
+  record_url: z.string().nullable(),
+});
+
 export interface LeadsGateway {
   getAccount(): Promise<Account>;
   getLeads(filters?: LeadFilters): Promise<LeadPage>;
@@ -44,6 +60,7 @@ export interface LeadsGateway {
   setServiceArea(cities: string[] | null): Promise<Account>;
   setStatus(projectId: string, status: LeadStatus): Promise<void>;
   snooze(projectId: string, until: string | null): Promise<void>;
+  hydrateLead(projectId: string): Promise<HydrateResult>;
   createCompany(input: OnboardingInput): Promise<Account>;
   verifyLicense(licenseNumber: string): Promise<Account>;
   setOutreachProfile(profile: string): Promise<Account>;
@@ -185,6 +202,10 @@ export class SampleGateway implements LeadsGateway {
     this.statuses.set(projectId, status);
     this.statusTimes.set(projectId, new Date().toISOString());
   }
+
+  async hydrateLead(): Promise<HydrateResult> {
+    return { cached: true, portal_status: null, contractor: null, applicant: null, record_url: null };
+  }
 }
 
 class HttpGateway implements LeadsGateway {
@@ -243,6 +264,13 @@ class HttpGateway implements LeadsGateway {
 
   setServiceArea(cities: string[] | null): Promise<Account> {
     return this.request("/service-area", AccountSchema, { method: "PUT", body: JSON.stringify({ cities }) });
+  }
+
+  hydrateLead(projectId: string): Promise<HydrateResult> {
+    return this.request("/leads/hydrate", HydrateResultSchema, {
+      method: "POST",
+      body: JSON.stringify({ project_id: projectId }),
+    });
   }
 
   createCompany(input: OnboardingInput): Promise<Account> {

@@ -100,6 +100,15 @@ export function useVerifyLicense() {
   });
 }
 
+/** On-demand lookup of a single Dallas/Fort Worth building permit on Accela; caches in Neon. */
+export function useHydrateLead() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (projectId: string) => apiClient.hydrateLead(projectId),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["leads"] }),
+  });
+}
+
 /** Saves the company's call-opener introduction for the whole team. */
 export function useSetOutreachProfile() {
   const client = useQueryClient();

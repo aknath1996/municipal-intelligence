@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Ban, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, MapPin } from "lucide-react";
+import { Ban, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, MapPin, RefreshCw } from "lucide-react";
+import { dataSource } from "@/lib/api-client";
+import { useHydrateLead } from "@/lib/hooks";
 import {
   LeadProject,
   LeadStatus,
@@ -78,6 +80,7 @@ function CompanySearchLinks({ name, jurisdiction }: { name: string; jurisdiction
 
 export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
   const [open, setOpen] = useState(false);
+  const hydrate = useHydrateLead();
   const panelId = useId();
   const statusId = useId();
   const age = recordAge(lead.signal_date);
@@ -297,20 +300,40 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
               </a>
             </p>
           ) : permitLookup ? (
-            <p className="mt-1.5 text-xs text-slate-600">
-              <a
-                href={permitLookup.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-primary-700 underline underline-offset-2"
-              >
-                Search the official city permit portal
-                <ExternalLink aria-hidden className="h-3 w-3" />
-                <span className="sr-only"> (opens in new tab)</span>
-              </a>{" "}
-              Enter <span className="font-mono font-semibold text-slate-800">{permitLookup.number}</span> in{" "}
-              <strong>{permitLookup.field}</strong>. Confirm the record matches this job before using any contact listed.
-            </p>
+            <div className="mt-1.5 space-y-1 text-xs text-slate-600">
+              <div className="flex flex-wrap items-center gap-2">
+                {dataSource === "api" && (
+                  <button
+                    type="button"
+                    disabled={hydrate.isPending}
+                    onClick={() => hydrate.mutate(lead.project_id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-primary-200 bg-primary-50 px-2.5 py-1 font-medium text-primary-800 hover:bg-primary-100 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                  >
+                    <RefreshCw aria-hidden className={`h-3 w-3 ${hydrate.isPending ? "animate-spin" : ""}`} />
+                    {hydrate.isPending ? "Checking city record…" : "Check city record now"}
+                  </button>
+                )}
+                <a
+                  href={permitLookup.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-primary-700 underline underline-offset-2"
+                >
+                  Open city search
+                  <ExternalLink aria-hidden className="h-3 w-3" />
+                  <span className="sr-only"> (opens in new tab)</span>
+                </a>
+                <span>
+                  (<span className="font-mono font-semibold text-slate-800">{permitLookup.number}</span> in{" "}
+                  <strong>{permitLookup.field}</strong>)
+                </span>
+              </div>
+              {hydrate.isError && (
+                <p role="alert" className="text-amber-800">
+                  {hydrate.error instanceof Error ? hydrate.error.message : "Could not check city record right now."}
+                </p>
+              )}
+            </div>
           ) : null}
         </section>
 

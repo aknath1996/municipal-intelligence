@@ -10,6 +10,7 @@ here yet — see docs/METRO_PIVOT.md.
 """
 
 import json
+import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -278,16 +279,20 @@ def build_leads(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_O
 @app.command("hydrate-permits")
 def hydrate_permits(
     config_name: str = _CONFIG_ARG,
-    limit: int = typer.Option(25, help="Max qualified commercial building permits to hydrate this run"),
-    delay: float = typer.Option(5.0, help="Polite delay in seconds between portal requests"),
+    limit: int = typer.Option(10, help="Permits per batch"),
+    delay: float = typer.Option(8.0, help="Polite delay in seconds between portal requests"),
     stale_days: int = typer.Option(7, help="Re-check cached portal records older than this many days"),
     city: str | None = typer.Option(None, help="Optional city filter, e.g. 'Fort Worth' or 'Dallas'"),
+    continuous: bool = typer.Option(False, help="Keep trickling batches until the queue is empty"),
+    pause_seconds: int = typer.Option(180, help="Pause between batches in --continuous mode (seconds)"),
+    rebuild: bool = typer.Option(False, help="Run build-leads after each successful batch"),
     database_url: str | None = _DB_OPTION,
 ) -> None:
     """
     Step B (Index -> Hydrate): politely fetch official Accela record status and
     licensed contractor business names for qualified commercial building permits,
-    caching results in Neon. Run `build-leads` afterward to update projects/leads.
+    caching results in Neon. Use --continuous for a gentle background trickle
+    that stays under Accela's rate limit.
     """
     config = _load_metro_config(config_name)
     repo = _repo(database_url)
@@ -300,44 +305,63 @@ def hydrate_permits(
         typer.echo("No supported Accela cities selected.", err=True)
         raise typer.Exit(code=1)
 
-    queue = repo.filings_needing_hydration(target_cities, limit=limit, stale_days=stale_days)
-    if not queue:
-        typer.echo("Hydration queue is empty (all qualified permits are up to date).")
-        return
+    batch_num = 0
+    while True:
+        batch_num += 1
+        queue = repo.filings_needing_hydration(target_cities, limit=limit, stale_days=stale_days)
+        if not queue:
+            typer.echo("Hydration queue is empty (all qualified permits are up to date).")
+            return
 
-    typer.echo(f"Hydrating {len(queue)} permit(s) across {', '.join(sorted(target_cities))} (delay={delay:.1f}s)...")
-    hydrator = AccelaHydrator(delay_seconds=delay)
-    ok_count = 0
-    with_gc = 0
-    with_status = 0
-    errors = 0
-    try:
-        for filing_id, jurisdiction, permit_number in queue:
-            result = hydrator.hydrate_permit(filing_id, jurisdiction, permit_number)
-            repo.save_hydration(result)
-            if result.last_error:
-                errors += 1
-                typer.echo(f"  [err] {jurisdiction} {permit_number}: {result.last_error}", err=True)
-                if "429" in result.last_error:
-                    typer.echo("Rate limit (HTTP 429) hit; stopping batch early to stay polite.", err=True)
-                    break
-            else:
-                ok_count += 1
-                if result.licensed_contractor_name:
-                    with_gc += 1
-                if result.portal_status:
-                    with_status += 1
-                typer.echo(
-                    f"  [ok]  {jurisdiction} {permit_number} | status={result.portal_status or '-'} | "
-                    f"gc={result.licensed_contractor_name or '-'} | app={result.applicant_company or '-'}"
-                )
-    finally:
-        hydrator.close()
+        typer.echo(
+            f"[batch {batch_num}] Hydrating {len(queue)} permit(s) across {', '.join(sorted(target_cities))} "
+            f"(delay={delay:.1f}s)..."
+        )
+        hydrator = AccelaHydrator(delay_seconds=delay)
+        ok_count = 0
+        with_gc = 0
+        with_status = 0
+        errors = 0
+        hit_429 = False
+        try:
+            for filing_id, jurisdiction, permit_number in queue:
+                result = hydrator.hydrate_permit(filing_id, jurisdiction, permit_number)
+                repo.save_hydration(result)
+                if result.last_error:
+                    errors += 1
+                    typer.echo(f"  [err] {jurisdiction} {permit_number}: {result.last_error}", err=True)
+                    if "429" in result.last_error:
+                        hit_429 = True
+                        typer.echo("Rate limit (HTTP 429) hit; pausing batch to stay polite.", err=True)
+                        break
+                else:
+                    ok_count += 1
+                    if result.licensed_contractor_name:
+                        with_gc += 1
+                    if result.portal_status:
+                        with_status += 1
+                    typer.echo(
+                        f"  [ok]  {jurisdiction} {permit_number} | status={result.portal_status or '-'} | "
+                        f"gc={result.licensed_contractor_name or '-'} | app={result.applicant_company or '-'}"
+                    )
+        finally:
+            hydrator.close()
 
-    typer.echo(
-        f"Hydrated: {ok_count}/{len(queue)} ok ({with_status} with status, {with_gc} with contractor, {errors} errors). "
-        f"Run `municipal-intel build-leads {config_name}` to rebuild leads."
-    )
+        typer.echo(
+            f"[batch {batch_num}] Hydrated: {ok_count}/{len(queue)} ok "
+            f"({with_status} with status, {with_gc} with contractor, {errors} errors)."
+        )
+        if rebuild and ok_count > 0:
+            _build(config, repo)
+
+        if not continuous:
+            if not rebuild:
+                typer.echo(f"Run `municipal-intel build-leads {config_name}` to rebuild leads.")
+            return
+
+        sleep_for = max(pause_seconds, 300) if hit_429 else pause_seconds
+        typer.echo(f"Sleeping {sleep_for}s before next polite batch...")
+        time.sleep(sleep_for)
 
 
 @app.command("run-metro")
