@@ -1,4 +1,4 @@
-import { LeadProject, STAGE_DESCRIPTIONS, STAGE_LABELS, Trade, TRADE_LABELS } from "./validators";
+import { LeadProject, STAGE_LABELS, Trade, TRADE_LABELS } from "./validators";
 
 /** Mirrors the backend's deterministic 1-100 priority (engine/permit_joiner.py). */
 export const ALERT_THRESHOLD = 80;
@@ -11,8 +11,7 @@ export function priorityLabel(score: number): "Hot" | "Strong" | "Possible" | "L
 }
 
 /**
- * Fallback when a city has too few jobs for its own measurement (the
- * pipeline stores per-city numbers in trade_permit_timing). Measured
+ * Dallas-only fallback when live measurements are unavailable. Measured
  * 2026-12-05 from 604 City of Dallas jobs (n = 197-279 per trade).
  */
 export const TRADE_PERMIT_TIMING: Record<Trade, { median: number; p75: number }> = {
@@ -21,15 +20,30 @@ export const TRADE_PERMIT_TIMING: Record<Trade, { median: number; p75: number }>
   COMMERCIAL_HVAC: { median: 26, p75: 52 },
 };
 
-export type WindowTone = "early" | "open" | "closing" | "late" | "unknown";
+export const DFW_TIME_ZONE = "America/Chicago";
 
-export interface BidWindow {
-  day: number | null;
-  tone: WindowTone;
-  headline: string;
+const dfwCalendar = new Intl.DateTimeFormat("en-US", {
+  timeZone: DFW_TIME_ZONE,
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+});
+
+export function recordAge(iso: string | null, now: Date = new Date()): number | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = dfwCalendar.formatToParts(now);
+  const part = (type: "year" | "month" | "day") => Number(parts.find((p) => p.type === type)?.value);
+  const today = Date.UTC(part("year"), part("month") - 1, part("day"));
+  const record = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  const days = (today - record) / 86_400_000;
+  return days >= 0 ? days : null;
+}
+
+interface OutreachGuidance {
+  action: "Call first" | "Research first" | "Verify first" | "Deprioritize";
   detail: string;
-  /** 0-1 position on the bar, relative to the 75th-percentile day. */
-  progress: number | null;
 }
 
 function daysSince(iso: string | null, now: Date): number | null {
@@ -37,55 +51,38 @@ function daysSince(iso: string | null, now: Date): number | null {
   return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000));
 }
 
-/**
- * How much time is likely left to bid. Uses the open trade whose permit is
- * usually filed soonest, so the card never overstates the time remaining.
- */
-export function bidWindow(project: LeadProject, now: Date = new Date()): BidWindow {
-  const day = daysSince(project.signal_date, now);
-
+export function outreachGuidance(project: LeadProject, age: number | null): OutreachGuidance {
   if (project.stage === "EARLY_TDLR_REGISTRATION") {
     return {
-      day,
-      tone: "early",
-      headline: day === null ? "Earliest stage" : `Day ${day} · earliest stage`,
-      detail: STAGE_DESCRIPTIONS[project.stage],
-      progress: null,
+      action: "Research first",
+      detail: "Find the GC and ask when they expect to take quotes. A state registration doesn't tell you when bidding starts.",
     };
   }
 
   if (project.stage === "NEW_COMMERCIAL_PERMIT") {
     return {
-      day,
-      tone: "unknown",
-      headline: day === null ? "New commercial permit" : `Day ${day} since building permit`,
-      detail: STAGE_DESCRIPTIONS[project.stage],
-      progress: null,
+      action: "Verify first",
+      detail: "Ask the project team if they still need your trade before spending time on a quote.",
     };
   }
 
-  const soonest = [...project.trades]
-    .map((t) => ({ trade: t.trade, ...(project.timing?.[t.trade] ?? TRADE_PERMIT_TIMING[t.trade]) }))
-    .sort((a, b) => a.median - b.median)[0];
-  if (day === null || !soonest) {
-    return { day, tone: "open", headline: STAGE_LABELS[project.stage], detail: "", progress: null };
+  const timings = project.trades.flatMap(({ trade }) => {
+    const timing = project.timing?.[trade] ?? (project.jurisdiction === "Dallas, TX" ? TRADE_PERMIT_TIMING[trade] : undefined);
+    return timing ? [{ trade, ...timing }] : [];
+  });
+  const soonest = timings.sort((a, b) => a.median - b.median)[0];
+  if (age === null || !soonest || timings.length !== project.trades.length) {
+    return { action: "Verify first", detail: "Not enough timing data. Ask the GC if they are still taking quotes." };
   }
 
-  const tone: WindowTone = day <= soonest.median ? "open" : day <= soonest.p75 ? "closing" : "late";
   const label = TRADE_LABELS[soonest.trade];
-  const detail =
-    tone === "open"
-      ? `${label} permits are usually filed by day ${soonest.median}.`
-      : tone === "closing"
-        ? `Past the typical day ${soonest.median} for ${label.toLowerCase()}; most are filed by day ${soonest.p75}.`
-        : `Past day ${soonest.p75}; a ${label.toLowerCase()} contractor may already be chosen.`;
-  return {
-    day,
-    tone,
-    headline: `Day ${day} since building permit`,
-    detail,
-    progress: Math.min(1, day / soonest.p75),
-  };
+  if (age <= soonest.median) {
+    return { action: "Call first", detail: `Still within typical ${label} permit timing (about ${soonest.median} days). Ask the GC if they need a quote.` };
+  }
+  if (age <= soonest.p75) {
+    return { action: "Verify first", detail: `Past typical ${label} permit timing (about ${soonest.median} days). Confirm availability before quoting.` };
+  }
+  return { action: "Deprioritize", detail: `Past the usual ${label} permit range (${soonest.p75} days for 75% of past filings). Follow up if you can confirm there's still work.` };
 }
 
 export function leadSignalLabel(project: LeadProject): string {

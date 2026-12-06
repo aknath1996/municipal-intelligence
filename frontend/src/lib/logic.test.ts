@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ALERT_THRESHOLD, bidWindow, isNew, leadSignalLabel, priorityLabel } from "./priority";
+import { ALERT_THRESHOLD, isNew, leadSignalLabel, outreachGuidance, priorityLabel, recordAge } from "./priority";
 import { filterSampleLeads, SampleGateway } from "./api-client";
 import { SAMPLE_LEADS } from "./sample-data";
 import { LeadFiltersSchema, LeadProjectSchema, OnboardingSchema, sourceLabel } from "./validators";
@@ -188,7 +188,7 @@ describe("sample data", () => {
   });
 });
 
-describe("bid window", () => {
+describe("outreach guidance", () => {
   const lead = (stage: "MISSING_TRADE_PERMIT" | "EARLY_TDLR_REGISTRATION", daysAgo: number) =>
     assembleProject(
       row({
@@ -200,34 +200,42 @@ describe("bid window", () => {
         : []
     );
 
-  it("uses the soonest open trade's measured timing (HVAC 26d, Plumbing 22d here)", () => {
-    const open = bidWindow(lead("MISSING_TRADE_PERMIT", 10), NOW);
-    assert.equal(open.tone, "open");
-    assert.match(open.detail, /Plumbing permits are usually filed by day 22/);
-    assert.equal(bidWindow(lead("MISSING_TRADE_PERMIT", 30), NOW).tone, "closing");
-    const late = bidWindow(lead("MISSING_TRADE_PERMIT", 60), NOW);
-    assert.equal(late.tone, "late");
-    assert.equal(late.progress, 1);
+  it("counts local calendar days, not UTC midnights or rolling 24-hour periods", () => {
+    const permit = "2026-11-30T00:00:00.000Z";
+    assert.equal(recordAge(permit, new Date("2026-12-06T05:59:00Z")), 5);
+    assert.equal(recordAge(permit, new Date("2026-12-06T06:00:00Z")), 6);
+    assert.equal(recordAge("2026-12-06T00:00:00.000Z", NOW), null);
+    assert.equal(recordAge("invalid", NOW), null);
+  });
+
+  it("changes the suggested action at the soonest trade's historical timing thresholds", () => {
+    const project = lead("MISSING_TRADE_PERMIT", 22);
+    const fresh = outreachGuidance(project, 22);
+    assert.equal(fresh.action, "Call first");
+    assert.match(fresh.detail, /Plumbing permit timing \(about 22 days\)/);
+    assert.equal(outreachGuidance(project, 23).action, "Verify first");
+    assert.equal(outreachGuidance(project, 47).action, "Verify first");
+    assert.equal(outreachGuidance(project, 48).action, "Deprioritize");
+    assert.equal(outreachGuidance(project, null).action, "Verify first");
   });
 
   it("uses the job's own city timing when measured (Fort Worth is slower than Dallas)", () => {
     const fortWorth = {
       ...lead("MISSING_TRADE_PERMIT", 30),
+      jurisdiction: "Fort Worth, TX",
       timing: { PLUMBING: { median: 46, p75: 70 }, COMMERCIAL_HVAC: { median: 72, p75: 86 } },
     };
-    const w = bidWindow(fortWorth, NOW);
-    assert.equal(w.tone, "open");
-    assert.match(w.detail, /usually filed by day 46/);
+    const guidance = outreachGuidance(fortWorth, 30);
+    assert.equal(guidance.action, "Call first");
+    assert.match(guidance.detail, /about 46 days/);
+    assert.equal(outreachGuidance({ ...fortWorth, timing: { PLUMBING: fortWorth.timing.PLUMBING } }, 1).action, "Verify first");
   });
 
-  it("marks state registrations as the earliest stage without a bar", () => {
-    const early = bidWindow(lead("EARLY_TDLR_REGISTRATION", 3), NOW);
-    assert.equal(early.tone, "early");
-    assert.equal(early.progress, null);
-    assert.equal(early.headline, "Day 3 · earliest stage");
+  it("recommends research for state registrations rather than treating them as open bids", () => {
+    assert.equal(outreachGuidance(lead("EARLY_TDLR_REGISTRATION", 3), 3).action, "Research first");
   });
 
-  it("never claims a bid window where trade permits aren't published", () => {
+  it("recommends verifying when trade records are unavailable and identifies the source of the record", () => {
     const unknown = assembleProject(
       row({ stage: "NEW_COMMERCIAL_PERMIT", jurisdiction: "Plano, TX" }),
       [
@@ -235,15 +243,14 @@ describe("bid window", () => {
           filing_id: "c",
           source: "APPRAISAL_DISTRICT",
           is_building_permit: true,
+          filed_date: row().building_permit_filed_date,
           permit_type_raw: "Finish Out",
           project_name: "ELLIE MENTAL HEALTH",
         }),
       ]
     );
-    const w = bidWindow(unknown, NOW);
-    assert.equal(w.tone, "unknown");
-    assert.equal(w.progress, null);
-    assert.equal(w.headline, "Day 8 since building permit");
+    assert.equal(outreachGuidance(unknown, 8).action, "Verify first");
+    assert.equal(unknown.signal_source, "APPRAISAL_DISTRICT");
     assert.equal(leadSignalLabel(unknown), "Commercial building permit found");
     assert.equal(unknown.title, "ELLIE MENTAL HEALTH");
     assert.equal(LeadProjectSchema.safeParse(unknown).success, true);

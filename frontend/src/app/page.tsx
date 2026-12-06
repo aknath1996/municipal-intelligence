@@ -23,8 +23,8 @@ const STEPS = [
     body: "City building permits and Texas TDLR project registrations across Dallas–Fort Worth, matched by address every morning.",
   },
   {
-    title: "Work the jobs still open for you",
-    body: "Each lead shows how long the bid window usually stays open, with the public record behind it. Save it, mark it contacted, track what you win.",
+    title: "Know which jobs to check first",
+    body: "See how old the public record is and whether to call, research, or verify first. Save leads, mark them contacted, and track what you win.",
   },
 ];
 
@@ -50,7 +50,7 @@ const PLAN_FEATURES = [
   "Every open commercial job for your trades in every city we cover",
   "New DFW cities included at no extra cost as we add them",
   "Daily updates from city permits and state registrations",
-  "Bid-window timer, map and lead inbox",
+  "Outreach guidance, map and lead inbox",
   "Evidence links to the public record on every lead",
   "Your whole team on one company account",
 ];

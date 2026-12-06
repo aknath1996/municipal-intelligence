@@ -42,9 +42,9 @@ blocked by Application Control on some Windows machines.
 
 **Lead card** (one per address): priority badge, "New" / status badges, headline (TDLR project
 name, else building permit type), address, value (or building size when the city leaves value
-blank), and a **lead signal** with the record date and source link when available. Cards show
-relevant trades, not confirmed bid openings. Leads with a trade-record check can show an
-estimated permit-timing bar, not a bid deadline. Cards also show scope, inbox actions with Undo,
+blank), and a **lead signal** with record age, feed-added date, and source when available. Cards
+show relevant trades and an outreach recommendation, not confirmed bid openings. Historical
+permit timing informs that recommendation where measured. Cards also show scope, inbox actions with Undo,
 and the full list of supporting public records on demand. Missing dates render "Not stated".
 
 **Map**: MapLibre GL + OpenFreeMap tiles (free, no key, no cookies). `npm run dev`/`build`

@@ -112,6 +112,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
     contractor: row.contractor_raw,
     scope,
     signal_date: iso(signal),
+    signal_source: signalRecord?.source ?? null,
     signal_source_url: signalRecord?.source_url || null,
     status: row.status ?? "NEW",
     first_seen: iso(row.first_seen),

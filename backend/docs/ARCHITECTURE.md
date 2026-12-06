@@ -90,17 +90,19 @@ separate API server. Python stays the daily ingestion worker.
   shows only still-open jobs; worked jobs keep their history even after a
   trade permit is filed. A "New" badge marks untouched jobs for 3 days after
   they first reach the company.
-- **Bid-window timer.** Missing-permit cards show "Day N since building
-  permit" and how long the soonest open trade usually takes **in that
-  job's city**. The pipeline measures this every run into
-  `trade_permit_timing` (only where ≥ 20 jobs exist) and `/api/leads`
-  attaches it per lead; cities without enough data fall back to the Dallas
-  numbers in `frontend/src/lib/priority.ts`. Measured 2026-12-05 (median /
+- **Outreach guidance.** Cards distinguish record age from when the lead was
+  added to the feed. For a missing-permit lead, the next step uses the
+  earliest typical timing among the listed trades **in that job's city**.
+  The pipeline measures this every run into `trade_permit_timing` (only
+  where ≥ 20 jobs exist), and `/api/leads` attaches it per lead. Only
+  Dallas uses the Dallas fallback in `frontend/src/lib/priority.ts`.
+  Measured 2026-12-05 (median /
   75th percentile, days): Dallas Electrical 17/42, Plumbing 22/47, HVAC
   26/52; Fort Worth Electrical 42/66, Plumbing 46/70, HVAC 72/86 (Fort
   Worth dates building permits by *file* date, Dallas by *issue* date).
-  Green until the median, amber until the 75th percentile, red after.
-  Early TDLR jobs show "earliest stage".
+  Call first through the median, verify through the 75th percentile, and
+  deprioritize after it. Without enough data, verify first; for TDLR
+  registrations, research first. None of these implies a bid deadline.
 - **Map.** MapLibre GL with OpenFreeMap tiles (free, no key, no cookies;
   OpenStreetMap attribution shown). Coordinates come from the pipeline's
   US Census geocoding step. MapLibre's worker is copied to

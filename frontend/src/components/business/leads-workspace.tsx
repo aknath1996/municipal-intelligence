@@ -228,7 +228,7 @@ export function LeadsWorkspace() {
           <p className="text-sm text-slate-600" aria-live="polite">
             {mode === "map"
               ? `${leads.length - unmapped} of ${leads.length} loaded jobs on the map${unmapped ? ` (${unmapped} address${unmapped === 1 ? "" : "es"} could not be placed)` : ""}`
-              : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, most urgent and valuable first`}
+              : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, highest lead scores first`}
           </p>
 
           {mode === "map" && (

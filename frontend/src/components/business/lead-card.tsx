@@ -10,16 +10,15 @@ import {
   STATUS_LABELS,
   TRADE_LABELS,
 } from "@/lib/validators";
-import { bidWindow, isNew, leadSignalLabel, WindowTone } from "@/lib/priority";
+import { DFW_TIME_ZONE, isNew, leadSignalLabel, outreachGuidance, recordAge } from "@/lib/priority";
 import { formatCompactUsd, formatDate } from "@/lib/format";
 import { PriorityBadge } from "./priority-badge";
 
-const WINDOW_STYLE: Record<WindowTone, { box: string; bar: string; text: string }> = {
-  early: { box: "bg-violet-50 border-violet-200", bar: "bg-violet-500", text: "text-violet-900" },
-  open: { box: "bg-emerald-50 border-emerald-200", bar: "bg-emerald-500", text: "text-emerald-900" },
-  closing: { box: "bg-amber-50 border-amber-200", bar: "bg-amber-500", text: "text-amber-950" },
-  late: { box: "bg-rose-50 border-rose-200", bar: "bg-rose-500", text: "text-rose-900" },
-  unknown: { box: "bg-slate-50 border-slate-200", bar: "bg-slate-400", text: "text-slate-800" },
+const ACTION_STYLE: Record<ReturnType<typeof outreachGuidance>["action"], string> = {
+  "Call first": "border-emerald-200 bg-emerald-50 text-emerald-950",
+  "Research first": "border-sky-200 bg-sky-50 text-sky-950",
+  "Verify first": "border-amber-200 bg-amber-50 text-amber-950",
+  Deprioritize: "border-slate-200 bg-slate-50 text-slate-800",
 };
 
 const WORKFLOW: LeadStatus[] = ["CONTACTED", "BIDDING", "WON", "LOST"];
@@ -34,12 +33,13 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const statusId = useId();
-  const timing = bidWindow(lead);
-  const style = WINDOW_STYLE[timing.tone];
+  const age = recordAge(lead.signal_date);
+  const guidance = outreachGuidance(lead, age);
   const value = formatCompactUsd(lead.value_usd);
   const size = lead.area_sqft ? `${Math.round(lead.area_sqft).toLocaleString()} sq ft` : null;
   const saved = lead.status === "SAVED";
   const signalDate = formatDate(lead.signal_date);
+  const addedDate = formatDate(lead.first_seen, DFW_TIME_ZONE);
   const registration = lead.stage === "EARLY_TDLR_REGISTRATION";
 
   return (
@@ -53,7 +53,7 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
               <h3 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">{lead.title}</h3>
               {isNew(lead) && (
                 <span className="rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
-                  New
+                  New to feed
                 </span>
               )}
               {lead.status !== "NEW" && (
@@ -78,6 +78,10 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
           )}
         </div>
 
+        <div className={`rounded-lg border px-3 py-2 text-sm ${ACTION_STYLE[guidance.action]}`}>
+          <p><strong>{guidance.action}:</strong> {guidance.detail}</p>
+        </div>
+
         <section aria-label="Lead signal" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
           <p className="text-sm font-semibold text-slate-900">{leadSignalLabel(lead)}</p>
           <p className="mt-0.5 text-sm text-slate-700">{STAGE_DESCRIPTIONS[lead.stage]}</p>
@@ -85,7 +89,11 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
             <span>
               {registration ? "Registration date" : "Building permit date"}:{" "}
               {signalDate && lead.signal_date ? <time dateTime={lead.signal_date}>{signalDate}</time> : "Not stated"}
+              {age !== null && <span className="font-semibold"> ({age === 0 ? "today" : `${age} ${age === 1 ? "day" : "days"} ago`})</span>}
             </span>
+            {addedDate && lead.first_seen && (
+              <span>Added to your feed: <time dateTime={lead.first_seen}>{addedDate}</time></span>
+            )}
             {lead.signal_source_url && (
               <a
                 href={lead.signal_source_url}
@@ -99,26 +107,10 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
               </a>
             )}
           </div>
+          {lead.signal_source === "APPRAISAL_DISTRICT" && (
+            <p className="mt-1.5 text-xs text-slate-600">Appraisal district records can appear weeks after the city permit date.</p>
+          )}
         </section>
-
-        {timing.progress !== null && (
-          <div className={`rounded-lg border px-3 py-2 ${style.box}`}>
-            <div className={`flex flex-wrap items-baseline justify-between gap-x-3 text-sm ${style.text}`}>
-              <span className="font-semibold">{timing.headline}</span>
-              <span>{timing.detail}</span>
-            </div>
-            <div
-              className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/70"
-              role="progressbar"
-              aria-label="Estimated permit timing"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(timing.progress * 100)}
-            >
-              <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${Math.max(4, timing.progress * 100)}%` }} />
-            </div>
-          </div>
-        )}
 
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-slate-500">Relevant trades:</span>

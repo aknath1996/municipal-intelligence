@@ -26,9 +26,9 @@ export const STAGE_DESCRIPTIONS: Record<LeadStage, string> = {
   EARLY_TDLR_REGISTRATION:
     "We found a Texas Department of Licensing and Regulation (TDLR) registration, but no matching city building permit in the records we checked.",
   MISSING_TRADE_PERMIT:
-    "We found a building permit but no matching permit for the trades listed below in the records we checked. Confirm whether the GC still needs a quote.",
+    "We found a building permit but no matching permit for the trades listed below in the records we checked.",
   NEW_COMMERCIAL_PERMIT:
-    "Our sources don't include separate HVAC, electrical or plumbing permits here. Check with the project team to see whether your trade is still needed.",
+    "Our sources don't include separate HVAC, electrical or plumbing permits here.",
 };
 
 export const SOURCE_LABELS = {
@@ -113,6 +113,7 @@ export const LeadProjectSchema = z.object({
   contractor: z.string().nullable(),
   scope: z.string().nullable(),
   signal_date: z.string().nullable(),
+  signal_source: EvidenceSchema.shape.source.nullable(),
   signal_source_url: z.string().nullable(),
   status: z.enum(LEAD_STATUSES),
   first_seen: z.string().nullable(),
