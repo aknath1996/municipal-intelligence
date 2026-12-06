@@ -51,10 +51,9 @@ export default function DataLimitationsPage() {
               never create leads. Applications listed as &ldquo;Incomplete Submittal&rdquo; are always Verify first.
             </li>
             <li>
-              <strong>Dallas:</strong> building and trade permits, but <em>no permit status</em>, so we can&rsquo;t tell
-              whether a Dallas permit was later cancelled or completed. The date the city publishes is not proof that the
-              permit was issued: many records are still in plan review. When city staff note &ldquo;do not issue&rdquo; or
-              &ldquo;do not process&rdquo; in the description, the lead is Verify first.
+              <strong>Dallas:</strong> the open-data feed provides building and trade permit records, but <em>no permit status</em>.
+              Building permits without a known status are Verify first, never Call today. Check the official city record before calling.
+              A confirmed denial cannot generate leads. The date in the open-data feed is not proof that the permit was issued.
             </li>
             <li>
               <strong>Arlington:</strong> commercial building permits with a status, but no separate HVAC, electrical or

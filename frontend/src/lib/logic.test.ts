@@ -224,6 +224,9 @@ describe("assembleProject", () => {
     ]);
     const timed = { ...lead, timing: { COMMERCIAL_HVAC: { median: 72, p75: 86 }, PLUMBING: { median: 46, p75: 70 } } };
     assert.equal(outreachGuidance(timed, 1).action, "Call first");
+    const missingStatus = outreachGuidance({ ...timed, signal_status: null, signal_check: "MISSING_STATUS" }, 1);
+    assert.equal(missingStatus.action, "Verify first");
+    assert.match(missingStatus.detail, /Check the official city record before calling/);
     assert.equal(outreachGuidance({ ...timed, signal_check: "CLOSED" }, 1).action, "Deprioritize");
     assert.match(outreachGuidance({ ...timed, signal_check: "CLOSED" }, 1).detail, /"Void"/);
     assert.equal(outreachGuidance({ ...timed, signal_check: "UNCONFIRMED" }, 1).action, "Verify first");
@@ -420,8 +423,9 @@ describe("Today", () => {
       saved_trade_filings: [{ trade: "PLUMBING", filing_id: "f", permit_number: "PP26-1", filed_date: "2026-12-05T00:00:00Z", source_url: "" }],
     });
     const savedQuiet = worked({ project_id: "s-quiet", status: "SAVED", status_updated_at: "2026-11-01T15:00:00Z" });
+    const denied = { ...contactedLongAgo, project_id: "denied", signal_check: "CLOSED" } as const;
 
-    const picked = pickFollowUps([contactedLongAgo, contactedRecently, bidding, savedWithPermit, savedQuiet], now);
+    const picked = pickFollowUps([contactedLongAgo, contactedRecently, bidding, savedWithPermit, savedQuiet, denied], now);
     assert.deepEqual(picked.map((f) => f.lead.project_id), ["s", "b", "c-old"]);
     assert.match(picked[0].reason, /Plumbing permit \(PP26-1\) was filed after you saved/);
     assert.match(picked[2].reason, /called 4 days ago/);

@@ -132,12 +132,16 @@ separate API server. Python stays the daily ingestion worker.
   title, scope, companies or schedule: the sources share no identifier.
 - **Lead checks, history and rechecks (migration 0012).** The backend is the
   single source of truth for why a lead must be verified:
-  `projects.signal_check` is `INCOMPLETE`, `CITY_HOLD`,
+  `projects.signal_check` is `INCOMPLETE`, `CITY_HOLD`, `MISSING_STATUS`
+  (a building permit with no published status),
   `UNRECOGNIZED_STATUS` (a status not listed in `permit_status.py`; unknown
   statuses fail closed and the build prints a WARNING naming them),
   `CLOSED`, or `UNCONFIRMED` (the source didn't return the lead's record in
-  its latest successful fetch). Any check, or a same-parcel trade permit, means "Verify first" and
-  keeps the lead out of Call first and My Next 5. Each build uses **every
+  its latest successful fetch). Closed records cannot raise new leads. Other checks, or a
+  same-parcel trade permit, mean "Verify first" and keep the lead out of Call first and My Next 5.
+  Manually verified closures (migration 0016) are stored by exact filing ID with the official
+  record URL and verification time. Source refreshes do not overwrite them, and the build uses
+  the verified status without making portal requests. Each build uses **every
   stored filing** for the configured cities, so an address is never rebuilt
   from a partial set of records; only records whose source returned them in
   its latest successful window fetch can raise leads. During the fetch stage, projects a company has Saved

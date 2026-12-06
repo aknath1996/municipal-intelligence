@@ -333,7 +333,8 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
 
   const { rows: filings } = await db.query<FilingRow>(
     `SELECT filing_id, project_id, source, external_permit_number, permit_type_raw, trade,
-            is_building_permit, status, filed_date, work_description, project_name, source_url,
+            is_building_permit, coalesce(verified_closed_status, status) AS status, filed_date,
+            work_description, project_name, coalesce(verified_closed_source_url, source_url) AS source_url,
             contractor_raw, tdlr_parties, tdlr_schedule
        FROM permits_and_filings
       WHERE project_id = ANY($1::text[])`,

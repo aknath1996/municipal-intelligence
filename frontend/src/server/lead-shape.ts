@@ -210,7 +210,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     .sort((a, b) => TRADES.indexOf(a.trade) - TRADES.indexOf(b.trade))
     .map(({ same_parcel_permit, ...t }) => (same_parcel_permit ? { ...t, same_parcel_permit } : t));
 
-  const savedAt = row.status === "SAVED" ? row.status_updated_at : null;
+  const savedAt = row.status === "SAVED" && row.signal_check !== "CLOSED" ? row.status_updated_at : null;
   const savedTradeFilings = savedAt ? trades.flatMap(({ trade }) => {
     const filing = sorted.find((f) => {
       if (f.trade !== trade || f.is_building_permit || f.source === "TDLR_TABS" || !f.filed_date) return false;

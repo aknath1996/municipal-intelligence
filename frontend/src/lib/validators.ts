@@ -95,7 +95,7 @@ export const TradeLeadSchema = z.object({
 });
 
 /** Why the lead's own record needs checking first (backend engine/permit_status.py). */
-export const SIGNAL_CHECKS = ["INCOMPLETE", "CITY_HOLD", "UNRECOGNIZED_STATUS", "CLOSED", "UNCONFIRMED"] as const;
+export const SIGNAL_CHECKS = ["INCOMPLETE", "CITY_HOLD", "MISSING_STATUS", "UNRECOGNIZED_STATUS", "CLOSED", "UNCONFIRMED"] as const;
 
 export const SIZE_BANDS = ["SMALL", "CORE", "LARGE", "MEGA"] as const;
 export type SizeBand = (typeof SIZE_BANDS)[number];

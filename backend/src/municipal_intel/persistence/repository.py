@@ -315,7 +315,7 @@ class MetroRepository:
                     permit_type_raw=row.permit_type_raw,
                     trade=row.trade,
                     is_building_permit=row.is_building_permit,
-                    status=row.status,
+                    status=row.verified_closed_status or row.status,
                     filed_date=_utc(row.filed_date),
                     raw_street_address=row.raw_street_address,
                     normalized_address_key=row.normalized_address_key,
@@ -330,7 +330,7 @@ class MetroRepository:
                     tdlr_parties=row.tdlr_parties,
                     tdlr_schedule=row.tdlr_schedule,
                     parcel_key=row.parcel_key,
-                    source_url=row.source_url,
+                    source_url=row.verified_closed_source_url or row.source_url,
                     ingested_at=_utc(row.ingested_at),
                 ), row.source_state)
                 for row in rows
@@ -495,6 +495,7 @@ class MetroRepository:
         number based on a handful of cases.
         """
         with self._session_factory() as session:
+            status = func.coalesce(PermitFilingTable.verified_closed_status, PermitFilingTable.status)
             rows = (
                 session.query(
                     ProjectTable.jurisdiction,
@@ -508,8 +509,8 @@ class MetroRepository:
                     PermitFilingTable.filed_date.is_not(None),
                     # A voided permit and its refiling would otherwise stretch the measured gap.
                     or_(
-                        PermitFilingTable.status.is_(None),
-                        func.lower(func.trim(PermitFilingTable.status)).not_in(CANCELLED_STATUSES),
+                        status.is_(None),
+                        func.lower(func.trim(status)).not_in(CANCELLED_STATUSES),
                     ),
                 )
                 .all()

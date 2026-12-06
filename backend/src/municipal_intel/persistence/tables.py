@@ -102,6 +102,9 @@ class PermitFilingTable(Base):
     is_building_permit: Mapped[bool] = mapped_column(default=False)
 
     status: Mapped[str | None] = mapped_column(String, nullable=True)
+    verified_closed_status: Mapped[str | None] = mapped_column(String, nullable=True)
+    verified_closed_source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verified_closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     filed_date: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
     )

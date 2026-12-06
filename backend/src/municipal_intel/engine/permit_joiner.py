@@ -26,6 +26,7 @@ from municipal_intel.domain.models import (
 from municipal_intel.engine.address_normalizer import street_suffix_base
 from municipal_intel.engine.permit_status import (
     CHECK_CLOSED,
+    CHECK_MISSING_STATUS,
     CHECK_UNCONFIRMED,
     is_cancelled,
     is_closed,
@@ -316,6 +317,8 @@ def join_permits_into_projects(
         basis = candidate or (building_filings[-1] if building_filings else (tdlr_filings[-1] if tdlr_filings else None))
 
         check = status_check(basis.status) if basis is not None else None
+        if basis is not None and basis.is_building_permit and not (basis.status or "").strip():
+            check = CHECK_MISSING_STATUS
         if basis is not None and check != CHECK_CLOSED and confirmed_ids is not None and basis.filing_id not in confirmed_ids:
             check = CHECK_UNCONFIRMED
 

@@ -387,6 +387,8 @@ def test_lead_records_need_checking_by_status():
         return projects[0].signal_check, len(leads)
 
     assert lead_project("Issued") == (None, 3)
+    assert lead_project(None) == ("MISSING_STATUS", 3)
+    assert lead_project("Closed - Denied") == ("CLOSED", 0)
     assert lead_project("Incomplete Submittal") == ("INCOMPLETE", 3)
     assert lead_project("Hold note in city record") == ("CITY_HOLD", 3)
     # Unknown statuses fail closed: the lead stays, but must be verified first.
@@ -462,12 +464,12 @@ def test_only_records_confirmed_this_run_can_raise_leads():
     assert leads == []
     assert (projects[0].signal_filing_id, projects[0].signal_check) == ("newer", "UNCONFIRMED")
 
-    # Rechecked by number (confirmed) but outside the fetch window: shown as current, raises nothing.
+    # Rechecked by number, but still no status and outside the fetch window.
     projects, leads = join_permits_into_projects(
         [older, stored_newer], as_of=NOW, confirmed_ids={"older", "newer"}, lead_eligible_ids={"older"}
     )
     assert leads == []
-    assert projects[0].signal_check is None
+    assert projects[0].signal_check == "MISSING_STATUS"
 
 
 def test_building_permit_older_than_the_window_does_not_block_a_newer_registration():

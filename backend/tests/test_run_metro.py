@@ -132,6 +132,31 @@ def _active_leads(engine) -> int:
         return connection.execute(text("SELECT count(*) FROM trade_leads WHERE is_active")).scalar_one()
 
 
+def test_verified_denial_survives_source_refresh_and_stops_the_lead(tmp_path, monkeypatch):
+    url, engine = _setup(tmp_path, monkeypatch, _RecentPermitConnector)
+    runner = CliRunner()
+    assert runner.invoke(cli.app, ["run-metro", "x", "--database-url", url]).exit_code == 0
+    assert _active_leads(engine) == 3
+
+    city_record = "https://example.com/official-permit"
+    with engine.begin() as connection:
+        connection.execute(text("""
+            UPDATE permits_and_filings
+               SET verified_closed_status = 'Closed - Denied', verified_closed_source_url = :url,
+                   verified_closed_at = CURRENT_TIMESTAMP
+             WHERE external_permit_number = 'PB-NEW'
+        """), {"url": city_record})
+
+    result = runner.invoke(cli.app, ["run-metro", "x", "--database-url", url])
+    assert result.exit_code == 0, result.output
+    assert _active_leads(engine) == 0
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT status FROM permits_and_filings")).scalar_one() == "Issued"
+        assert connection.execute(text("SELECT signal_check FROM projects")).scalar_one() == "CLOSED"
+    [(_, filing, _)] = MetroRepository(create_session_factory(engine)).stored_filings({"Fort Worth"})
+    assert (filing.status, filing.source_url) == ("Closed - Denied", city_record)
+
+
 def test_a_failed_source_keeps_its_data_and_the_build_still_runs(tmp_path, monkeypatch):
     url, engine = _setup(tmp_path, monkeypatch, _RecentPermitConnector)
     runner = CliRunner()

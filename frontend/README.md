@@ -82,7 +82,8 @@ first or Deprioritize. The filter applies the same rules as the card (record sta
 record age and local permit timing), so every job falls in exactly one of the four. Applications
 the city lists as Incomplete Submittal, and Dallas permits whose description says not to issue or
 process them, are always "Verify first" and never appear in Call first or My Next 5. When the
-source has no status (City of Dallas, appraisal district), the card says so. Dallas cards are
+source has no building permit status (City of Dallas, appraisal district), the card says so and
+keeps the lead out of Call today. Dallas cards are
 titled by the applicant's description with city staff routing notes removed. Unrecognized statuses,
 records the source no longer returns, and Fort Worth trade permits filed on the same parcel under
 another address also make a lead "Verify first". Cards note when other active building permits share

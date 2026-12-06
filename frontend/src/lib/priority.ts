@@ -65,6 +65,8 @@ function signalCheckGuidance(project: LeadProject): OutreachGuidance | undefined
       return { action: "Verify first", detail: `The city lists this building permit application as "${status}". Confirm the project is moving before you quote.` };
     case "CITY_HOLD":
       return { action: "Verify first", detail: "The city's permit description says not to issue or process it yet. Confirm the project is moving before you quote." };
+    case "MISSING_STATUS":
+      return { action: "Verify first", detail: "Our source does not show the current building permit status. Check the official city record before calling." };
     case "UNRECOGNIZED_STATUS":
       return { action: "Verify first", detail: `The source lists a status we don't recognize ("${status}"). Check the source before you quote.` };
     case "UNCONFIRMED":

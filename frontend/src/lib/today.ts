@@ -35,6 +35,7 @@ export interface FollowUp {
 
 /** Why a worked job needs attention today, or null if it can wait. */
 export function followUpReason(lead: LeadProject, now: Date = new Date()): FollowUp | null {
+  if (lead.signal_check === "CLOSED") return null;
   const update = lead.saved_trade_filings?.[0];
   if (lead.status === "SAVED" && update) {
     return {

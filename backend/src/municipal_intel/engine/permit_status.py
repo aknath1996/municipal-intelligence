@@ -6,8 +6,8 @@ sources publish (audited in production 2026-12-06: Fort Worth uses Issued,
 Approved, Plan Review, Awaiting Client Reply, Pending, Incomplete Submittal,
 Void, Withdrawn, Finaled; Arlington uses Issued, Approved for Issue,
 Finaled; TDLR uses the labels in adapters/connectors/tdlr_tabs.py).
-Dallas and the appraisal district publish no status, which means "unknown",
-never "closed".
+Dallas open data and the appraisal district publish no status. A building
+permit with no status needs verification and is never treated as closed.
 
 Unknown statuses fail closed: a lead based on a record whose status isn't
 listed here is "Verify first" (signal check UNRECOGNIZED_STATUS), and
@@ -17,7 +17,9 @@ run-metro warns so the lists can be updated.
 import re
 
 # No work will happen under this record.
-CANCELLED_STATUSES = frozenset({"void", "voided", "withdrawn", "cancelled", "canceled", "denied", "revoked"})
+CANCELLED_STATUSES = frozenset({
+    "void", "voided", "withdrawn", "cancelled", "canceled", "denied", "revoked", "closed - denied",
+})
 
 # The work under this record is finished, or the permit lapsed.
 FINISHED_STATUSES = frozenset({
@@ -46,6 +48,7 @@ _HOLD_NOTE = re.compile(r"\bdo\s+not\s+(?:issue|process)\b(?!\s+complete\s+work)
 # Leads with any of these are "Verify first" and never Call first / My Next 5.
 CHECK_INCOMPLETE = "INCOMPLETE"
 CHECK_CITY_HOLD = "CITY_HOLD"
+CHECK_MISSING_STATUS = "MISSING_STATUS"
 CHECK_UNRECOGNIZED_STATUS = "UNRECOGNIZED_STATUS"
 CHECK_CLOSED = "CLOSED"
 CHECK_UNCONFIRMED = "UNCONFIRMED"
