@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { ALERT_THRESHOLD, bidWindow, isNew, priorityLabel, whyItMatters } from "./priority";
 import { filterSampleLeads, SampleGateway } from "./api-client";
 import { SAMPLE_LEADS } from "./sample-data";
-import { LeadFiltersSchema, LeadProjectSchema } from "./validators";
+import { LeadFiltersSchema, LeadProjectSchema, OnboardingSchema } from "./validators";
+import { normalizeLicenseNumber, selectLicense } from "../server/license-rules";
 import {
   assembleProject,
   cleanAddress,
@@ -210,5 +211,44 @@ describe("inbox workflow (sample gateway)", () => {
 
   it("rejects statuses for jobs that are not in the account", async () => {
     await assert.rejects(() => new SampleGateway().setStatus("nope", "SAVED"), { code: "NOT_FOUND" });
+  });
+});
+
+describe("contractor license verification rules", () => {
+  it("normalizes printed license numbers to TDLR's stored form", () => {
+    assert.equal(normalizeLicenseNumber("TACLA00002865C"), "2865");
+    assert.equal(normalizeLicenseNumber("ECL 2865"), "2865");
+    assert.equal(normalizeLicenseNumber("abc"), null);
+  });
+
+  it("accepts only an unexpired A/C or Electrical Contractor license", () => {
+    const today = "2026-12-05";
+    const acActive = { license_number: "2865", license_type: "A/C Contractor", business_name: "ACME AIR LLC", license_expiration_date_mmddccyy: "02/06/2027" };
+    const ok = selectLicense([acActive], today);
+    assert.deepEqual(ok, { ok: true, license: { number: "2865", type: "A/C Contractor", business_name: "ACME AIR LLC", expires_on: "2027-02-06" } });
+
+    const expired = selectLicense([{ ...acActive, license_expiration_date_mmddccyy: "01/01/2025" }], today);
+    assert.equal(expired.ok ? "ok" : expired.code, "LICENSE_EXPIRED");
+
+    const technician = selectLicense([{ ...acActive, license_type: "A/C Technician" }], today);
+    assert.equal(technician.ok ? "ok" : technician.code, "LICENSE_NOT_FOUND");
+  });
+});
+
+describe("onboarding form", () => {
+  const valid = { company_name: "Acme Air", trades: ["COMMERCIAL_HVAC"], accept_terms: true };
+
+  it("requires company name, a trade and accepted terms", () => {
+    assert.equal(OnboardingSchema.safeParse(valid).success, true);
+    assert.equal(OnboardingSchema.safeParse({ ...valid, accept_terms: false }).success, false);
+    assert.equal(OnboardingSchema.safeParse({ ...valid, trades: [] }).success, false);
+    assert.equal(OnboardingSchema.safeParse({ ...valid, company_name: " " }).success, false);
+  });
+
+  it("validates ZIP codes and drops empty optional fields", () => {
+    assert.equal(OnboardingSchema.safeParse({ ...valid, zip_codes: ["7520"] }).success, false);
+    const parsed = OnboardingSchema.parse({ ...valid, zip_codes: ["75201"], website: "  ", license_number: "" });
+    assert.equal(parsed.website, undefined);
+    assert.equal(parsed.license_number, undefined);
   });
 });

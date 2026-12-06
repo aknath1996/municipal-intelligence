@@ -11,6 +11,7 @@ import {
   LeadPageSchema,
   LeadProject,
   LeadStatus,
+  OnboardingInput,
   TRADES,
   Trade,
   VIEW_STATUSES,
@@ -38,6 +39,8 @@ export interface LeadsGateway {
   getCounts(): Promise<LeadCounts>;
   updateTrades(trades: Trade[]): Promise<Account>;
   setStatus(projectId: string, status: LeadStatus): Promise<void>;
+  createCompany(input: OnboardingInput): Promise<Account>;
+  verifyLicense(licenseNumber: string): Promise<Account>;
 }
 
 export function filterSampleLeads(
@@ -74,7 +77,24 @@ export class SampleGateway implements LeadsGateway {
   }
 
   async getAccount(): Promise<Account> {
-    return { tenant_id: "sample", tenant_name: "Sample Company", trades: this.trades, min_priority: 0 };
+    return {
+      tenant_id: "sample",
+      tenant_name: "Sample Company",
+      trades: this.trades,
+      min_priority: 0,
+      plan_status: "TRIALING",
+      trial_ends_at: new Date(Date.now() + 23 * 86_400_000).toISOString(),
+      has_access: true,
+      license: null,
+    };
+  }
+
+  async createCompany(): Promise<Account> {
+    throw new AppError("SAMPLE_MODE", "Company setup is not available in demo mode.", 400);
+  }
+
+  async verifyLicense(): Promise<Account> {
+    throw new AppError("SAMPLE_MODE", "License verification is not available in demo mode.", 400);
   }
 
   async getLeads(f: LeadFilters = {}): Promise<LeadPage> {
@@ -157,6 +177,17 @@ class HttpGateway implements LeadsGateway {
     return this.request("/subscription", AccountSchema, {
       method: "PUT",
       body: JSON.stringify({ trades }),
+    });
+  }
+
+  createCompany(input: OnboardingInput): Promise<Account> {
+    return this.request("/onboarding", AccountSchema, { method: "POST", body: JSON.stringify(input) });
+  }
+
+  verifyLicense(licenseNumber: string): Promise<Account> {
+    return this.request("/license", AccountSchema, {
+      method: "POST",
+      body: JSON.stringify({ license_number: licenseNumber }),
     });
   }
 

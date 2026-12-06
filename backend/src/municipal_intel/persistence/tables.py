@@ -18,6 +18,9 @@ class TenantTable(Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # TRIALING (needs trial_ends_at in the future), ACTIVE, PAST_DUE or CANCELED; see migration 0005.
+    plan_status: Mapped[str] = mapped_column(String, default="TRIALING")
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     memberships: Mapped[list["TenantMembershipTable"]] = relationship(back_populates="tenant")
     lead_links: Mapped[list["TenantTradeLeadTable"]] = relationship(back_populates="tenant")

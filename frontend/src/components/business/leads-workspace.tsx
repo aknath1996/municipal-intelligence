@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { List, Map as MapIcon, Search, Undo2 } from "lucide-react";
 import { useAccount, useLeadCounts, useLeadPages, useSetStatus, useUpdateTrades } from "@/lib/hooks";
 import {
+  Account,
   LEAD_STAGES,
   LEAD_VIEWS,
   LeadStage,
@@ -18,6 +20,7 @@ import {
 } from "@/lib/validators";
 import { LeadCard } from "./lead-card";
 import { LeadMap } from "./lead-map";
+import { LicenseBadge } from "./onboarding";
 import { TradePicker } from "./trade-picker";
 import { EmptyState, ErrorState, ListSkeleton } from "./states";
 
@@ -86,6 +89,7 @@ export function LeadsWorkspace() {
 
   return (
     <div className="space-y-5">
+      <AccountStrip account={account.data} />
       <TradesBar trades={account.data.trades} tenantName={account.data.tenant_name} />
 
       <div role="tablist" aria-label="Lead status" className="flex gap-1 overflow-x-auto border-b border-slate-200">
@@ -265,6 +269,34 @@ export function LeadsWorkspace() {
             <Undo2 aria-hidden className="h-4 w-4" /> Undo
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+function AccountStrip({ account }: { account: Account }) {
+  const daysLeft =
+    account.plan_status === "TRIALING" && account.trial_ends_at
+      ? Math.max(0, Math.ceil((new Date(account.trial_ends_at).getTime() - Date.now()) / 86_400_000))
+      : null;
+  if (daysLeft === null && account.license) return <LicenseBadge license={account.license} />;
+  if (daysLeft === null && !account.license) {
+    return (
+      <p className="text-sm text-slate-600">
+        <Link href="/onboarding" className="font-medium text-primary-700 underline">Verify your TDLR license</Link> to add a
+        Verified badge to your account.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-900">
+      <span>
+        <span className="font-semibold">Free trial</span> · {daysLeft} day{daysLeft === 1 ? "" : "s"} left
+      </span>
+      {account.license ? (
+        <LicenseBadge license={account.license} />
+      ) : (
+        <Link href="/onboarding" className="font-medium underline">Verify your TDLR license</Link>
       )}
     </div>
   );

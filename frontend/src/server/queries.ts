@@ -19,12 +19,23 @@ interface TenantRow {
   name: string;
   trades: string | null;
   min_priority: number | null;
+  plan_status: Account["plan_status"];
+  trial_ends_at: Date | null;
+  has_access: boolean;
+  license_number: string | null;
+  license_type: string | null;
+  license_business_name: string | null;
+  license_expires_on: Date | null;
+  license_verified_at: Date | null;
 }
 
 /** First tenant the user belongs to; RLS hides every other tenant. */
 export async function getAccount(db: PoolClient): Promise<Account> {
   const { rows } = await db.query<TenantRow>(
-    `SELECT t.tenant_id::text, t.name, s.trades, s.min_priority
+    `SELECT t.tenant_id::text, t.name, s.trades, s.min_priority, t.plan_status, t.trial_ends_at,
+            municipal_tenant_has_lead_access(t.tenant_id) AS has_access,
+            t.license_number, t.license_type, t.license_business_name, t.license_expires_on,
+            t.license_verified_at
        FROM tenants t
        LEFT JOIN tenant_subscriptions s ON s.tenant_id = t.tenant_id
       ORDER BY t.name
@@ -32,11 +43,7 @@ export async function getAccount(db: PoolClient): Promise<Account> {
   );
   const tenant = rows[0];
   if (!tenant) {
-    throw new ApiError(
-      403,
-      "NO_TENANT",
-      "Your sign-in is not linked to a company account yet. Contact admin@minlane.com."
-    );
+    throw new ApiError(403, "NO_TENANT", "Set up your company to start your free trial.");
   }
   const parsed: unknown = tenant.trades ? JSON.parse(tenant.trades) : [];
   const trades = (Array.isArray(parsed) ? parsed : []).filter((t): t is Trade =>
@@ -47,7 +54,84 @@ export async function getAccount(db: PoolClient): Promise<Account> {
     tenant_name: tenant.name,
     trades,
     min_priority: tenant.min_priority ?? 0,
+    plan_status: tenant.plan_status,
+    trial_ends_at: tenant.trial_ends_at?.toISOString() ?? null,
+    has_access: tenant.has_access,
+    license:
+      tenant.license_verified_at && tenant.license_number && tenant.license_type
+        ? {
+            number: tenant.license_number,
+            type: tenant.license_type,
+            business_name: tenant.license_business_name ?? "",
+            expires_on: tenant.license_expires_on?.toISOString().slice(0, 10) ?? null,
+          }
+        : null,
   };
+}
+
+/** Lead endpoints call this; RLS enforces the same rule in the database. */
+export async function getAccountWithAccess(db: PoolClient): Promise<Account> {
+  const account = await getAccount(db);
+  if (!account.has_access) {
+    throw new ApiError(402, "TRIAL_ENDED", "Your free trial has ended. Contact admin@minlane.com to continue.");
+  }
+  return account;
+}
+
+function pgCode(err: unknown): string | undefined {
+  return (err as { code?: string }).code;
+}
+
+export async function createCompany(
+  db: PoolClient,
+  input: {
+    company_name: string;
+    trades: Trade[];
+    zip_codes?: string[];
+    company_phone?: string;
+    website?: string;
+    job_title?: string;
+  },
+  termsVersion: string
+): Promise<string> {
+  try {
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT municipal_create_my_company($1, $2::text[], $3::text[], $4, $5, $6, $7)::text AS id",
+      [
+        input.company_name,
+        input.trades,
+        input.zip_codes?.length ? input.zip_codes : null,
+        input.company_phone ?? null,
+        input.website ?? null,
+        input.job_title ?? null,
+        termsVersion,
+      ]
+    );
+    return rows[0].id;
+  } catch (err) {
+    if (pgCode(err) === "23505") throw new ApiError(409, "CONFLICT", (err as Error).message);
+    if (pgCode(err) === "22023") throw new ApiError(400, "INVALID_INPUT", (err as Error).message);
+    throw err;
+  }
+}
+
+export async function saveVerifiedLicense(
+  db: PoolClient,
+  tenantId: string,
+  license: { number: string; type: string; business_name: string; expires_on: string | null }
+): Promise<void> {
+  try {
+    await db.query("SELECT municipal_set_my_license($1::uuid, $2, $3, $4, $5::date)", [
+      tenantId,
+      license.number,
+      license.type,
+      license.business_name,
+      license.expires_on,
+    ]);
+  } catch (err) {
+    if (pgCode(err) === "23505") throw new ApiError(409, "CONFLICT", (err as Error).message);
+    throw err;
+  }
 }
 
 export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters): Promise<LeadPage> {

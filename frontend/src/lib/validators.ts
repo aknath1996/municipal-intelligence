@@ -129,6 +129,38 @@ export const AccountSchema = z.object({
   tenant_name: z.string(),
   trades: z.array(z.enum(TRADES)),
   min_priority: z.number().int(),
+  plan_status: z.enum(["TRIALING", "ACTIVE", "PAST_DUE", "CANCELED"]),
+  trial_ends_at: z.string().nullable(),
+  has_access: z.boolean(),
+  license: z
+    .object({
+      number: z.string(),
+      type: z.string(),
+      business_name: z.string(),
+      expires_on: z.string().nullable(),
+    })
+    .nullable(),
+});
+
+const optionalText = (max: number) =>
+  z.string().trim().max(max).optional().transform((v) => (v ? v : undefined));
+
+export const OnboardingSchema = z.object({
+  company_name: z.string().trim().min(2, "Enter your company name").max(120),
+  job_title: optionalText(80),
+  trades: z.array(z.enum(TRADES)).min(1, "Pick at least one trade"),
+  zip_codes: z
+    .array(z.string().regex(/^\d{5}$/, "ZIP codes must be 5 digits"))
+    .max(200)
+    .optional(),
+  company_phone: optionalText(30),
+  website: optionalText(200),
+  license_number: optionalText(30),
+  accept_terms: z.literal(true, { errorMap: () => ({ message: "Please accept the Terms of Service" }) }),
+});
+
+export const LicenseRequestSchema = z.object({
+  license_number: z.string().trim().min(1).max(30),
 });
 
 export const UpdateTradesSchema = z.object({
@@ -150,5 +182,6 @@ export type Evidence = z.infer<typeof EvidenceSchema>;
 export type LeadProject = z.infer<typeof LeadProjectSchema>;
 export type LeadPage = z.infer<typeof LeadPageSchema>;
 export type Account = z.infer<typeof AccountSchema>;
+export type OnboardingInput = z.input<typeof OnboardingSchema>;
 export type LeadFilters = z.infer<typeof LeadFiltersSchema>;
 export type LeadCounts = z.infer<typeof LeadCountsSchema>;

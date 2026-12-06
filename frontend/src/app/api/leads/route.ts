@@ -1,7 +1,7 @@
 import { LeadFiltersSchema } from "@/lib/validators";
 import { asUser } from "@/server/db";
 import { ApiError, errorResponse, verifiedUserId } from "@/server/identity";
-import { getAccount, getLeads } from "@/server/queries";
+import { getAccountWithAccess, getLeads } from "@/server/queries";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 
     const userId = await verifiedUserId();
     const page = await asUser(userId, async (db) => {
-      const account = await getAccount(db);
+      const account = await getAccountWithAccess(db);
       return getLeads(db, account.tenant_id, filters.data);
     });
     return Response.json(page);

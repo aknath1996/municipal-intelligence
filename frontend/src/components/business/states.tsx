@@ -45,9 +45,24 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => 
       </Notice>
     );
   }
-  if (code === "NO_TENANT" || code === "EMAIL_NOT_VERIFIED") {
+  if (code === "NO_TENANT") {
     return (
-      <Notice icon={<UserX aria-hidden className="mx-auto mb-3 h-8 w-8 text-slate-400" />} title="Your account is not set up yet">
+      <Notice icon={<UserX aria-hidden className="mx-auto mb-3 h-8 w-8 text-slate-400" />} title="Start your free 30-day trial">
+        <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+          Tell us about your company and the trades you bid on. Your leads appear right away.
+        </p>
+        <Link
+          href="/onboarding"
+          className="mt-4 inline-block rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
+        >
+          Set up your company
+        </Link>
+      </Notice>
+    );
+  }
+  if (code === "TRIAL_ENDED" || code === "EMAIL_NOT_VERIFIED") {
+    return (
+      <Notice icon={<UserX aria-hidden className="mx-auto mb-3 h-8 w-8 text-slate-400" />} title={code === "TRIAL_ENDED" ? "Your free trial has ended" : "Verify your email"}>
         <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">{(error as AppError).message}</p>
       </Notice>
     );

@@ -54,7 +54,28 @@ separate API server. Python stays the daily ingestion worker.
 | `/feed` (My Leads) | One workspace: trades, inbox tabs (Inbox / Saved / In progress / Closed / Not a fit), search + stage + trade filters, **List or Map** | `GET /api/me`, `GET /api/leads?view=&q=&stage=&trade=&limit=&offset=`, `GET /api/leads/counts`, `PUT /api/leads/status`, `PUT /api/subscription` |
 | `/permits` | Redirects to `/feed` (Browse was merged into My Leads) | — |
 | `/digest` | Preview of the 7:00 AM email: top 10 untouched (Inbox) jobs scoring 80+ | `GET /api/leads?view=inbox&minPriority=80` |
+| `/onboarding` | Self-serve company setup (name, role, trades, service ZIPs, phone, website, optional TDLR license, Terms acceptance) → 30-day trial; later, add/verify a license | `POST /api/onboarding`, `POST /api/license` |
 | `/` | Marketing page with a fictional sample lead | static |
+
+- **Self-serve onboarding and trial (migration 0005).** Sign-up (Clerk)
+  stays minimal and redirects to `/onboarding`. `municipal_create_my_company()`
+  (SECURITY DEFINER) allows one company per user, rejects duplicate company
+  names, records the owner's Terms version and acceptance time, starts a
+  30-day trial (`plan_status = TRIALING`, `trial_ends_at`), and assigns
+  matching leads immediately. Lead data is readable only while
+  `municipal_tenant_has_lead_access()` is true (ACTIVE, or TRIALING with a
+  future `trial_ends_at`); this is enforced in the RLS policies for
+  `tenant_trade_leads`, `trade_leads`, `projects` and `permits_and_filings`,
+  and the API returns 402 `TRIAL_ENDED`. Companies created by internal ops
+  (`municipal-intel upsert-tenant`) are ACTIVE.
+- **Contractor license badge.** Optional. The server normalizes the number
+  (`TACLA00012345C` → `12345`), looks it up in TDLR's public license list
+  (data.texas.gov `7358-krk7`), accepts only an unexpired A/C Contractor or
+  Electrical Contractor license, and stores type, number, business name and
+  expiry via `municipal_set_my_license()`. A verified license can belong to
+  only one company. The dataset's `owner_name` is never requested.
+  Plumbing licenses (Texas State Board of Plumbing Examiners) are not yet
+  verifiable.
 
 - **One card per address.** `/api/leads` groups a project's trade leads;
   the card shows priority (backend 1–100), headline (TDLR project name,
@@ -134,6 +155,7 @@ separate API server. Python stays the daily ingestion worker.
 | Dallas OpenData — Building Permits (`e7gq-4sah`) | Socrata SODA JSON API (official public API) | ~8 requests (month windows × pages) | Optional free app token (`SOCRATA_APP_TOKEN`) | City of Dallas only, not other Dallas County cities |
 | TDLR TABS project registrations | Public search JSON endpoint used by TDLR's own search page + public HTML detail pages | ~4 search pages + detail pages for *new* registrations only (typically < 10/day) | None | No official API; endpoint verified 2026-12-05 and may change without notice |
 | US Census Geocoder (`geocoding.geo.census.gov`) | Official public batch API | 1 request per 1,000 *new* job addresses (typically 1/day) | None | Coordinates for the map only |
+| TDLR license list (data.texas.gov `7358-krk7`) | Socrata SODA API, called by the app server | 1 request per license a customer chooses to verify | None | Contractor verification badge only |
 
 ## External Source Access Policy
 
@@ -183,7 +205,8 @@ attorney.*
 | Texas Data Broker Act (Bus. & Com. Code ch. 509) | Applies to *personal data*; "publicly available information … lawfully made available through government records" is excluded. We keep exposure minimal anyway: TDLR personal contacts are never ingested, and Dallas `contractor` keeps the **business name only** (`business_name_only()`; street address and phone stripped). | Statute text, 2026-12-05 |
 | User privacy | Only sign-in cookies; no ad/tracking cookies; map tiles set no cookies; we do not sell personal information. Providers: Clerk, Vercel, Neon (Stripe when billing launches). | — |
 | Notices | Footer and lead-card evidence carry the data disclaimer (not affiliated with Dallas/TDLR; verify before bidding). Corrections and removal requests: admin@minlane.com. | — |
-| Consent | Sign-up page states agreement to Terms and Privacy. **To do:** enable Clerk's required legal-consent checkbox (Clerk Dashboard → legal compliance settings, Terms URL `https://minlane.com/terms`, Privacy URL `https://minlane.com/privacy`), which records acceptance per user. | — |
+| Consent | Company setup requires ticking agreement to the Terms and Privacy Policy; the owner's Terms version and acceptance time are stored on `tenant_memberships`. The sign-up page also states it. **To do:** enable Clerk's required legal-consent checkbox (Clerk Dashboard → legal compliance settings, Terms URL `https://minlane.com/terms`, Privacy URL `https://minlane.com/privacy`). | — |
+| Business-only accounts | Any real email is allowed (small contractors use Gmail/Outlook); **to do:** enable Clerk's "block disposable email addresses". Every account must set up a company before seeing leads; an optional TDLR license check adds a Verified badge. | — |
 
 **Open items before charging customers:** form the legal entity (LLC) and
 set `LEGAL.entity`; open Stripe in its name; confirm Texas sales tax on
@@ -211,7 +234,8 @@ unsubscribe link (CAN-SPAM).
 - Migrations: `migrations/0001_initial_schema_and_rls.sql`,
   `migrations/0002_tenant_subscriptions_and_lead_stage.sql`,
   `migrations/0003_ui_subscription_and_project_name.sql`,
-  `migrations/0004_lead_status_and_geocoding.sql`; isolation is
+  `migrations/0004_lead_status_and_geocoding.sql`,
+  `migrations/0005_self_serve_company_and_trial.sql`; isolation is
   verified by `migrations/verify_rls.sql` (rolled back after the check).
 - All connections use `sslmode=require`.
 

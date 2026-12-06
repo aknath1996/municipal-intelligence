@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "./api-client";
-import { LeadFilters, LeadStatus, Trade } from "./validators";
+import { LeadFilters, LeadStatus, OnboardingInput, Trade } from "./validators";
 
 export function useAccount() {
   return useQuery({ queryKey: ["account"], queryFn: () => apiClient.getAccount(), retry: false });
@@ -56,5 +56,25 @@ export function useSetStatus() {
     mutationFn: ({ projectId, status }: { projectId: string; status: LeadStatus }) =>
       apiClient.setStatus(projectId, status),
     onSettled: () => client.invalidateQueries({ queryKey: ["leads"] }),
+  });
+}
+
+/** Creates the company and starts the trial; the new account replaces the "no company" state. */
+export function useCreateCompany() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: OnboardingInput) => apiClient.createCompany(input),
+    onSuccess: (account) => {
+      client.setQueryData(["account"], account);
+      return client.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
+export function useVerifyLicense() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (licenseNumber: string) => apiClient.verifyLicense(licenseNumber),
+    onSuccess: (account) => client.setQueryData(["account"], account),
   });
 }

@@ -1,7 +1,7 @@
 import { UpdateTradesSchema } from "@/lib/validators";
 import { asUser } from "@/server/db";
 import { ApiError, errorResponse, verifiedUserId } from "@/server/identity";
-import { getAccount, updateTrades } from "@/server/queries";
+import { getAccountWithAccess, updateTrades } from "@/server/queries";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,9 +15,9 @@ export async function PUT(request: Request) {
 
     const userId = await verifiedUserId();
     const account = await asUser(userId, async (db) => {
-      const current = await getAccount(db);
+      const current = await getAccountWithAccess(db);
       await updateTrades(db, current.tenant_id, body.data.trades);
-      return getAccount(db);
+      return getAccountWithAccess(db);
     });
     return Response.json(account);
   } catch (err) {

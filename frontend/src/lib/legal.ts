@@ -13,5 +13,10 @@ export const LEGAL = {
   lastUpdated: "December 5, 2026",
 } as const;
 
+/** Recorded with each account owner's acceptance; bump when the Terms change materially. */
+export const TERMS_VERSION = "2026-12-05";
+
+export const TRIAL_DAYS = 30;
+
 export const DATA_DISCLAIMER =
   "Leads are compiled from public City of Dallas permit records and Texas Department of Licensing and Regulation (TDLR) registrations. MinLane is not affiliated with or endorsed by the City of Dallas or TDLR. Records can be incomplete, delayed or out of date; a permit or registration does not mean a job is still open for bids. Verify independently before you bid.";

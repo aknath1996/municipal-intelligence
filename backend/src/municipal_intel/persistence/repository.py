@@ -191,7 +191,8 @@ class MetroRepository:
         with self._session_factory() as session:
             tenant = session.query(TenantTable).filter(TenantTable.name == name).one_or_none()
             if tenant is None:
-                tenant = TenantTable(name=name, created_at=now)
+                # Created by internal ops (comped/pilot accounts): active, no trial clock.
+                tenant = TenantTable(name=name, created_at=now, plan_status="ACTIVE")
                 session.add(tenant)
                 session.flush()
 

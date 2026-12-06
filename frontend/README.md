@@ -36,7 +36,9 @@ blocked by Application Control on some Windows machines.
 | `/feed` | **My Leads**: one workspace. Company trades; Inbox / Saved / In progress / Closed / Not a fit tabs with counts; search, stage and trade filters; List or Map |
 | `/permits` | Redirects to `/feed` (Browse was merged into My Leads) |
 | `/digest` | Preview of the 7:00 AM email (top 10 Inbox jobs, 80+). Email sending is not built yet |
-| `/sign-in`, `/sign-up` | Clerk |
+| `/onboarding` | Company setup after sign-up (starts the 30-day trial); later, verify a TDLR license |
+| `/terms`, `/privacy` | Terms of Service and Privacy Policy (drafts pending attorney review) |
+| `/sign-in`, `/sign-up` | Clerk (sign-up redirects to `/onboarding`) |
 
 **Lead card** (one per address): priority badge, "New" / status badges, headline (TDLR project
 name, else building permit type), address, value (or building size when the city leaves value
@@ -58,6 +60,10 @@ git-ignored output).
 | `GET /api/leads/counts` | `{ inbox, saved, active, closed, dismissed }` |
 | `PUT /api/leads/status` `{ project_id, status }` | Sets a job's status for your company (`NEW` returns it to the inbox) |
 | `PUT /api/subscription` `{ trades }` | Updated account; leads are re-linked immediately |
+| `POST /api/onboarding` `{ company_name, trades, accept_terms, … }` | Creates your company, starts the 30-day trial, optionally verifies a license (201) |
+| `POST /api/license` `{ license_number }` | Verifies a TDLR A/C or Electrical Contractor license and adds the badge |
+
+Lead endpoints return 402 `TRIAL_ENDED` once a trial has ended (the database enforces the same rule).
 
 Schemas: `src/lib/validators.ts` (validated on both sides). Errors are `{ code, message }`:
 `UNAUTHENTICATED` 401, `NO_TENANT` / `EMAIL_NOT_VERIFIED` 403, `INVALID_INPUT` 400,
