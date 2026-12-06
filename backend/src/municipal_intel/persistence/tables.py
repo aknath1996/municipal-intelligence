@@ -169,6 +169,7 @@ class CoverageAreaTable(Base):
     display_name: Mapped[str] = mapped_column(String)
     metro: Mapped[str] = mapped_column(String)
     is_live: Mapped[bool] = mapped_column(default=True)
+    verifies_trade_permits: Mapped[bool] = mapped_column(default=True)
     last_ingested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

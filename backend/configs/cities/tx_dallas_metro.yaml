@@ -88,6 +88,128 @@ permit_sources:
     lookback_days: 90
     page_size: 100
 
+  # ---- Arlington (no trade permits: weaker NEW_COMMERCIAL_PERMIT leads) ----
+  # Verified live 2026-12-05: OD_Property MapServer layer 1 "Issued Permits",
+  # 3-year rolling, updated daily M-F. FOLDERTYPE 'CP' = commercial permit.
+  # Arlington publishes NO mechanical/electrical/plumbing permits, so leads
+  # here can't confirm a trade is still open (`trade_permits: false`).
+  - id: tx_arlington_arcgis
+    connector: arcgis_permits
+    jurisdiction: "Arlington, TX"
+    trade_permits: false
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 180
+    page_size: 2000
+    options:
+      city: Arlington
+      layer_url: https://gis2.arlingtontx.gov/agsext2/rest/services/OpenData/OD_Property/MapServer/1
+      dataset_page: https://opendata.arlingtontx.gov/
+      fields:
+        permit_number: [FOLDERYEAR, FOLDERSEQUENCE]
+        permit_type: FOLDERTYPE
+        filed_date: ISSUEDATE            # epoch milliseconds
+        address: FOLDERNAME              # street only; no ZIP in this layer
+        value: ConstructionValuationDeclared
+        status: STATUSDESC
+        description_parts: [WORKDESC, SUBDESC, MainUse]
+      # Skip demolition, grading, wireless facilities and building moves.
+      extra_where: "WORKDESC IN ('New Construction', 'New Construction - Shell', 'Remodel/Alterations/Repairs', 'Interior Finish', 'Addition')"
+      building_types: [CP]
+      trade_types: {}
+
+  - id: tx_arlington_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Arlington, TX"
+    options:
+      location_city_id: 62
+      city_name: Arlington
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  # ---- Collin County cities via Collin CAD (no trade permits) -------------
+  # Verified live 2026-12-05: data.texas.gov 82ee-gbj5, loaded nightly, but the
+  # appraisal district records city permits ~1-2 months late, so the newest
+  # weeks are incomplete. Only the Collin County parts of Richardson and Allen
+  # are covered. Dallas rows are excluded (we use the city's own feed).
+  - id: tx_collin_cad
+    connector: socrata_permits
+    jurisdictions: ["Plano, TX", "Frisco, TX", "McKinney, TX", "Allen, TX", "Richardson, TX"]
+    trade_permits: false
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 180
+    page_size: 5000
+    options:
+      dataset_url: https://data.texas.gov/resource/82ee-gbj5.json
+      dataset_page: https://data.texas.gov/dataset/Collin-CAD-Building-Permits/82ee-gbj5
+      source_system: APPRAISAL_DISTRICT
+      city_field: permitissuedby
+      city_map:
+        PLANO CITY: Plano
+        FRISCO CITY: Frisco
+        MCKINNEY CITY: McKinney
+        ALLEN CITY: Allen
+        RICHARDSON CITY: Richardson
+      extra_where: "proprescom='Commercial'"
+      fields:
+        permit_number: permitnum
+        permit_type: permittypedescr
+        filed_date: permitissueddate      # floating timestamp, no zone
+        address: situsconcatshort
+        zip_code: situszip
+        value: permitvalue
+        area: permitbldgarea
+        project_name: permitissuedto      # tenant business, e.g. "ELLIE MENTAL HEALTH"
+      min_area_sqft_when_value_missing: 2500
+      building_types:
+        - New Construction
+        - Remodeling of Existing Structure
+        - Finish Out
+        - Addition to Existing Structure
+
+  - id: tx_plano_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Plano, TX"
+    options: {location_city_id: 1362, city_name: Plano}
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  - id: tx_frisco_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Frisco, TX"
+    options: {location_city_id: 623, city_name: Frisco}
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  - id: tx_mckinney_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "McKinney, TX"
+    options: {location_city_id: 1107, city_name: McKinney}   # listed as "Mckinney" in TABS
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  - id: tx_allen_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Allen, TX"
+    options: {location_city_id: 27, city_name: Allen}
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  - id: tx_richardson_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Richardson, TX"
+    options: {location_city_id: 1453, city_name: Richardson}
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
 missing_permit_detection:
   watched_trades: [COMMERCIAL_HVAC, ELECTRICAL_UPGRADE, PLUMBING]
   min_days_since_building_permit: 5

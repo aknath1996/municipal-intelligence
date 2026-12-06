@@ -21,7 +21,7 @@ export const TRADE_PERMIT_TIMING: Record<Trade, { median: number; p75: number }>
   COMMERCIAL_HVAC: { median: 26, p75: 52 },
 };
 
-export type WindowTone = "early" | "open" | "closing" | "late";
+export type WindowTone = "early" | "open" | "closing" | "late" | "unknown";
 
 export interface BidWindow {
   day: number | null;
@@ -54,6 +54,16 @@ export function bidWindow(project: LeadProject, now: Date = new Date()): BidWind
     };
   }
 
+  if (project.stage === "NEW_COMMERCIAL_PERMIT") {
+    return {
+      day,
+      tone: "unknown",
+      headline: day === null ? "New commercial permit" : `Day ${day} since building permit`,
+      detail: "This city doesn't publish trade permits. Call to confirm your trade is still open.",
+      progress: null,
+    };
+  }
+
   const soonest = [...project.trades]
     .map((t) => ({ trade: t.trade, ...(project.timing?.[t.trade] ?? TRADE_PERMIT_TIMING[t.trade]) }))
     .sort((a, b) => a.median - b.median)[0];
@@ -81,6 +91,13 @@ export function bidWindow(project: LeadProject, now: Date = new Date()): BidWind
 const SIGNAL_VERB: Record<LeadStage, string> = {
   EARLY_TDLR_REGISTRATION: "Registered with TDLR",
   MISSING_TRADE_PERMIT: "Building permit filed",
+  NEW_COMMERCIAL_PERMIT: "Building permit filed",
+};
+
+const SECOND_REASON: Record<LeadStage, (tradeCount: number) => string> = {
+  EARLY_TDLR_REGISTRATION: () => "No city building permit yet",
+  MISSING_TRADE_PERMIT: (n) => `No ${n === 1 ? "trade permit" : "trade permits"} filed since`,
+  NEW_COMMERCIAL_PERMIT: () => "Trade permit status unknown",
 };
 
 /** Plain-language reasons shown on the card; every reason comes from a stored fact. */
@@ -90,11 +107,7 @@ export function whyItMatters(project: LeadProject, now: Date = new Date()): stri
   if (days !== null) {
     reasons.push(`${SIGNAL_VERB[project.stage]} ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}`);
   }
-  reasons.push(
-    project.stage === "EARLY_TDLR_REGISTRATION"
-      ? "No city building permit yet"
-      : `No ${project.trades.length === 1 ? "trade permit" : "trade permits"} filed since`
-  );
+  reasons.push(SECOND_REASON[project.stage](project.trades.length));
   if ((project.value_usd ?? 0) >= 5_000_000) reasons.push("$5M+ project");
   else if (!project.value_usd && (project.area_sqft ?? 0) >= 25_000) reasons.push("25,000+ sq ft");
   return reasons;

@@ -60,10 +60,13 @@ function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-const faq = (cities: string[]) => [
+const faq = (coverage: PublicCity[]) => {
+  const verified = coverage.filter((c) => c.verifies_trade_permits).map((c) => c.name);
+  const unverified = coverage.filter((c) => !c.verifies_trade_permits).map((c) => c.name);
+  return [
   {
     q: "Where does the data come from?",
-    a: "Public records: city building permits from each city's official open-data feed, and Texas Department of Licensing and Regulation (TDLR) project registrations. We match them by address and flag jobs where no permit for your trade has been filed yet.",
+    a: "Public records: city building permits from each city's official open-data feed (for Collin County cities, the appraisal district's copy), and Texas Department of Licensing and Regulation (TDLR) project registrations. We match them by address and flag jobs where no permit for your trade has been filed yet.",
   },
   {
     q: "Is this allowed?",
@@ -75,9 +78,13 @@ const faq = (cities: string[]) => [
   },
   {
     q: "Which trades and areas do you cover?",
-    a: `Commercial HVAC, electrical and plumbing jobs in ${
-      cities.length ? joinNames(cities) : "Dallas–Fort Worth"
-    }, for projects of $100K+ or 2,500+ sq ft. We add DFW cities as their public permit data allows, and they're included in your plan.`,
+    a: `Commercial HVAC, electrical and plumbing jobs for projects of $100K+ or 2,500+ sq ft. In ${
+      verified.length ? joinNames(verified) : "Dallas–Fort Worth"
+    } we confirm no permit for your trade is filed yet.${
+      unverified.length
+        ? ` ${joinNames(unverified)} don't publish trade permits, so there we show new commercial permits with trade status unknown, ranked lower.`
+        : ""
+    } We add DFW cities as their public permit data allows, and they're included in your plan.`,
   },
   {
     q: "Do I need a credit card for the trial?",
@@ -91,7 +98,8 @@ const faq = (cities: string[]) => [
     q: "Can I cancel?",
     a: "Anytime. There are no contracts, and you keep access until the end of the period you paid for.",
   },
-];
+  ];
+};
 
 function compactUsd(value: number): string {
   if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(1)}B`;
@@ -128,18 +136,29 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
         ))}
       </dl>
       {coverage.length > 0 && (
-        <ul aria-label="Cities covered" className="mt-5 flex flex-wrap justify-center gap-2">
-          {coverage.map((c) => (
-            <li
-              key={c.jurisdiction}
-              className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
-            >
-              <MapPinned aria-hidden className="h-3.5 w-3.5 text-primary-600" />
-              <span className="font-medium">{c.name}</span>
-              <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} open</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul aria-label="Cities covered" className="mt-5 flex flex-wrap justify-center gap-2">
+            {coverage.map((c) => (
+              <li
+                key={c.jurisdiction}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
+              >
+                <MapPinned aria-hidden className="h-3.5 w-3.5 text-primary-600" />
+                <span className="font-medium">
+                  {c.name}
+                  {!c.verifies_trade_permits && <span aria-hidden>*</span>}
+                </span>
+                <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} open</span>
+              </li>
+            ))}
+          </ul>
+          {coverage.some((c) => !c.verifies_trade_permits) && (
+            <p className="mt-2 text-center text-xs text-slate-500">
+              * These cities don&rsquo;t publish trade permits, so their leads are new commercial permits with trade
+              status unknown, ranked below verified leads.
+            </p>
+          )}
+        </>
       )}
       <p className="mt-4 text-center text-xs text-slate-500">
         HVAC {stats.hvacJobs.toLocaleString()} · Electrical {stats.electricalJobs.toLocaleString()} · Plumbing{" "}
@@ -152,7 +171,7 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
 
 export default async function HomePage() {
   const [stats, coverage] = await Promise.all([getPublicStats(), getPublicCoverage()]);
-  const FAQ = faq(coverage.map((c) => c.name));
+  const FAQ = faq(coverage);
 
   return (
     <AppShell showBanner={false}>

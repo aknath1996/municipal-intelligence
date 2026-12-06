@@ -187,6 +187,8 @@ class PermitSourceSystem(str, Enum):
     TDLR_TABS = "TDLR_TABS"
     # Any other city's own open-data permit layer (city is on the filing).
     CITY_OPEN_DATA = "CITY_OPEN_DATA"
+    # County appraisal-district copy of city permits (e.g. Collin CAD); lags the city.
+    APPRAISAL_DISTRICT = "APPRAISAL_DISTRICT"
 
 
 class LeadStage(str, Enum):
@@ -195,6 +197,9 @@ class LeadStage(str, Enum):
     EARLY_TDLR_REGISTRATION = "EARLY_TDLR_REGISTRATION"
     # City building permit on file with no matching trade permit.
     MISSING_TRADE_PERMIT = "MISSING_TRADE_PERMIT"
+    # City building permit on file in a city that does not publish trade
+    # permits, so whether a trade contractor was already chosen is unknown.
+    NEW_COMMERCIAL_PERMIT = "NEW_COMMERCIAL_PERMIT"
 
 
 class PermitFiling(BaseModel):

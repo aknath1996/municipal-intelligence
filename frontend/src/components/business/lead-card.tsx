@@ -20,6 +20,7 @@ const WINDOW_STYLE: Record<WindowTone, { box: string; bar: string; text: string 
   open: { box: "bg-emerald-50 border-emerald-200", bar: "bg-emerald-500", text: "text-emerald-900" },
   closing: { box: "bg-amber-50 border-amber-200", bar: "bg-amber-500", text: "text-amber-950" },
   late: { box: "bg-rose-50 border-rose-200", bar: "bg-rose-500", text: "text-rose-900" },
+  unknown: { box: "bg-slate-50 border-slate-200", bar: "bg-slate-400", text: "text-slate-800" },
 };
 
 const WORKFLOW: LeadStatus[] = ["CONTACTED", "BIDDING", "WON", "LOST"];
@@ -39,6 +40,7 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
   const value = formatCompactUsd(lead.value_usd);
   const size = lead.area_sqft ? `${Math.round(lead.area_sqft).toLocaleString()} sq ft` : null;
   const saved = lead.status === "SAVED";
+  const unverified = lead.stage === "NEW_COMMERCIAL_PERMIT";
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -98,8 +100,11 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-slate-500">Open for:</span>
-          <ul className="flex flex-wrap gap-1.5" aria-label="Trades with no permit filed yet">
+          <span className="text-xs text-slate-500">{unverified ? "Pitch for:" : "Open for:"}</span>
+          <ul
+            className="flex flex-wrap gap-1.5"
+            aria-label={unverified ? "Trades to pitch; permit status unknown" : "Trades with no permit filed yet"}
+          >
             {lead.trades.map((t) => (
               <li
                 key={t.lead_id}

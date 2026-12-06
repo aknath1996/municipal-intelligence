@@ -39,7 +39,8 @@ export default function PrivacyPage() {
           <h2>2. Public records in the Service</h2>
           <p>
             Lead data comes from public government records: city building permits published on each covered
-            city&rsquo;s official open-data site and Texas Department of
+            city&rsquo;s official open-data site (for Collin County cities, the Collin Central Appraisal
+            District&rsquo;s public permit dataset on data.texas.gov) and Texas Department of
             Licensing and Regulation (TDLR) project registrations. We focus on commercial properties and businesses. We
             deliberately do not collect the personal contact details (names, phone numbers) shown on TDLR registration
             pages or property-owner names on city permits, we keep only the business name from a permit&rsquo;s

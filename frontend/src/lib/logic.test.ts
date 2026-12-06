@@ -211,6 +211,28 @@ describe("bid window", () => {
     assert.equal(early.headline, "Day 3 · earliest stage");
   });
 
+  it("never claims a bid window where trade permits aren't published", () => {
+    const unknown = assembleProject(
+      row({ stage: "NEW_COMMERCIAL_PERMIT", jurisdiction: "Plano, TX" }),
+      [
+        filing({
+          filing_id: "c",
+          source: "APPRAISAL_DISTRICT",
+          is_building_permit: true,
+          permit_type_raw: "Finish Out",
+          project_name: "ELLIE MENTAL HEALTH",
+        }),
+      ]
+    );
+    const w = bidWindow(unknown, NOW);
+    assert.equal(w.tone, "unknown");
+    assert.equal(w.progress, null);
+    assert.equal(w.headline, "Day 8 since building permit");
+    assert.ok(whyItMatters(unknown, NOW).includes("Trade permit status unknown"));
+    assert.equal(unknown.title, "ELLIE MENTAL HEALTH");
+    assert.equal(LeadProjectSchema.safeParse(unknown).success, true);
+  });
+
   it("flags jobs as new only while untouched and for 3 days", () => {
     const fresh = assembleProject(row({ first_seen: new Date(NOW.getTime() - 86_400_000) }), []);
     assert.equal(isNew(fresh, NOW), true);

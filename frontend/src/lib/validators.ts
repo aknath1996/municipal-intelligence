@@ -13,12 +13,13 @@ export const TRADE_LABELS: Record<Trade, string> = {
   PLUMBING: "Plumbing",
 };
 
-export const LEAD_STAGES = ["EARLY_TDLR_REGISTRATION", "MISSING_TRADE_PERMIT"] as const;
+export const LEAD_STAGES = ["EARLY_TDLR_REGISTRATION", "MISSING_TRADE_PERMIT", "NEW_COMMERCIAL_PERMIT"] as const;
 export type LeadStage = (typeof LEAD_STAGES)[number];
 
 export const STAGE_LABELS: Record<LeadStage, string> = {
   EARLY_TDLR_REGISTRATION: "Early: state registration",
   MISSING_TRADE_PERMIT: "Building permit, trade not filed",
+  NEW_COMMERCIAL_PERMIT: "New commercial permit · trade status unknown",
 };
 
 export const STAGE_DESCRIPTIONS: Record<LeadStage, string> = {
@@ -26,12 +27,15 @@ export const STAGE_DESCRIPTIONS: Record<LeadStage, string> = {
     "Registered with the state (TDLR) but no city building permit yet: the earliest time to bid.",
   MISSING_TRADE_PERMIT:
     "City building permit is filed, but no permit for your trade yet: a contractor is likely still being chosen.",
+  NEW_COMMERCIAL_PERMIT:
+    "A commercial building permit was issued, but this city doesn't publish HVAC, electrical or plumbing permits, so we can't tell whether a contractor is already chosen. Ranked below verified leads; confirm before bidding.",
 };
 
 export const SOURCE_LABELS = {
   DALLAS_OPENDATA: "City of Dallas permit",
   TDLR_TABS: "TDLR state registration",
   CITY_OPEN_DATA: "City permit",
+  APPRAISAL_DISTRICT: "County appraisal district permit record",
 } as const;
 export type PermitSource = keyof typeof SOURCE_LABELS;
 
@@ -85,7 +89,7 @@ export const TradeLeadSchema = z.object({
 
 export const EvidenceSchema = z.object({
   filing_id: z.string(),
-  source: z.enum(["DALLAS_OPENDATA", "TDLR_TABS", "CITY_OPEN_DATA"]),
+  source: z.enum(["DALLAS_OPENDATA", "TDLR_TABS", "CITY_OPEN_DATA", "APPRAISAL_DISTRICT"]),
   permit_number: z.string(),
   permit_type: z.string(),
   filed_date: z.string().nullable(),
@@ -137,7 +141,12 @@ export const LeadPageSchema = z.object({
   total: z.number().int().min(0),
 });
 
-export const CoverageCitySchema = z.object({ jurisdiction: z.string(), name: z.string() });
+export const CoverageCitySchema = z.object({
+  jurisdiction: z.string(),
+  name: z.string(),
+  /** false = the city publishes no trade permits, so its leads are "trade status unknown". */
+  verifies_trade_permits: z.boolean(),
+});
 
 export const AccountSchema = z.object({
   tenant_id: z.string(),

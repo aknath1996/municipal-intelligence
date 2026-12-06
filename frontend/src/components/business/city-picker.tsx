@@ -40,8 +40,10 @@ export function CityPicker({ coverage, selected, onChange, disabled }: CityPicke
               aria-pressed={on}
               onClick={() => toggle(city.jurisdiction)}
               className={chip(on)}
+              title={city.verifies_trade_permits ? undefined : "Trade status unknown: this city publishes no trade permits"}
             >
               {city.name}
+              {!city.verifies_trade_permits && <span aria-hidden>*</span>}
             </button>
           );
         })}
@@ -50,6 +52,8 @@ export function CityPicker({ coverage, selected, onChange, disabled }: CityPicke
         {selected === null
           ? "You'll also get new cities automatically as we add them."
           : "Only jobs in the cities you pick. Change this any time."}
+        {coverage.some((c) => !c.verifies_trade_permits) &&
+          " * These cities don't publish trade permits, so their leads are new commercial permits with trade status unknown."}
       </p>
     </fieldset>
   );

@@ -58,10 +58,12 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
   const building = sorted.filter((f) => f.is_building_permit);
   const namedTdlr = tdlr.find((f) => f.project_name);
 
-  // City open-data permit types are generic ("Commercial Building Permit"); their
-  // composed description ("Remodel · Office · Medical Office") says more.
+  // Generic permit types ("Commercial Building Permit", "CP") say little; prefer
+  // the permit's tenant/business name, then its composed description.
+  const generic = building[0] && building[0].source !== "DALLAS_OPENDATA";
   const buildingTitle = building[0]
-    ? (building[0].source === "CITY_OPEN_DATA" && building[0].work_description) ||
+    ? building[0].project_name ||
+      (generic && building[0].work_description) ||
       cleanPermitType(building[0].permit_type_raw)
     : null;
   const title = namedTdlr?.project_name ?? buildingTitle ?? address;
@@ -73,9 +75,9 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
   const scope = description === title ? null : description;
 
   const signal =
-    row.stage === "MISSING_TRADE_PERMIT"
-      ? row.building_permit_filed_date ?? building[0]?.filed_date ?? null
-      : tdlr[0]?.filed_date ?? null;
+    row.stage === "EARLY_TDLR_REGISTRATION"
+      ? tdlr[0]?.filed_date ?? null
+      : row.building_permit_filed_date ?? building[0]?.filed_date ?? null;
 
   const evidence: Evidence[] = sorted.slice(0, MAX_EVIDENCE_PER_PROJECT).map((f) => ({
     filing_id: f.filing_id,

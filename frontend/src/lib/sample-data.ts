@@ -1,8 +1,9 @@
 import { CoverageCity, LeadProject } from "./validators";
 
 export const SAMPLE_COVERAGE: CoverageCity[] = [
-  { jurisdiction: "Dallas, TX", name: "Dallas" },
-  { jurisdiction: "Fort Worth, TX", name: "Fort Worth" },
+  { jurisdiction: "Dallas, TX", name: "Dallas", verifies_trade_permits: true },
+  { jurisdiction: "Fort Worth, TX", name: "Fort Worth", verifies_trade_permits: true },
+  { jurisdiction: "Arlington, TX", name: "Arlington", verifies_trade_permits: false },
 ];
 
 /**

@@ -129,14 +129,53 @@ def _early_registration_leads(
     ]
 
 
+# Score penalty for leads whose trade status can't be checked, so they always
+# rank below an otherwise identical verified missing-trade-permit lead.
+UNVERIFIED_TRADE_PENALTY = 15
+
+
+def _unverified_trade_leads(
+    project: Project,
+    group: list[PermitFiling],
+    building_permit: PermitFiling,
+    days_since: int,
+) -> list[TradeLead]:
+    """New commercial building permit in a city that publishes no trade permits."""
+    score = _priority_score(project.latest_valuation_usd, days_since, project.latest_area_sqft)
+    return [
+        TradeLead(
+            lead_id=f"{project.project_id}:{trade}",
+            project_id=project.project_id,
+            trade=trade,
+            lead_stage=LeadStage.NEW_COMMERCIAL_PERMIT,
+            priority_score=max(1, score - UNVERIFIED_TRADE_PENALTY),
+            missing_permit_types=[trade],
+            days_since_building_permit=days_since,
+            estimated_scope_summary=(
+                _size_prefix(project)
+                + f"{building_permit.permit_type_raw} at {project.canonical_address}; "
+                f"building permit filed {days_since} days ago. This city does not publish "
+                f"{trade} permits, so whether a contractor is already chosen is unknown."
+            ),
+            source_filing_ids=[f.filing_id for f in group],
+        )
+        for trade in WATCHED_TRADES
+    ]
+
+
 def join_permits_into_projects(
     filings: list[PermitFiling],
     as_of: datetime | None = None,
     min_days_since_building_permit: int = DEFAULT_MIN_DAYS_SINCE_BUILDING_PERMIT,
     max_days_since_building_permit: int = DEFAULT_MAX_DAYS_SINCE_BUILDING_PERMIT,
+    cities_without_trade_permits: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[list[Project], list[TradeLead]]:
     """
     Group filings by normalized address and detect missing trade permits.
+
+    `cities_without_trade_permits` lists jurisdictions ("Arlington, TX")
+    whose data has no trade permits; their building permits raise weaker
+    NEW_COMMERCIAL_PERMIT leads (trade status unknown) instead.
 
     Filings with an empty normalized_address_key are skipped (never grouped
     under a blank key — see address_normalizer.normalize_address).
@@ -212,6 +251,12 @@ def join_permits_into_projects(
         days_since = (now - filed_date).days
 
         if days_since < min_days_since_building_permit or days_since > max_days_since_building_permit:
+            continue
+
+        if jurisdiction in cities_without_trade_permits:
+            trade_leads.extend(
+                _unverified_trade_leads(project, group_sorted, latest_building_permit, days_since)
+            )
             continue
 
         trades_present = set()

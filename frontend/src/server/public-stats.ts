@@ -48,15 +48,28 @@ export interface PublicCity {
   jurisdiction: string;
   name: string;
   openJobs: number;
+  verifies_trade_permits: boolean;
 }
 
-/** Covered cities with open-job counts (migration 0007, municipal_public_coverage()); [] if unavailable. */
+/** Covered cities with open-job counts (migration 0008, municipal_public_coverage()); [] if unavailable. */
 export async function getPublicCoverage(): Promise<PublicCity[]> {
   try {
-    const { rows } = await pool().query<{ jurisdiction: string; display_name: string; open_jobs: number }>(
-      "SELECT jurisdiction, display_name, open_jobs FROM municipal_public_coverage() ORDER BY open_jobs DESC, display_name"
+    const { rows } = await pool().query<{
+      jurisdiction: string;
+      display_name: string;
+      open_jobs: number;
+      verifies_trade_permits: boolean;
+    }>(
+      `SELECT jurisdiction, display_name, open_jobs, verifies_trade_permits
+         FROM municipal_public_coverage()
+        ORDER BY verifies_trade_permits DESC, open_jobs DESC, display_name`
     );
-    return rows.map((r) => ({ jurisdiction: r.jurisdiction, name: r.display_name, openJobs: r.open_jobs }));
+    return rows.map((r) => ({
+      jurisdiction: r.jurisdiction,
+      name: r.display_name,
+      openJobs: r.open_jobs,
+      verifies_trade_permits: r.verifies_trade_permits,
+    }));
   } catch (err) {
     console.error("Public coverage unavailable", err instanceof Error ? err.message : err);
     return [];

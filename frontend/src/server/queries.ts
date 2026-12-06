@@ -87,7 +87,7 @@ function parseStringList(raw: string | null): string[] | null {
 /** Cities MinLane covers right now (coverage_areas is readable by every signed-in user). */
 export async function getCoverage(db: PoolClient): Promise<CoverageCity[]> {
   const { rows } = await db.query<CoverageCity>(
-    `SELECT jurisdiction, display_name AS name
+    `SELECT jurisdiction, display_name AS name, verifies_trade_permits
        FROM coverage_areas
       WHERE is_live
       ORDER BY display_name`

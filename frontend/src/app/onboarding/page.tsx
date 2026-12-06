@@ -12,7 +12,13 @@ export default async function OnboardingPage() {
       subtitle="Step 2 of 2: tell us about your business so we can send you the right jobs."
       showBanner={false}
     >
-      <Onboarding coverage={coverage.map(({ jurisdiction, name }) => ({ jurisdiction, name }))} />
+      <Onboarding
+        coverage={coverage.map(({ jurisdiction, name, verifies_trade_permits }) => ({
+          jurisdiction,
+          name,
+          verifies_trade_permits,
+        }))}
+      />
     </AppShell>
   );
 }

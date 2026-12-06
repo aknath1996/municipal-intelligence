@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 
 from municipal_intel.adapters.connectors.arcgis_permits import ArcGisPermitConnector
 from municipal_intel.adapters.connectors.dallas_opendata import DallasOpenDataConnector
+from municipal_intel.adapters.connectors.socrata_permits import SocrataPermitConnector
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
 from municipal_intel.adapters.geocoding.census import CensusGeocoder
 from municipal_intel.domain.errors import MunicipalIntelError
@@ -36,6 +37,7 @@ _CONNECTORS = {
     "dallas_opendata": DallasOpenDataConnector,
     "tdlr_tabs": TdlrTabsConnector,
     "arcgis_permits": ArcGisPermitConnector,
+    "socrata_permits": SocrataPermitConnector,
 }
 
 
@@ -62,9 +64,10 @@ def run_metro(
     load_dotenv(BACKEND_ROOT / ".env")
     engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
     repo = MetroRepository(create_session_factory(engine))
-    fetched: list[tuple[str, list]] = []
+    fetched: list = []
     failed_cities: set[str] = set()
     attempted_cities: set[str] = set()
+    no_trade_permit_cities: set[str] = set()
 
     for source in config.get("permit_sources", []):
         connector_name = source["connector"]
@@ -76,8 +79,10 @@ def run_metro(
             typer.echo(f"  skip {source['id']}: marked NOT_VERIFIED in config")
             continue
 
-        city = source["jurisdiction"]
-        attempted_cities.add(city)
+        cities = source.get("jurisdictions") or [source["jurisdiction"]]
+        attempted_cities.update(cities)
+        if source.get("trade_permits") is False:
+            no_trade_permit_cities.update(cities)
         since = date.today() - timedelta(days=source.get("lookback_days", 30))
         options = dict(source.get("options", {}))
         if connector_cls is TdlrTabsConnector:
@@ -91,8 +96,8 @@ def run_metro(
                 min_valuation_usd=source.get("min_valuation_usd"),
             )
         except MunicipalIntelError as exc:
-            typer.echo(f"  {source['id']} FAILED ({city} skipped this run): {exc}", err=True)
-            failed_cities.add(city)
+            typer.echo(f"  {source['id']} FAILED ({', '.join(cities)} skipped this run): {exc}", err=True)
+            failed_cities.update(cities)
             continue
         finally:
             if connector is not None and hasattr(connector, "close"):
@@ -101,10 +106,10 @@ def run_metro(
         typer.echo(f"  {source['id']}: fetched {len(filings)} permit rows since {since}")
         if isinstance(connector, TdlrTabsConnector):
             typer.echo(f"    TDLR detail pages requested: {connector.detail_requests} (rest cached)")
-        fetched.append((city, filings))
+        fetched.extend(filings)
 
     good_cities = attempted_cities - failed_cities
-    all_filings = [f for city, filings in fetched if city in good_cities for f in filings]
+    all_filings = [f for f in fetched if f"{f.city}, {f.state}" in good_cities]
     if not good_cities:
         typer.echo("No city fetched successfully; nothing saved.", err=True)
         raise typer.Exit(code=1)
@@ -114,6 +119,7 @@ def run_metro(
         all_filings,
         min_days_since_building_permit=detection.get("min_days_since_building_permit", 5),
         max_days_since_building_permit=detection.get("max_days_since_building_permit", 180),
+        cities_without_trade_permits=no_trade_permit_cities,
     )
     # Filings carry the city the record states; keep only cities this run was responsible for.
     dropped_projects = projects
@@ -128,7 +134,12 @@ def run_metro(
     repo.save_join_results(projects, all_filings, trade_leads)
     repo.upsert_coverage(
         [
-            {"jurisdiction": city, "display_name": city.split(",")[0].strip(), "metro": config["metro"]}
+            {
+                "jurisdiction": city,
+                "display_name": city.split(",")[0].strip(),
+                "metro": config["metro"],
+                "verifies_trade_permits": city not in no_trade_permit_cities,
+            }
             for city in sorted(good_cities)
         ],
         ingested_at=datetime.now(timezone.utc),

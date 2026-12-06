@@ -179,6 +179,8 @@ separate API server. Python stays the daily ingestion worker.
 |---|---|---|---|---|
 | Dallas OpenData — Building Permits (`e7gq-4sah`) | Socrata SODA JSON API (official public API) | ~8 requests (month windows × pages) | Optional free app token (`SOCRATA_APP_TOKEN`) | City of Dallas only, not other Dallas County cities |
 | Fort Worth — Development Permits (ArcGIS FeatureServer `CFW_Open_Data_Development_Permits_View/0`, [data.fortworthtexas.gov](https://data.fortworthtexas.gov/)) | Official ArcGIS REST query API | ~22 pages of 1,000 (~30 s) | None | Updated daily; separate Mechanical/Electrical/Plumbing permits. Item license terms not yet reviewed |
+| Arlington — Issued Permits (ArcGIS `OD_Property/MapServer/1`) | Official ArcGIS REST query API | 1 page | None | Commercial (`CP`) permits only; no trade permits; no ZIP |
+| Collin CAD — Building Permits (data.texas.gov `82ee-gbj5`) | Socrata SODA API | 1 page | Optional app token | Plano, Frisco, McKinney, Allen, Richardson; appraisal-district copy 1–2 months late; owner and builder fields never read |
 | TDLR TABS project registrations | Public search JSON endpoint used by TDLR's own search page + public HTML detail pages | ~4 search pages per city + detail pages for *new* registrations only (typically < 10/day per city) | None | No official API; endpoint verified 2026-12-05 and may change without notice |
 | US Census Geocoder (`geocoding.geo.census.gov`) | Official public batch API | 1 request per 1,000 *new* job addresses (typically 1/day) | None | Coordinates for the map only |
 | TDLR license list (data.texas.gov `7358-krk7`) | Socrata SODA API, called by the app server | 1 request per license a customer chooses to verify | None | Contractor verification badge only |
@@ -214,17 +216,24 @@ NULL = all covered cities, including future ones) through
 
 | City | Feed | Status |
 |---|---|---|
-| Dallas | Socrata `e7gq-4sah` | **Live** |
-| Fort Worth | ArcGIS Development Permits | **Live** |
-| Arlington | ArcGIS `OD_Property/MapServer/1` (daily) | Commercial building permits only, **no trade permits** |
-| Plano, Frisco, McKinney, Allen, Richardson (Collin County parts) | Collin CAD permits, data.texas.gov `82ee-gbj5` | Appraisal-district copy, 1–2 months late, **no trade permits** |
-| Denton | Monthly XLSX (CKAN) | Monthly; has trade permits (`E COMM HVAC SYSTEM`, `PLUMBING`, `ELECTRICAL`) |
+| Dallas | Socrata `e7gq-4sah` | **Live**, verified trade permits |
+| Fort Worth | ArcGIS Development Permits | **Live**, verified trade permits |
+| Arlington | ArcGIS `OD_Property/MapServer/1` (daily) | **Live**, `trade_permits: false` (commercial permits only) |
+| Plano, Frisco, McKinney, Allen, Richardson (Collin County parts) | Collin CAD permits, data.texas.gov `82ee-gbj5` (`socrata_permits`) | **Live**, `trade_permits: false`; appraisal-district copy, 1–2 months late |
+| Denton | Monthly XLSX (CKAN) | Monthly; has trade permits (`E COMM HVAC SYSTEM`, `PLUMBING`, `ELECTRICAL`) — not built |
 | Irving | ArcGIS commercial permits | Stale (ends 2025-02-28); has trade permits; re-check |
 | Garland, Carrollton, Grand Prairie, Lewisville, Mesquite | none found | — |
 
-Arlington and Collin CAD would need a different lead type ("new commercial
-building permit", no trade-permit check); that is a product decision, not
-built.
+**Cities without trade permits** (`trade_permits: false` on the source,
+`coverage_areas.verifies_trade_permits = FALSE`, migration 0008): their
+building permits raise `NEW_COMMERCIAL_PERMIT` leads ("trade status
+unknown") for every watched trade, scored `UNVERIFIED_TRADE_PENALTY` (15)
+below an identical verified lead, with no bid timer. The UI marks these
+cities with an asterisk and tells the contractor to confirm before bidding.
+TDLR early-stage leads work the same in every city. TABS city ids: Dallas
+415, Fort Worth 606, Arlington 62, Plano 1362, Frisco 623, McKinney 1107,
+Allen 27, Richardson 1453. Sources may list several cities with
+`jurisdictions:` (Collin CAD); a failure skips all of them.
 
 ## External Source Access Policy
 
@@ -308,7 +317,9 @@ unsubscribe link (CAN-SPAM).
   `migrations/0006_public_stats.sql`,
   `migrations/0007_multi_city.sql` (coverage_areas, trade_permit_timing,
   subscription cities, `municipal_set_my_service_area()`,
-  `municipal_public_coverage()`); isolation is
+  `municipal_public_coverage()`),
+  `migrations/0008_unverified_trade_cities.sql` (`NEW_COMMERCIAL_PERMIT`
+  stage, `coverage_areas.verifies_trade_permits`); isolation is
   verified by `migrations/verify_rls.sql` (rolled back after the check).
 - All connections use `sslmode=require`.
 

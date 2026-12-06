@@ -294,3 +294,18 @@ def test_trade_timing_is_per_city_and_needs_enough_samples():
     timing = compute_trade_timing(rows, min_samples=5)
 
     assert timing == {("Dallas, TX", "PLUMBING"): (30.0, 40.0, 5)}
+
+def test_city_without_trade_permits_raises_weaker_unknown_status_leads():
+    building = _filing("1", "Building (BU) Commercial  Finish Out", is_building_permit=True, days_ago=10)
+
+    _, verified = join_permits_into_projects([building], as_of=NOW)
+    _, unverified = join_permits_into_projects(
+        [building], as_of=NOW, cities_without_trade_permits={"Dallas, TX"}
+    )
+
+    assert {lead.lead_stage for lead in unverified} == {LeadStage.NEW_COMMERCIAL_PERMIT}
+    assert {lead.trade for lead in unverified} == {"COMMERCIAL_HVAC", "ELECTRICAL_UPGRADE", "PLUMBING"}
+    # Same ids as the verified lead would have, but always ranked lower.
+    assert {lead.lead_id for lead in unverified} == {lead.lead_id for lead in verified}
+    assert max(lead.priority_score for lead in unverified) < min(lead.priority_score for lead in verified)
+    assert all("unknown" in lead.estimated_scope_summary for lead in unverified)

@@ -137,3 +137,31 @@ def test_arcgis_error_body_is_a_portal_error():
 
     with pytest.raises(PortalError):
         connector.fetch_permits(since=date.today())
+
+
+def test_composite_permit_number_and_extra_filter_for_arlington_style_layers():
+    row = {"FOLDERYEAR": "23", "FOLDERSEQUENCE": "101392", "FOLDERTYPE": "CP", "ISSUEDATE": TODAY_MS,
+           "FOLDERNAME": "1900 SHERRY STREET", "ConstructionValuationDeclared": 3453328.0,
+           "WORKDESC": "New Construction", "SUBDESC": "Educational", "MainUse": "School (ISD)"}
+    client = _Client([_page(row)])
+    connector = ArcGisPermitConnector(
+        layer_url="https://example.arcgis.com/MapServer/1",
+        dataset_page="https://opendata.arlingtontx.gov/",
+        city="Arlington",
+        fields={"permit_number": ["FOLDERYEAR", "FOLDERSEQUENCE"], "permit_type": "FOLDERTYPE",
+                "filed_date": "ISSUEDATE", "address": "FOLDERNAME", "value": "ConstructionValuationDeclared",
+                "description_parts": ["WORKDESC", "SUBDESC", "MainUse"]},
+        building_types=["CP"],
+        trade_types={},
+        extra_where="WORKDESC IN ('New Construction')",
+        client=client,
+    )
+
+    [filing] = connector.fetch_permits(since=date.today() - timedelta(days=30), min_valuation_usd=100_000)
+
+    assert filing.external_permit_number == "23-101392"
+    assert (filing.city, filing.zip_code, filing.is_building_permit) == ("Arlington", None, True)
+    assert filing.work_description == "New Construction · Educational · School (ISD)"
+    params = client.calls[0][1]
+    assert params["where"].endswith("AND (WORKDESC IN ('New Construction'))")
+    assert params["orderByFields"] == "FOLDERYEAR ASC"

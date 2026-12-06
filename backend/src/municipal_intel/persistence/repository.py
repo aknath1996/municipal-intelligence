@@ -342,6 +342,7 @@ class MetroRepository:
                     session.add(row)
                 row.display_name = area["display_name"]
                 row.metro = area["metro"]
+                row.verifies_trade_permits = area.get("verifies_trade_permits", True)
                 row.is_live = True
                 row.updated_at = now
                 if ingested_at is not None:
