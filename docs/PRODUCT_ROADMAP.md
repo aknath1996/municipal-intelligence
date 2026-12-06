@@ -23,6 +23,52 @@ tell contractors what to confirm before acting.
    following business and tax setup. Launch the email digest after delivery
    and unsubscribe requirements are met.
 
+## Competitive position (reviewed 2026-12-06)
+
+Prices and features come from vendor and third-party listings; recheck
+before quoting them to customers.
+
+| Competitor | What they offer | Pricing | Where it overlaps MinLane |
+|---|---|---|---|
+| ConstructConnect | National project database, bid documents, planholder lists, contacts | Starter $129/mo per market and seat (month to month); Professional from $199/mo per market and seat (annual) | Doesn't check whether a trade permit is still missing |
+| Dodge | National project database | Quote only | Same as ConstructConnect |
+| BuildingConnected, PlanHub | GC bid invitations | Free or low cost for subs | Reactive: only jobs a GC invites you to |
+| Builtie | Permit feed staged by trade award window, named decision makers (email and phone), AI call scripts, LinkedIn/email outreach | $79/user/mo (20 project unlocks), $99/user/mo (50 unlocks + outreach) | **Listed US coverage doesn't include DFW** (NYC, Miami-Dade, Austin, Nashville, Chicago, Seattle) |
+| FieldClients | Permit feed with a verified decision-maker email per reveal | From $99/mo (1 market, 100 reveals) | Coverage by metro; check DFW |
+
+Position:
+
+- Our advantage in DFW is the combination of Texas registrations,
+  missing-trade-permit checks, permit-status integrity and whole-team pricing.
+  It's a timing advantage, not a moat: nothing stops Builtie or FieldClients
+  from adding DFW.
+- Contacts are becoming table stakes. Competitors sell named decision makers
+  per seat with monthly unlock limits; we haven't independently tested their
+  accuracy. We won't guess names or emails. Our version is sourced business
+  details for companies named on the records.
+- Price per team, not per seat: a five-person shop pays about $495/mo for
+  Builtie Growth versus $184/mo for MinLane. Say so in marketing.
+- **Quarterly check (next: March 2027):** whether Builtie, FieldClients or a
+  similar tool covers DFW, and their pricing. DFW coverage by either one moves
+  contact enrichment up the list.
+
+Shipped 2026-12-06 from this review:
+
+1. Score favors $100K-$3M jobs; $25M+ projects rank lower with a note; Job
+   size filter.
+2. Call opener on every card from record facts plus the company's own
+   introduction (no invented names or claims).
+3. Google/LinkedIn search links for companies named on the records (nothing
+   stored).
+
+Next: show these to 5-10 DFW mechanical, electrical and plumbing shops and ask
+"Would you call this lead today?" before building deeper contact enrichment.
+Rejected for now: AI equipment estimates (tonnage, amperage), because they
+present guesses as facts; consider record-quoted scope flags (kitchen, medical,
+hood, grease) instead. Mining P&Z packets and certificates of occupancy for the
+Collin County cities doesn't reveal missing trade permits; keep it as later
+research.
+
 ## Next: Pilot "My Next 5" for Dallas and Fort Worth
 
 The in-app pilot uses fresh public-record dates and existing company and

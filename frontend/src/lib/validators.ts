@@ -97,6 +97,15 @@ export const TradeLeadSchema = z.object({
 /** Why the lead's own record needs checking first (backend engine/permit_status.py). */
 export const SIGNAL_CHECKS = ["INCOMPLETE", "CITY_HOLD", "UNRECOGNIZED_STATUS", "CLOSED", "UNCONFIRMED"] as const;
 
+export const SIZE_BANDS = ["SMALL", "CORE", "LARGE", "MEGA"] as const;
+export type SizeBand = (typeof SIZE_BANDS)[number];
+export const SIZE_BAND_LABELS: Record<SizeBand, string> = {
+  SMALL: "Under $100K",
+  CORE: "$100K–$3M",
+  LARGE: "$3M–$25M",
+  MEGA: "$25M and up",
+};
+
 export const EvidenceSchema = z.object({
   filing_id: z.string(),
   source: z.enum(["DALLAS_OPENDATA", "TDLR_TABS", "CITY_OPEN_DATA", "APPRAISAL_DISTRICT"]),
@@ -162,6 +171,8 @@ export const LeadProjectSchema = z.object({
   signal_check: z.enum(SIGNAL_CHECKS).nullable(),
   /** Other live building permits at this address in the lead window (multi-tenant sites). */
   other_building_permits: z.number().int().min(0),
+  /** Job size from the stated value, else area x $100/sq ft (backend size_band). */
+  size_band: z.enum(SIZE_BANDS).nullable(),
   status: z.enum(LEAD_STATUSES),
   first_seen: z.string().nullable(),
   latitude: z.number().nullable(),
@@ -218,6 +229,13 @@ export const AccountSchema = z.object({
       expires_on: z.string().nullable(),
     })
     .nullable(),
+  /** How the company introduces itself in call openers (written by the company). */
+  outreach_profile: z.string().nullable(),
+});
+
+export const OUTREACH_PROFILE_MAX = 300;
+export const OutreachProfileSchema = z.object({
+  outreach_profile: z.string().trim().max(OUTREACH_PROFILE_MAX, `Keep it to ${OUTREACH_PROFILE_MAX} characters`),
 });
 
 const optionalText = (max: number) =>
@@ -267,6 +285,7 @@ export const LeadFiltersSchema = z.object({
   city: z.string().trim().min(1).max(80).optional(),
   minPriority: z.coerce.number().int().min(0).max(100).optional(),
   minAreaSqft: z.coerce.number().int().min(1).max(10_000_000).optional(),
+  sizeBand: z.enum(SIZE_BANDS).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });

@@ -79,6 +79,7 @@ class ProjectTable(Base):
     signal_filing_id: Mapped[str | None] = mapped_column(String, nullable=True)
     signal_check: Mapped[str | None] = mapped_column(String, nullable=True)
     other_building_permits: Mapped[int] = mapped_column(Integer, default=0)
+    size_band: Mapped[str | None] = mapped_column(String, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

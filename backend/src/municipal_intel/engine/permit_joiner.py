@@ -54,19 +54,54 @@ def _project_id_for(normalized_address_key: str, jurisdiction: str) -> str:
 # most base permits but reports area). Never displayed as a project value.
 RANKING_USD_PER_SQFT = 100.0
 
+# Job-size bands (stated value, else area x RANKING_USD_PER_SQFT). Independent
+# MEP shops win most work on $100K-$3M finish-outs and alterations; on
+# $25M+ institutional projects trades are usually chosen early, so those
+# rank lower (they stay visible and filterable).
+SIZE_SMALL, SIZE_CORE, SIZE_LARGE, SIZE_MEGA = "SMALL", "CORE", "LARGE", "MEGA"
+CORE_MIN_USD, CORE_MAX_USD, MEGA_MIN_USD = 100_000, 3_000_000, 25_000_000
+
+
+def _ranking_size_usd(valuation_usd: float | None, area_sqft: float | None) -> float:
+    return valuation_usd or ((area_sqft or 0) * RANKING_USD_PER_SQFT)
+
+
+def size_band(valuation_usd: float | None, area_sqft: float | None) -> str | None:
+    size = _ranking_size_usd(valuation_usd, area_sqft)
+    if size <= 0:
+        return None
+    if size < CORE_MIN_USD:
+        return SIZE_SMALL
+    if size <= CORE_MAX_USD:
+        return SIZE_CORE
+    if size < MEGA_MIN_USD:
+        return SIZE_LARGE
+    return SIZE_MEGA
+
 
 def _priority_score(
     valuation_usd: float | None, days_since_building_permit: int, area_sqft: float | None = None
 ) -> int:
     """
-    Deterministic 1-100 score. Never an LLM guess: larger, fresher jobs
-    score higher. Documented so it is explainable to a subscriber. When the
-    value is unknown, size ranks the job as if it cost RANKING_USD_PER_SQFT.
+    Deterministic 1-100 score. Never an LLM guess: jobs in the $100K-$3M
+    core band and fresher records score higher. Documented so it is
+    explainable to a subscriber. When the value is unknown, size ranks the
+    job as if it cost RANKING_USD_PER_SQFT.
     """
-    size_usd = valuation_usd or ((area_sqft or 0) * RANKING_USD_PER_SQFT)
-    valuation_component = 0
-    if size_usd > 0:
-        valuation_component = min(60, int(math.log10(max(size_usd, 1.0)) * 10))
+    size_usd = _ranking_size_usd(valuation_usd, area_sqft)
+    band = size_band(valuation_usd, area_sqft)
+    if band is None:
+        size_component = 0
+    elif band == SIZE_SMALL:
+        size_component = min(45, int(math.log10(max(size_usd, 1.0)) * 10))
+    elif band == SIZE_CORE:
+        # 50 at $100K rising to 60 at $3M.
+        position = (math.log10(size_usd) - math.log10(CORE_MIN_USD)) / (math.log10(CORE_MAX_USD) - math.log10(CORE_MIN_USD))
+        size_component = 50 + int(round(10 * position))
+    elif band == SIZE_LARGE:
+        size_component = 45
+    else:
+        size_component = 30
 
     if days_since_building_permit <= 10:
         freshness_component = 30
@@ -77,7 +112,7 @@ def _priority_score(
     else:
         freshness_component = 0
 
-    return max(1, min(100, valuation_component + freshness_component + 10))
+    return max(1, min(100, size_component + freshness_component + 10))
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -322,6 +357,7 @@ def join_permits_into_projects(
             signal_filing_id=basis.filing_id if basis is not None else None,
             signal_check=check,
             other_building_permits=others,
+            size_band=size_band(latest_valuation, latest_area),
             filing_ids=[f.filing_id for f in group_sorted],
         )
         projects.append(project)

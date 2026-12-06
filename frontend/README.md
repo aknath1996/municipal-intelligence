@@ -51,8 +51,17 @@ and the full list of supporting public records on demand. Missing dates render "
 **My Next 5 (pilot):** Toggle in the Inbox to get up to five unworked Dallas/Fort Worth
 leads with a score of 80+ and a public-record date in the last seven local calendar dates
 (including today). It respects the company assignment and feed filters. Set a minimum building
-size to omit smaller or unstated sizes. The optional call opener is editable and templated;
-it does not identify or verify a GC contact.
+size to omit smaller or unstated sizes.
+
+**Lead score and job size:** The backend score favors $100K–$3M jobs (size from the stated value,
+else $100/sq ft of listed area) and recent records; $25M+ projects score lower and carry a note
+that trades on them are often chosen early. The Job size filter (Under $100K, $100K–$3M,
+$3M–$25M, $25M and up) uses the same bands; jobs with neither value nor size appear only under
+Any size.
+
+**Call opener:** Every card has an editable opener built only from the record (type, date,
+name, size, address) and the company's own introduction, which any team member sets under Edit
+(`tenants.outreach_profile`, max 300 characters). It never names a person or adds claims.
 
 **Suggested next step:** Filter the full Inbox or My Next 5 by Call first or Research first.
 The filter uses the same record age and local permit timing as the lead cards. Applications
@@ -68,7 +77,9 @@ page footer and each card's evidence.
 **Who to contact:** Shows the organizations named on the lead's own TDLR registration or the
 contractor named on the lead's building permit, with links to the records.
 These are starting points, not verified bid contacts. Personal contact details
-and unverified phone numbers are not imported by this feature.
+and unverified phone numbers are not imported by this feature. Each company has
+"Find contact info" links (Google and LinkedIn searches for the name); nothing is
+looked up or stored by MinLane.
 
 **Planned construction:** When a registration lead's Texas registration lists a start or
 completion date, the card shows it separately from filing and feed dates.

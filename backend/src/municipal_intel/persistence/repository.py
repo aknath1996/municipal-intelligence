@@ -157,6 +157,7 @@ class MetroRepository:
                         "signal_filing_id": project.signal_filing_id,
                         "signal_check": project.signal_check,
                         "other_building_permits": project.other_building_permits,
+                        "size_band": project.size_band,
                         "created_at": project.created_at,
                         "updated_at": project.updated_at,
                     }

@@ -45,6 +45,7 @@ export interface LeadsGateway {
   setStatus(projectId: string, status: LeadStatus): Promise<void>;
   createCompany(input: OnboardingInput): Promise<Account>;
   verifyLicense(licenseNumber: string): Promise<Account>;
+  setOutreachProfile(profile: string): Promise<Account>;
 }
 
 export function filterSampleLeads(
@@ -68,6 +69,7 @@ export function filterSampleLeads(
     .filter((p) => !f.city || p.jurisdiction === f.city)
     .filter((p) => p.priority >= (f.minPriority ?? 0))
     .filter((p) => f.minAreaSqft === undefined || (p.area_sqft !== null && p.area_sqft >= f.minAreaSqft))
+    .filter((p) => !f.sizeBand || p.size_band === f.sizeBand)
     .filter(
       (p) =>
         !q ||
@@ -89,6 +91,7 @@ export function filterSampleLeads(
 export class SampleGateway implements LeadsGateway {
   private trades: Trade[] = [...TRADES];
   private cities: string[] | null = null;
+  private outreachProfile: string | null = null;
   private statuses = new Map<string, LeadStatus>();
 
   private leads(): LeadProject[] {
@@ -109,7 +112,13 @@ export class SampleGateway implements LeadsGateway {
       trial_ends_at: new Date(Date.now() + 23 * 86_400_000).toISOString(),
       has_access: true,
       license: null,
+      outreach_profile: this.outreachProfile,
     };
+  }
+
+  async setOutreachProfile(profile: string): Promise<Account> {
+    this.outreachProfile = profile.trim() || null;
+    return this.getAccount();
   }
 
   async createCompany(): Promise<Account> {
@@ -224,6 +233,13 @@ class HttpGateway implements LeadsGateway {
     return this.request("/license", AccountSchema, {
       method: "POST",
       body: JSON.stringify({ license_number: licenseNumber }),
+    });
+  }
+
+  setOutreachProfile(profile: string): Promise<Account> {
+    return this.request("/outreach-profile", AccountSchema, {
+      method: "PUT",
+      body: JSON.stringify({ outreach_profile: profile }),
     });
   }
 

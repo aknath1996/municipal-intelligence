@@ -13,7 +13,7 @@ import {
 } from "@/lib/validators";
 import { DFW_TIME_ZONE, isNew, leadSignalLabel, outreachGuidance, recordAge } from "@/lib/priority";
 import { formatCompactUsd, formatDate } from "@/lib/format";
-import { callOpener } from "@/lib/next-five";
+import { callOpener, OpenerCompany } from "@/lib/next-five";
 import { PriorityBadge } from "./priority-badge";
 
 const ACTION_STYLE: Record<ReturnType<typeof outreachGuidance>["action"], string> = {
@@ -39,10 +39,36 @@ interface LeadCardProps {
   lead: LeadProject;
   onStatus?: (status: LeadStatus) => void;
   busy?: boolean;
-  showCallOpener?: boolean;
+  /** The signed-in company, for the call opener. */
+  company?: OpenerCompany;
 }
 
-export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps) {
+/** Web searches for a company named on the record; nothing is looked up or stored by MinLane. */
+function companySearches(name: string, jurisdiction: string) {
+  const city = jurisdiction.replace(/,\s*TX$/, "");
+  return [
+    { label: "Google", href: `https://www.google.com/search?q=${encodeURIComponent(`"${name}" ${city} TX`)}` },
+    { label: "LinkedIn", href: `https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(name)}` },
+  ];
+}
+
+function CompanySearchLinks({ name, jurisdiction }: { name: string; jurisdiction: string }) {
+  return (
+    <span className="text-xs text-slate-600">
+      Find contact info:{" "}
+      {companySearches(name, jurisdiction).map(({ label, href }, i) => (
+        <span key={label}>
+          {i > 0 && " · "}
+          <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
+            {label}<span className="sr-only"> search for {name} (opens in new tab)</span>
+          </a>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const statusId = useId();
@@ -153,6 +179,12 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
           {lead.signal_source === "APPRAISAL_DISTRICT" && (
             <p className="mt-1.5 text-xs text-slate-600">Appraisal district records can appear weeks after the city permit date.</p>
           )}
+          {lead.size_band === "MEGA" && (
+            <p className="mt-1.5 text-xs text-slate-600">
+              Very large project ($25M and up, or the size listed suggests it). Trade contractors on projects this size are
+              often chosen early, so it ranks lower. Confirm before investing time.
+            </p>
+          )}
           {lead.other_building_permits > 0 && (
             <p className="mt-1.5 text-xs text-slate-600">
               {lead.other_building_permits === 1 ? "1 other active building permit is" : `${lead.other_building_permits} other active building permits are`}{" "}
@@ -207,6 +239,7 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
                         View source<span className="sr-only"> for {name} (opens in new tab)</span>
                       </a>
                     )}
+                    <CompanySearchLinks name={name} jurisdiction={lead.jurisdiction} />
                   </li>
                 ))}
               </ul>
@@ -243,6 +276,12 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
                 View registration<span className="sr-only"> {sameAddress.permit_number} (opens in new tab)</span>
               </a>
             </div>
+            {[sameAddress.owner, sameAddress.design_firm].filter((n): n is string => !!n).map((name) => (
+              <p key={name} className="mt-1 flex flex-wrap gap-x-2 text-xs text-slate-600">
+                <span>{name}:</span>
+                <CompanySearchLinks name={name} jurisdiction={lead.jurisdiction} />
+              </p>
+            ))}
           </section>
         )}
 
@@ -270,21 +309,23 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
           </p>
         )}
 
-        {showCallOpener && (
-          <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-medium text-primary-800">Draft a call opener</summary>
-            <p className="my-2 text-xs text-slate-600">Confirm who handles quotes before calling. Companies on record are not verified bid contacts.</p>
-            <label className="block">
-              <span className="sr-only">Editable call opener for {lead.title}</span>
-              <textarea
-                key={callOpener(lead)}
-                defaultValue={callOpener(lead)}
-                rows={4}
-                className="w-full rounded-md border border-slate-300 p-2 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-              />
-            </label>
-          </details>
-        )}
+        <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium text-primary-800">Draft a call opener</summary>
+          <p className="my-2 text-xs text-slate-600">
+            Built only from this record and your company introduction. Confirm who handles quotes before calling;
+            companies on record are not verified bid contacts.
+            {!company?.outreach_profile && " Add your company introduction under Edit at the top of the page to include it here."}
+          </p>
+          <label className="block">
+            <span className="sr-only">Editable call opener for {lead.title}</span>
+            <textarea
+              key={callOpener(lead, company)}
+              defaultValue={callOpener(lead, company)}
+              rows={5}
+              className="w-full rounded-md border border-slate-300 p-2 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            />
+          </label>
+        </details>
 
         {/* Actions: work the lead like an inbox */}
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">

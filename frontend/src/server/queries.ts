@@ -33,6 +33,7 @@ interface TenantRow {
   license_business_name: string | null;
   license_expires_on: Date | null;
   license_verified_at: Date | null;
+  outreach_profile: string | null;
 }
 
 /** First tenant the user belongs to; RLS hides every other tenant. */
@@ -42,7 +43,7 @@ export async function getAccount(db: PoolClient): Promise<Account> {
             t.plan_status, t.trial_ends_at,
             municipal_tenant_has_lead_access(t.tenant_id) AS has_access,
             t.license_number, t.license_type, t.license_business_name, t.license_expires_on,
-            t.license_verified_at
+            t.license_verified_at, t.outreach_profile
        FROM tenants t
        LEFT JOIN tenant_subscriptions s ON s.tenant_id = t.tenant_id
       ORDER BY t.name
@@ -75,7 +76,18 @@ export async function getAccount(db: PoolClient): Promise<Account> {
             expires_on: tenant.license_expires_on?.toISOString().slice(0, 10) ?? null,
           }
         : null,
+    outreach_profile: tenant.outreach_profile,
   };
+}
+
+/** Saves how the company introduces itself in call openers (blank clears it). */
+export async function setOutreachProfile(db: PoolClient, tenantId: string, profile: string): Promise<void> {
+  try {
+    await db.query("SELECT municipal_set_my_outreach_profile($1::uuid, $2)", [tenantId, profile]);
+  } catch (err) {
+    if (pgCode(err) === "22023") throw new ApiError(400, "INVALID_INPUT", (err as Error).message);
+    throw err;
+  }
 }
 
 /** JSON text list column; null/invalid/empty = no restriction. */
@@ -219,7 +231,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
      SELECT g.project_id, g.priority, g.stage, g.trades, g.first_seen, s.status, s.updated_at AS status_updated_at,
             p.canonical_address, p.jurisdiction, p.zip_code, p.latest_valuation_usd,
             p.latest_area_sqft, p.contractor_raw, p.building_permit_filed_date, p.signal_filing_id,
-            p.signal_check, p.other_building_permits,
+            p.signal_check, p.other_building_permits, p.size_band,
             p.latitude, p.longitude,
             count(*) OVER () AS total
        FROM grouped g
@@ -257,6 +269,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
                            AND (f.project_name ILIKE $5 OR f.external_permit_number ILIKE $5)))
         AND ($10::text IS NULL OR p.jurisdiction = $10)
         AND ($14::int IS NULL OR p.latest_area_sqft >= $14::int)
+        AND ($17::text IS NULL OR p.size_band = $17::text)
         AND CASE $15::text
           WHEN 'research' THEN g.stage = 'EARLY_TDLR_REGISTRATION'
           WHEN 'call' THEN g.stage = 'MISSING_TRADE_PERMIT' AND outreach.has_all_timings
@@ -290,6 +303,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       f.minAreaSqft ?? null,
       f.outreach ?? null,
       TRADE_PERMIT_TIMING,
+      f.sizeBand ?? null,
     ]
   );
 

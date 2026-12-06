@@ -261,6 +261,7 @@ class Project(BaseModel):
     signal_filing_id: Optional[str] = Field(default=None, description="The live building permit or TDLR registration the leads are based on")
     signal_check: Optional[str] = Field(default=None, description="Why the basis record needs checking first (engine/permit_status.py CHECK_*)")
     other_building_permits: int = Field(default=0, description="Other live building permits at this address in the lead window")
+    size_band: Optional[str] = Field(default=None, description="SMALL/CORE/LARGE/MEGA job size (engine/permit_joiner.py size_band)")
     filing_ids: list[str] = Field(default_factory=list, description="All PermitFiling.filing_id rows joined into this project")
 
     created_at: datetime = Field(default_factory=datetime.utcnow)

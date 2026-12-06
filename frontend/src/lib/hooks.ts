@@ -90,3 +90,12 @@ export function useVerifyLicense() {
     onSuccess: (account) => client.setQueryData(["account"], account),
   });
 }
+
+/** Saves the company's call-opener introduction for the whole team. */
+export function useSetOutreachProfile() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (profile: string) => apiClient.setOutreachProfile(profile),
+    onSuccess: (account) => client.setQueryData(["account"], account),
+  });
+}

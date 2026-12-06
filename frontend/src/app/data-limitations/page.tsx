@@ -35,6 +35,11 @@ export default function DataLimitationsPage() {
               record&rsquo;s date, its status and how long trade permits have historically taken in that city. They are
               not deadlines.
             </li>
+            <li>
+              <strong>The lead score favors $100K&ndash;$3M jobs and recent records.</strong> Projects of $25M and up
+              score lower because trade contractors on them are often chosen early. Size comes from the stated value, or
+              $100 per square foot when only the building size is listed (Dallas usually lists only size).
+            </li>
           </ul>
         </section>
 
@@ -129,6 +134,14 @@ export default function DataLimitationsPage() {
             <li>
               We don&rsquo;t collect personal names or phone numbers from these records, and we don&rsquo;t identify the
               general contractor unless the permit names one.
+            </li>
+            <li>
+              &ldquo;Find contact info&rdquo; links open a Google or LinkedIn search for the company name. We don&rsquo;t
+              check or store the results.
+            </li>
+            <li>
+              Call openers use only facts from the record and the introduction your company writes. Edit them before
+              you use them.
             </li>
           </ul>
         </section>

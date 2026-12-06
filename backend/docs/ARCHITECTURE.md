@@ -85,6 +85,14 @@ separate API server. Python stays the daily ingestion worker.
   (or building size when Dallas leaves value blank), scope, the trades still
   open, and the public records (permit/registration numbers, statuses, dates,
   source links) as evidence.
+- **Score and job size (migration 0013).** `_priority_score` = size + freshness
+  + 10. Size (stated value, else area x $100/sq ft) is banded
+  (`projects.size_band`): under $100K up to 45, $100K-$3M 50-60, $3M-$25M 45,
+  $25M+ 30; freshness 30/15/5/0 at 10/30/90 days. A fresh $500K finish-out
+  scores ~95, a fresh $296M hospital 70 (was 100). Each card offers an
+  editable call opener from record facts plus the company's own
+  `tenants.outreach_profile` (`municipal_set_my_outreach_profile()`), and
+  Google/LinkedIn search links for named companies (nothing stored).
 - **Record status and identity (migration 0011).** `engine/permit_status.py`
   decides which records can signal work: void, withdrawn, cancelled, denied
   or revoked records never count, and finaled/expired building permits and
@@ -428,6 +436,10 @@ role), then run the metro ingestion, then deploy the frontend that reads
 run after it fetches Fort Worth trade permits on building parcels and
 rechecks every saved/in-progress lead outside the window (TDLR rechecks are
 one detail page per registration, at one request per second).
+
+Apply `migrations/0013_size_band_and_outreach_profile.sql`, then run the metro
+ingestion (recomputes every score and size band), then deploy the frontend
+that reads `size_band` and `outreach_profile`.
 | Task | Command |
 |---|---|
 | Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |

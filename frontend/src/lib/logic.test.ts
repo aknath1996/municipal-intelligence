@@ -30,6 +30,7 @@ const row = (over: Partial<ProjectRow> = {}): ProjectRow => ({
   signal_filing_id: null,
   signal_check: null,
   other_building_permits: 0,
+  size_band: "CORE",
   priority: 85,
   stage: "MISSING_TRADE_PERMIT",
   status: null,
@@ -340,6 +341,34 @@ describe("priority", () => {
   });
 });
 
+describe("call opener and job size", () => {
+  it("uses only record facts and the company's own words", () => {
+    const lead = assembleProject(row({ signal_filing_id: "b" }), [
+      filing({ filing_id: "b", is_building_permit: true, filed_date: row().building_permit_filed_date, work_description: "Interior finish out for a dental clinic" }),
+    ]);
+    const opener = callOpener(lead, { tenant_name: "Acme Mechanical", outreach_profile: "We're a licensed DFW mechanical contractor." });
+    assert.equal(
+      opener,
+      'Hi, this is [your name] with Acme Mechanical. I saw a building permit dated Nov 27, 2026 for "Interior finish out for a dental clinic" ' +
+        "at 100 MAIN ST (2,000 sq ft). We're a licensed DFW mechanical contractor. Could you point me to whoever handles HVAC, Plumbing " +
+        "quotes and let me know whether bids are still open or when you expect to take them?"
+    );
+    assert.doesNotMatch(callOpener(lead, { tenant_name: "Acme Mechanical", outreach_profile: null }), /licensed/);
+  });
+
+  it("filters by job size band and keeps unknown sizes only for Any size", () => {
+    const base = SAMPLE_LEADS[1];
+    const leads = [
+      { ...base, project_id: "core", size_band: "CORE" as const },
+      { ...base, project_id: "mega", size_band: "MEGA" as const },
+      { ...base, project_id: "unknown", size_band: null },
+    ];
+    assert.deepEqual(filterSampleLeads(leads, ["PLUMBING"], { sizeBand: "MEGA" }).map((l) => l.project_id), ["mega"]);
+    assert.equal(filterSampleLeads(leads, ["PLUMBING"], {}).length, 3);
+    assert.equal(LeadFiltersSchema.safeParse({ sizeBand: "HUGE" }).success, false);
+  });
+});
+
 describe("sample data", () => {
   it("validates against the API schema and never invents source links", () => {
     for (const lead of SAMPLE_LEADS) {
@@ -519,6 +548,7 @@ describe("inbox workflow (sample gateway)", () => {
       const first = (await gateway.getLeads({ preset: "next5" })).projects[0];
       assert.ok(first);
       assert.match(callOpener(first), /Texas project registration.*whether bids are still open/);
+      assert.match(callOpener(first), /\[your company\]/);
       await gateway.setStatus(first.project_id, "SAVED");
       assert.ok(!(await gateway.getLeads({ preset: "next5" })).projects.some((p) => p.project_id === first.project_id));
       assert.ok((await gateway.getLeads({ view: "saved" })).projects.some((p) => p.project_id === first.project_id));

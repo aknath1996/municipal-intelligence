@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { List, Map as MapIcon, Search, Undo2 } from "lucide-react";
-import { useAccount, useLeadCounts, useLeadPages, useSetServiceArea, useSetStatus, useUpdateTrades } from "@/lib/hooks";
+import { useAccount, useLeadCounts, useLeadPages, useSetOutreachProfile, useSetServiceArea, useSetStatus, useUpdateTrades } from "@/lib/hooks";
 import {
   Account,
   LEAD_STAGES,
@@ -13,6 +13,10 @@ import {
   LeadStatus,
   LeadView,
   OUTREACH_FILTER_LABELS,
+  OUTREACH_PROFILE_MAX,
+  SIZE_BAND_LABELS,
+  SIZE_BANDS,
+  SizeBand,
   STAGE_LABELS,
   STATUS_LABELS,
   TRADE_LABELS,
@@ -61,6 +65,7 @@ export function LeadsWorkspace() {
   const [outreach, setOutreach] = useState<LeadFilters["outreach"]>();
   const [trade, setTrade] = useState<Trade | "">("");
   const [city, setCity] = useState("");
+  const [sizeBand, setSizeBand] = useState<SizeBand | "">("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
 
@@ -86,6 +91,7 @@ export function LeadsWorkspace() {
       stage: stage || undefined,
       trade: trade || undefined,
       city: city || undefined,
+      sizeBand: sizeBand || undefined,
     },
     ready
   );
@@ -209,7 +215,7 @@ export function LeadsWorkspace() {
         role="search"
         onSubmit={(e) => e.preventDefault()}
         className={`grid gap-3 sm:items-end ${
-          showCity ? "sm:grid-cols-[2fr_1fr_1fr_1fr_auto]" : "sm:grid-cols-[2fr_1fr_1fr_auto]"
+          showCity ? "sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]" : "sm:grid-cols-[2fr_1fr_1fr_1fr_auto]"
         }`}
       >
         <div>
@@ -269,6 +275,28 @@ export function LeadsWorkspace() {
             </select>
           </div>
         )}
+        <div>
+          <label htmlFor="size" className="mb-1 block text-xs font-medium text-slate-600">
+            Job size
+          </label>
+          <select
+            id="size"
+            value={sizeBand}
+            onChange={(e) => setSizeBand(e.target.value as SizeBand | "")}
+            aria-describedby="size-help"
+            className={fieldClass}
+          >
+            <option value="">Any size</option>
+            {SIZE_BANDS.map((b) => (
+              <option key={b} value={b}>
+                {SIZE_BAND_LABELS[b]}
+              </option>
+            ))}
+          </select>
+          <span id="size-help" className="sr-only">
+            Uses the stated project value, or $100 per square foot when only the building size is listed. Jobs with neither are shown only for Any size.
+          </span>
+        </div>
         <div className="flex rounded-lg border border-slate-300 bg-white p-0.5" role="group" aria-label="Display">
           {(["list", "map"] as const).map((m) => (
             <button
@@ -303,6 +331,7 @@ export function LeadsWorkspace() {
               : showShortlist
                 ? `${leads.length} of up to 5 matches, newest public records first`
                 : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, highest lead scores first`}
+            {sizeBand && " · Job size uses the stated value, or $100 per sq ft when only the building size is listed."}
           </p>
 
           {mode === "map" && (
@@ -311,7 +340,7 @@ export function LeadsWorkspace() {
               {selected ? (
                 <LeadCard
                   lead={selected}
-                  showCallOpener={showShortlist}
+                  company={account.data}
                   busy={setStatus.isPending}
                   onStatus={(s) => change(selected.project_id, selected.title, selected.status, s)}
                 />
@@ -327,7 +356,7 @@ export function LeadsWorkspace() {
                 <LeadCard
                   key={lead.project_id}
                   lead={lead}
-                  showCallOpener={showShortlist}
+                  company={account.data}
                   busy={setStatus.isPending}
                   onStatus={(s) => change(lead.project_id, lead.title, lead.status, s)}
                 />
@@ -410,23 +439,28 @@ function PreferencesBar({ account }: { account: Account }) {
   const { trades, tenant_name: tenantName, coverage, cities } = account;
   const saveTrades = useUpdateTrades();
   const saveCities = useSetServiceArea();
+  const saveProfile = useSetOutreachProfile();
   const [draft, setDraft] = useState<Trade[] | null>(null);
   const [cityDraft, setCityDraft] = useState<string[] | null | undefined>(undefined);
-  const editing = draft !== null || cityDraft !== undefined || trades.length === 0;
+  const [profileDraft, setProfileDraft] = useState<string | undefined>(undefined);
+  const editing = draft !== null || cityDraft !== undefined || profileDraft !== undefined || trades.length === 0;
   const picked = draft ?? trades;
   const pickedCities = cityDraft === undefined ? cities : cityDraft;
-  const busy = saveTrades.isPending || saveCities.isPending;
-  const error = saveTrades.error ?? saveCities.error;
+  const pickedProfile = profileDraft ?? account.outreach_profile ?? "";
+  const busy = saveTrades.isPending || saveCities.isPending || saveProfile.isPending;
+  const error = saveTrades.error ?? saveCities.error ?? saveProfile.error;
 
   const close = () => {
     setDraft(null);
     setCityDraft(undefined);
+    setProfileDraft(undefined);
   };
   const save = async () => {
     const sameCities = JSON.stringify([...(pickedCities ?? [])].sort()) === JSON.stringify([...(cities ?? [])].sort());
     try {
       if (picked.join() !== trades.join()) await saveTrades.mutateAsync(picked);
       if (!sameCities) await saveCities.mutateAsync(pickedCities);
+      if (pickedProfile.trim() !== (account.outreach_profile ?? "")) await saveProfile.mutateAsync(pickedProfile.trim());
       close();
     } catch {
       // Shown below via the mutation's error state.
@@ -464,6 +498,21 @@ function PreferencesBar({ account }: { account: Account }) {
       {coverage.length > 1 && (
         <CityPicker coverage={coverage} selected={pickedCities} onChange={setCityDraft} disabled={busy} />
       )}
+      <label className="block text-sm">
+        <span className="font-medium text-slate-900">How you introduce your company</span>
+        <span className="block text-xs text-slate-600">
+          Used word for word in every call opener, e.g. &ldquo;We&rsquo;re a licensed DFW mechanical contractor and have
+          crew availability this month.&rdquo; Only include what&rsquo;s true for your company.
+        </span>
+        <textarea
+          value={pickedProfile}
+          onChange={(e) => setProfileDraft(e.target.value)}
+          maxLength={OUTREACH_PROFILE_MAX}
+          rows={2}
+          disabled={busy}
+          className={`${fieldClass} mt-1`}
+        />
+      </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500">Saved to your company account; your daily digest uses the same settings.</p>
         <div className="flex gap-2">

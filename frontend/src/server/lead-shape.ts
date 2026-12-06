@@ -14,6 +14,7 @@ export interface ProjectRow {
   signal_filing_id: string | null;
   signal_check: LeadProject["signal_check"];
   other_building_permits: number | null;
+  size_band: LeadProject["size_band"];
   priority: number;
   stage: LeadStage;
   status: LeadStatus | null;
@@ -242,6 +243,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     signal_status: signalRecord?.status ?? null,
     signal_check: row.signal_check ?? null,
     other_building_permits: row.other_building_permits ?? 0,
+    size_band: row.size_band ?? null,
     status: row.status ?? "NEW",
     first_seen: iso(row.first_seen),
     latitude: row.latitude,

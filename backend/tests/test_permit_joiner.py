@@ -498,3 +498,26 @@ def test_window_edge_uses_calendar_days_like_the_fetch_window():
 
     assert projects[0].signal_filing_id == "tabs"
     assert {lead.lead_stage for lead in leads} == {LeadStage.EARLY_TDLR_REGISTRATION}
+
+
+def test_core_size_jobs_outrank_mega_projects_and_bands_are_recorded():
+    from municipal_intel.engine.permit_joiner import _priority_score, size_band
+
+    finish_out = _priority_score(500_000, days_since_building_permit=6)
+    hospital = _priority_score(296_000_000, days_since_building_permit=6)
+    tower = _priority_score(10_000_000, days_since_building_permit=6)
+    small = _priority_score(60_000, days_since_building_permit=6)
+    assert finish_out > tower > hospital
+    assert finish_out > small
+    assert _priority_score(3_000_000, 6) == 100 and _priority_score(100_000, 6) == 90
+    assert hospital == 70
+    # Dallas leaves value blank: 30,000 sq ft ranks like a $3M job.
+    assert size_band(None, 30_000) == "CORE" and size_band(None, None) is None
+    assert [size_band(v, None) for v in (99_999, 100_000, 3_000_000, 3_000_001, 25_000_000)] == [
+        "SMALL", "CORE", "CORE", "LARGE", "MEGA"
+    ]
+
+    projects, _ = join_permits_into_projects(
+        [_filing("1", "Commercial Building Permit", is_building_permit=True, valuation_usd=296_000_000)], as_of=NOW
+    )
+    assert projects[0].size_band == "MEGA"
