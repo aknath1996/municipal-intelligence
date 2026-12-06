@@ -6,7 +6,7 @@ import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
 import { formatDate } from "@/lib/format";
 import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { SAMPLE_LEADS } from "@/lib/sample-data";
-import { getPublicStats, PublicStats } from "@/server/public-stats";
+import { getPublicCoverage, getPublicStats, PublicCity, PublicStats } from "@/server/public-stats";
 
 // Live, aggregate-only numbers; refreshed at most hourly.
 export const revalidate = 3600;
@@ -20,7 +20,7 @@ const STEPS = [
   },
   {
     title: "We watch the public records daily",
-    body: "City of Dallas building permits and Texas TDLR project registrations, matched by address every morning.",
+    body: "City building permits and Texas TDLR project registrations across Dallas–Fort Worth, matched by address every morning.",
   },
   {
     title: "Work the jobs still open for you",
@@ -32,12 +32,12 @@ const BENEFITS = [
   {
     icon: Clock,
     title: "Get there before the competition",
-    body: "See jobs when the building permit or state registration is filed, before a trade permit exists. In Dallas, electrical permits usually follow within 17 days, plumbing 22 and HVAC 26.",
+    body: "See jobs when the building permit or state registration is filed, before a trade permit exists. Each lead shows how long that trade's permit usually takes in its city, measured from real filings.",
   },
   {
     icon: FileSearch,
     title: "Proof on every lead",
-    body: "Every job links to the City of Dallas or TDLR record it came from. No guesswork, no recycled lists.",
+    body: "Every job links to the city or TDLR record it came from. No guesswork, no recycled lists.",
   },
   {
     icon: MapPinned,
@@ -47,17 +47,23 @@ const BENEFITS = [
 ];
 
 const PLAN_FEATURES = [
-  "Every open Dallas commercial job for your trades",
+  "Every open commercial job for your trades in every city we cover",
+  "New DFW cities included at no extra cost as we add them",
   "Daily updates from city permits and state registrations",
   "Bid-window timer, map and lead inbox",
   "Evidence links to the public record on every lead",
   "Your whole team on one company account",
 ];
 
-const FAQ = [
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+const faq = (cities: string[]) => [
   {
     q: "Where does the data come from?",
-    a: "Public records: City of Dallas building permits (Dallas OpenData) and Texas Department of Licensing and Regulation (TDLR) project registrations. We match them by address and flag jobs where no permit for your trade has been filed yet.",
+    a: "Public records: city building permits from each city's official open-data feed, and Texas Department of Licensing and Regulation (TDLR) project registrations. We match them by address and flag jobs where no permit for your trade has been filed yet.",
   },
   {
     q: "Is this allowed?",
@@ -69,7 +75,9 @@ const FAQ = [
   },
   {
     q: "Which trades and areas do you cover?",
-    a: "Commercial HVAC, electrical and plumbing jobs in the City of Dallas, for projects of $100K+ or 2,500+ sq ft. More cities are coming.",
+    a: `Commercial HVAC, electrical and plumbing jobs in ${
+      cities.length ? joinNames(cities) : "Dallas–Fort Worth"
+    }, for projects of $100K+ or 2,500+ sq ft. We add DFW cities as their public permit data allows, and they're included in your plan.`,
   },
   {
     q: "Do I need a credit card for the trial?",
@@ -103,9 +111,9 @@ function Reassurance({ center = true }: { center?: boolean }) {
   );
 }
 
-function LiveStats({ stats }: { stats: PublicStats }) {
+function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCity[] }) {
   const items = [
-    { value: stats.openJobs.toLocaleString(), label: "open Dallas jobs right now" },
+    { value: stats.openJobs.toLocaleString(), label: "open DFW jobs right now" },
     { value: stats.newThisWeek.toLocaleString(), label: "new in the last 7 days" },
     { value: compactUsd(stats.statedValueUsd), label: "in stated project value" },
   ];
@@ -119,6 +127,20 @@ function LiveStats({ stats }: { stats: PublicStats }) {
           </div>
         ))}
       </dl>
+      {coverage.length > 0 && (
+        <ul aria-label="Cities covered" className="mt-5 flex flex-wrap justify-center gap-2">
+          {coverage.map((c) => (
+            <li
+              key={c.jurisdiction}
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
+            >
+              <MapPinned aria-hidden className="h-3.5 w-3.5 text-primary-600" />
+              <span className="font-medium">{c.name}</span>
+              <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} open</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="mt-4 text-center text-xs text-slate-500">
         HVAC {stats.hvacJobs.toLocaleString()} · Electrical {stats.electricalJobs.toLocaleString()} · Plumbing{" "}
         {stats.plumbingJobs.toLocaleString()} open jobs · Updated daily from public records
@@ -129,20 +151,21 @@ function LiveStats({ stats }: { stats: PublicStats }) {
 }
 
 export default async function HomePage() {
-  const stats = await getPublicStats();
+  const [stats, coverage] = await Promise.all([getPublicStats(), getPublicCoverage()]);
+  const FAQ = faq(coverage.map((c) => c.name));
 
   return (
     <AppShell showBanner={false}>
       {/* Hero */}
       <section className="pb-4 pt-6 text-center sm:pt-12">
         <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-sm font-medium text-primary-800 ring-1 ring-primary-200">
-          <Zap aria-hidden className="h-4 w-4" /> For Dallas HVAC, electrical and plumbing contractors
+          <Zap aria-hidden className="h-4 w-4" /> For Dallas–Fort Worth HVAC, electrical and plumbing contractors
         </p>
         <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
           Find commercial jobs that still need your trade
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
-          We match Dallas building permits with state project registrations and flag every job where no HVAC,
+          We match DFW city building permits with state project registrations and flag every job where no HVAC,
           electrical or plumbing permit is filed yet, so you can bid before your competitors know it exists.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -156,7 +179,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {stats && stats.openJobs > 0 && <LiveStats stats={stats} />}
+      {stats && stats.openJobs > 0 && <LiveStats stats={stats} coverage={coverage} />}
 
       {/* Product proof */}
       <section id="sample" aria-labelledby="sample-title" className="scroll-mt-20 space-y-3 pt-6">
@@ -202,7 +225,7 @@ export default async function HomePage() {
           One simple plan
         </h2>
         <div className="mx-auto max-w-md rounded-2xl border-2 border-primary-600 bg-white p-6 shadow-sm sm:p-8">
-          <p className="text-center text-sm font-semibold uppercase tracking-wide text-primary-700">MinLane Dallas</p>
+          <p className="text-center text-sm font-semibold uppercase tracking-wide text-primary-700">MinLane DFW</p>
           <p className="mt-2 text-center">
             <span className="text-5xl font-bold tabular-nums text-slate-900">${PRICE_MONTHLY_USD}</span>
             <span className="text-slate-600"> / month</span>
@@ -254,8 +277,8 @@ export default async function HomePage() {
         <h2 className="text-2xl font-bold sm:text-3xl">Your next job is already on file</h2>
         <p className="mx-auto mt-2 max-w-xl text-primary-100">
           {stats && stats.openJobs > 0
-            ? `${stats.openJobs.toLocaleString()} Dallas commercial jobs are open for HVAC, electrical or plumbing right now.`
-            : "Dallas commercial jobs are open for HVAC, electrical and plumbing right now."}
+            ? `${stats.openJobs.toLocaleString()} DFW commercial jobs are open for HVAC, electrical or plumbing right now.`
+            : "DFW commercial jobs are open for HVAC, electrical and plumbing right now."}
         </p>
         <div className="mt-6 flex justify-center">
           <TrialCta tone="light" />

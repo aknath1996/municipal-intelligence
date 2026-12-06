@@ -31,7 +31,16 @@ export const STAGE_DESCRIPTIONS: Record<LeadStage, string> = {
 export const SOURCE_LABELS = {
   DALLAS_OPENDATA: "City of Dallas permit",
   TDLR_TABS: "TDLR state registration",
+  CITY_OPEN_DATA: "City permit",
 } as const;
+export type PermitSource = keyof typeof SOURCE_LABELS;
+
+/** "City of Fort Worth permit" for city open-data records; fixed labels otherwise. */
+export function sourceLabel(source: PermitSource, jurisdiction: string): string {
+  if (source !== "CITY_OPEN_DATA") return SOURCE_LABELS[source];
+  const city = jurisdiction.split(",")[0].trim();
+  return city ? `City of ${city} permit` : SOURCE_LABELS.CITY_OPEN_DATA;
+}
 
 /** Per-company workflow status of a job. NEW = untouched (in the inbox). */
 export const LEAD_STATUSES = ["NEW", "SAVED", "CONTACTED", "BIDDING", "WON", "LOST", "NOT_A_FIT"] as const;
@@ -76,7 +85,7 @@ export const TradeLeadSchema = z.object({
 
 export const EvidenceSchema = z.object({
   filing_id: z.string(),
-  source: z.enum(["DALLAS_OPENDATA", "TDLR_TABS"]),
+  source: z.enum(["DALLAS_OPENDATA", "TDLR_TABS", "CITY_OPEN_DATA"]),
   permit_number: z.string(),
   permit_type: z.string(),
   filed_date: z.string().nullable(),
@@ -84,6 +93,8 @@ export const EvidenceSchema = z.object({
   description: z.string().nullable(),
   source_url: z.string(),
 });
+
+export const TimingSchema = z.object({ median: z.number(), p75: z.number() });
 
 export const LeadProjectSchema = z.object({
   project_id: z.string(),
@@ -104,6 +115,8 @@ export const LeadProjectSchema = z.object({
   longitude: z.number().nullable(),
   trades: z.array(TradeLeadSchema).min(1),
   evidence: z.array(EvidenceSchema),
+  /** Measured days to each trade's permit in this city; absent where too few jobs exist yet. */
+  timing: z.record(z.enum(TRADES), TimingSchema).optional(),
 });
 
 export const LeadCountsSchema = z.object({
@@ -124,10 +137,16 @@ export const LeadPageSchema = z.object({
   total: z.number().int().min(0),
 });
 
+export const CoverageCitySchema = z.object({ jurisdiction: z.string(), name: z.string() });
+
 export const AccountSchema = z.object({
   tenant_id: z.string(),
   tenant_name: z.string(),
   trades: z.array(z.enum(TRADES)),
+  /** Cities this company gets leads for; null = all covered cities. */
+  cities: z.array(z.string()).nullable(),
+  /** Cities MinLane currently covers (live in the pipeline). */
+  coverage: z.array(CoverageCitySchema),
   min_priority: z.number().int(),
   plan_status: z.enum(["TRIALING", "ACTIVE", "PAST_DUE", "CANCELED"]),
   trial_ends_at: z.string().nullable(),
@@ -149,6 +168,8 @@ export const OnboardingSchema = z.object({
   company_name: z.string().trim().min(2, "Enter your company name").max(120),
   job_title: optionalText(80),
   trades: z.array(z.enum(TRADES)).min(1, "Pick at least one trade"),
+  /** Omitted or empty = every covered city, including ones added later. */
+  cities: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
   zip_codes: z
     .array(z.string().regex(/^\d{5}$/, "ZIP codes must be 5 digits"))
     .max(200)
@@ -167,11 +188,17 @@ export const UpdateTradesSchema = z.object({
   trades: z.array(z.enum(TRADES)).min(1, "Pick at least one trade"),
 });
 
+/** null = every covered city (including ones added later). */
+export const ServiceAreaSchema = z.object({
+  cities: z.array(z.string().trim().min(1).max(80)).min(1, "Pick at least one city").max(50).nullable(),
+});
+
 export const LeadFiltersSchema = z.object({
   view: z.enum(LEAD_VIEWS).optional(),
   q: z.string().trim().max(100).optional(),
   stage: z.enum(LEAD_STAGES).optional(),
   trade: z.enum(TRADES).optional(),
+  city: z.string().trim().min(1).max(80).optional(),
   minPriority: z.coerce.number().int().min(0).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
@@ -182,6 +209,7 @@ export type Evidence = z.infer<typeof EvidenceSchema>;
 export type LeadProject = z.infer<typeof LeadProjectSchema>;
 export type LeadPage = z.infer<typeof LeadPageSchema>;
 export type Account = z.infer<typeof AccountSchema>;
+export type CoverageCity = z.infer<typeof CoverageCitySchema>;
 export type OnboardingInput = z.input<typeof OnboardingSchema>;
 export type LeadFilters = z.infer<typeof LeadFiltersSchema>;
 export type LeadCounts = z.infer<typeof LeadCountsSchema>;

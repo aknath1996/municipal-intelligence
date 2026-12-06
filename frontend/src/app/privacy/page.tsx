@@ -38,10 +38,12 @@ export default function PrivacyPage() {
         <section>
           <h2>2. Public records in the Service</h2>
           <p>
-            Lead data comes from public government records: City of Dallas building permits and Texas Department of
+            Lead data comes from public government records: city building permits published on each covered
+            city&rsquo;s official open-data site and Texas Department of
             Licensing and Regulation (TDLR) project registrations. We focus on commercial properties and businesses. We
             deliberately do not collect the personal contact details (names, phone numbers) shown on TDLR registration
-            pages, and we keep only the business name from a permit&rsquo;s contractor field.
+            pages or property-owner names on city permits, we keep only the business name from a permit&rsquo;s
+            contractor field, and we do not store trade permits at addresses without a commercial building permit.
           </p>
           <p>
             If you believe a record about you or your business is wrong, or you want personal information removed,

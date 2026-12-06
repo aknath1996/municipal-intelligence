@@ -1,4 +1,4 @@
-import { Evidence, LeadProject, LeadStage, LeadStatus, Trade, TRADES } from "@/lib/validators";
+import { Evidence, LeadProject, LeadStage, LeadStatus, PermitSource, Trade, TRADES } from "@/lib/validators";
 
 /** Row returned by the grouped lead query in queries.ts. */
 export interface ProjectRow {
@@ -22,7 +22,7 @@ export interface ProjectRow {
 export interface FilingRow {
   filing_id: string;
   project_id: string;
-  source: "DALLAS_OPENDATA" | "TDLR_TABS";
+  source: PermitSource;
   external_permit_number: string;
   permit_type_raw: string;
   is_building_permit: boolean;
@@ -58,15 +58,19 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
   const building = sorted.filter((f) => f.is_building_permit);
   const namedTdlr = tdlr.find((f) => f.project_name);
 
-  const title =
-    namedTdlr?.project_name ??
-    (building[0] ? cleanPermitType(building[0].permit_type_raw) : null) ??
-    address;
+  // City open-data permit types are generic ("Commercial Building Permit"); their
+  // composed description ("Remodel · Office · Medical Office") says more.
+  const buildingTitle = building[0]
+    ? (building[0].source === "CITY_OPEN_DATA" && building[0].work_description) ||
+      cleanPermitType(building[0].permit_type_raw)
+    : null;
+  const title = namedTdlr?.project_name ?? buildingTitle ?? address;
 
-  const scope =
+  const description =
     tdlr.find((f) => f.work_description)?.work_description ??
     building.find((f) => f.work_description)?.work_description ??
     null;
+  const scope = description === title ? null : description;
 
   const signal =
     row.stage === "MISSING_TRADE_PERMIT"

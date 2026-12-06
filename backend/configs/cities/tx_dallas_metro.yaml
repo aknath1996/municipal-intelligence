@@ -1,13 +1,12 @@
-# Dallas Metro — Phase 1 priority config (see docs/METRO_PIVOT.md)
+# Dallas–Fort Worth config (see docs/ARCHITECTURE.md, "Multi-city design").
 #
-# COVERAGE CAVEAT: only the City of Dallas's own open-data feed is verified
-# and wired up today. "Dallas County" as a whole is ~30 separate
-# municipalities (Carrollton, Irving, Garland, Plano, Coppell, etc.), each
-# issuing its own permits. Add one entry under `permit_sources` per city
-# once that city's open-data feed (or portal) is verified — do not assume
-# this file covers the whole county yet.
+# One `permit_sources` entry per city feed. Every entry declares the
+# `jurisdiction` it covers; if any source for a city fails, that city is left
+# out of the run and keeps its existing leads. Only add a city after its
+# official feed (with separate trade permits) is verified live. Cities with no
+# usable feed are listed in ARCHITECTURE.md.
 
-metro: Dallas Metro
+metro: Dallas-Fort Worth
 state: TX
 primary_county: Dallas
 
@@ -36,6 +35,54 @@ permit_sources:
     # adapters/connectors/tdlr_tabs.py.
     options:
       location_city_id: 415  # TABS Lookup.CITIES id for "Dallas"
+      city_name: Dallas
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  # ---- Fort Worth -------------------------------------------------------
+  # Verified live 2026-12-05: City of Fort Worth "Development Permits" layer,
+  # updated daily, with separate Mechanical/Electrical/Plumbing permits, so the
+  # missing-trade-permit method works exactly as in Dallas. maxRecordCount 1000.
+  - id: tx_fort_worth_arcgis
+    connector: arcgis_permits
+    jurisdiction: "Fort Worth, TX"
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 180
+    page_size: 1000
+    options:
+      city: Fort Worth
+      layer_url: https://services5.arcgis.com/3ddLCBXe1bRt7mzj/ArcGIS/rest/services/CFW_Open_Data_Development_Permits_View/FeatureServer/0
+      dataset_page: https://data.fortworthtexas.gov/
+      fields:
+        permit_number: Permit_No
+        permit_type: Permit_Type
+        filed_date: File_Date            # epoch milliseconds
+        address_parts: [Addr_No, Direction, Street_Name, Street_Suffix, Street_Suffix_Dir]
+        zip_code: Zip_Code
+        value: JobValue                  # text, e.g. "500000.0"
+        area: SqFt                       # text; usually empty on commercial rows
+        status: Current_Status
+        status_date: Status_Date         # rows repeat per status change; newest wins
+        description_parts: [Permit_SubType, Use_Type, Specific_Use]
+      # Applications not yet tied to a real site use this placeholder street.
+      exclude_address_patterns: ["FOR REVIEW ONLY"]
+      min_area_sqft_when_value_missing: 2500
+      building_types:
+        - Commercial Building Permit
+      trade_types:
+        Mechanical: COMMERCIAL_HVAC
+        Electrical: ELECTRICAL_UPGRADE
+        Plumbing: PLUMBING
+
+  - id: tx_fort_worth_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Fort Worth, TX"
+    options:
+      location_city_id: 606  # TABS Lookup.CITIES id for "Fort Worth" (verified 2026-12-05)
+      city_name: Fort Worth
     zip_codes: null
     min_valuation_usd: 100000
     lookback_days: 90

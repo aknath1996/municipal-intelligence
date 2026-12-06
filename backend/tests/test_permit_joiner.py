@@ -143,6 +143,21 @@ def test_different_addresses_produce_separate_projects():
     }
 
 
+def test_same_address_in_two_cities_stays_two_jobs():
+    plano = _filing("1", "Building (BU) Commercial  Finish Out", is_building_permit=True, address="100 Main St")
+    frisco = plano.model_copy(update={"filing_id": "2", "external_permit_number": "2", "city": "Frisco"})
+    # A plumbing permit in Frisco must not suppress the Plano job's plumbing lead.
+    frisco_plumbing = frisco.model_copy(
+        update={"filing_id": "3", "is_building_permit": False, "trade": "PLUMBING", "permit_type_raw": "Plumbing"}
+    )
+
+    projects, leads = join_permits_into_projects([plano, frisco, frisco_plumbing], as_of=NOW)
+
+    assert sorted(p.jurisdiction for p in projects) == ["Dallas, TX", "Frisco, TX"]
+    dallas_id = next(p.project_id for p in projects if p.jurisdiction == "Dallas, TX")
+    assert "PLUMBING" in {lead.trade for lead in leads if lead.project_id == dallas_id}
+
+
 def test_higher_valuation_and_fresher_permit_scores_higher():
     fresh_filings = [
         _filing(
@@ -262,3 +277,20 @@ def test_missing_value_ranks_by_size_and_summary_states_size():
     unsized_lead = next(lead for key, lead in by_address.items() if key.startswith("999"))
     assert sized_lead.priority_score > unsized_lead.priority_score
     assert sized_lead.estimated_scope_summary.startswith("12,000 sq ft Commercial Alteration")
+
+
+def test_trade_timing_is_per_city_and_needs_enough_samples():
+    from municipal_intel.persistence.repository import compute_trade_timing
+
+    start = NOW - timedelta(days=100)
+    rows = []
+    for i in range(5):  # Dallas: plumbing 10, 20, 30, 40, 50 days after the building permit
+        rows.append(("Dallas, TX", f"d{i}", None, True, start))
+        rows.append(("Dallas, TX", f"d{i}", "PLUMBING", False, start + timedelta(days=10 * (i + 1))))
+        rows.append(("Dallas, TX", f"d{i}", "PLUMBING", False, start - timedelta(days=5)))  # before: ignored
+    rows.append(("Plano, TX", "p0", None, True, start))
+    rows.append(("Plano, TX", "p0", "PLUMBING", False, start + timedelta(days=3)))
+
+    timing = compute_trade_timing(rows, min_samples=5)
+
+    assert timing == {("Dallas, TX", "PLUMBING"): (30.0, 40.0, 5)}

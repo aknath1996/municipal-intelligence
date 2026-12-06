@@ -11,9 +11,9 @@ export function priorityLabel(score: number): "Hot" | "Strong" | "Possible" | "L
 }
 
 /**
- * Days from a City of Dallas base building permit to that trade's first
- * permit at the same address. Measured 2026-12-05 from 604 Dallas jobs
- * (Jun-Dec 2026; n = 197-279 per trade). Refresh as data accumulates.
+ * Fallback when a city has too few jobs for its own measurement (the
+ * pipeline stores per-city numbers in trade_permit_timing). Measured
+ * 2026-12-05 from 604 City of Dallas jobs (n = 197-279 per trade).
  */
 export const TRADE_PERMIT_TIMING: Record<Trade, { median: number; p75: number }> = {
   ELECTRICAL_UPGRADE: { median: 17, p75: 42 },
@@ -55,7 +55,7 @@ export function bidWindow(project: LeadProject, now: Date = new Date()): BidWind
   }
 
   const soonest = [...project.trades]
-    .map((t) => ({ trade: t.trade, ...TRADE_PERMIT_TIMING[t.trade] }))
+    .map((t) => ({ trade: t.trade, ...(project.timing?.[t.trade] ?? TRADE_PERMIT_TIMING[t.trade]) }))
     .sort((a, b) => a.median - b.median)[0];
   if (day === null || !soonest) {
     return { day, tone: "open", headline: "Trade permit not filed", detail: "", progress: null };

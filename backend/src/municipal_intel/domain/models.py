@@ -185,6 +185,8 @@ class PermitSourceSystem(str, Enum):
     """Upstream system a PermitFiling was ingested from."""
     DALLAS_OPENDATA = "DALLAS_OPENDATA"
     TDLR_TABS = "TDLR_TABS"
+    # Any other city's own open-data permit layer (city is on the filing).
+    CITY_OPEN_DATA = "CITY_OPEN_DATA"
 
 
 class LeadStage(str, Enum):

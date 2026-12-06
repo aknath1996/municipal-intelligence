@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { List, Map as MapIcon, Search, Undo2 } from "lucide-react";
-import { useAccount, useLeadCounts, useLeadPages, useSetStatus, useUpdateTrades } from "@/lib/hooks";
+import { useAccount, useLeadCounts, useLeadPages, useSetServiceArea, useSetStatus, useUpdateTrades } from "@/lib/hooks";
 import {
   Account,
   LEAD_STAGES,
@@ -18,6 +18,7 @@ import {
   Trade,
   VIEW_LABELS,
 } from "@/lib/validators";
+import { CityPicker, cityListLabel } from "./city-picker";
 import { LeadCard } from "./lead-card";
 import { LeadMap } from "./lead-map";
 import { LicenseBadge } from "./onboarding";
@@ -54,6 +55,7 @@ export function LeadsWorkspace() {
   const [debounced, setDebounced] = useState("");
   const [stage, setStage] = useState<LeadStage | "">("");
   const [trade, setTrade] = useState<Trade | "">("");
+  const [city, setCity] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
 
@@ -69,7 +71,13 @@ export function LeadsWorkspace() {
   }, [toast]);
 
   const pages = useLeadPages(
-    { view, q: debounced || undefined, stage: stage || undefined, trade: trade || undefined },
+    {
+      view,
+      q: debounced || undefined,
+      stage: stage || undefined,
+      trade: trade || undefined,
+      city: city || undefined,
+    },
     ready
   );
   const leads = useMemo(() => pages.data?.pages.flatMap((p) => p.projects) ?? [], [pages.data]);
@@ -86,11 +94,14 @@ export function LeadsWorkspace() {
 
   const selected = leads.find((l) => l.project_id === selectedId) ?? null;
   const unmapped = leads.filter((l) => l.latitude === null).length;
+  const { coverage, cities } = account.data;
+  const cityOptions = cities === null ? coverage : coverage.filter((c) => cities.includes(c.jurisdiction));
+  const showCity = cityOptions.length > 1;
 
   return (
     <div className="space-y-5">
       <AccountStrip account={account.data} />
-      <TradesBar trades={account.data.trades} tenantName={account.data.tenant_name} />
+      <PreferencesBar account={account.data} />
 
       <div role="tablist" aria-label="Lead status" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {LEAD_VIEWS.map((v) => {
@@ -127,7 +138,9 @@ export function LeadsWorkspace() {
       <form
         role="search"
         onSubmit={(e) => e.preventDefault()}
-        className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end"
+        className={`grid gap-3 sm:items-end ${
+          showCity ? "sm:grid-cols-[2fr_1fr_1fr_1fr_auto]" : "sm:grid-cols-[2fr_1fr_1fr_auto]"
+        }`}
       >
         <div>
           <label htmlFor="q" className="mb-1 block text-xs font-medium text-slate-600">
@@ -171,6 +184,21 @@ export function LeadsWorkspace() {
             ))}
           </select>
         </div>
+        {showCity && (
+          <div>
+            <label htmlFor="city" className="mb-1 block text-xs font-medium text-slate-600">
+              City
+            </label>
+            <select id="city" value={city} onChange={(e) => setCity(e.target.value)} className={fieldClass}>
+              <option value="">All my cities</option>
+              {cityOptions.map((c) => (
+                <option key={c.jurisdiction} value={c.jurisdiction}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex rounded-lg border border-slate-300 bg-white p-0.5" role="group" aria-label="Display">
           {(["list", "map"] as const).map((m) => (
             <button
@@ -302,11 +330,32 @@ function AccountStrip({ account }: { account: Account }) {
   );
 }
 
-function TradesBar({ trades, tenantName }: { trades: Trade[]; tenantName: string }) {
-  const save = useUpdateTrades();
+function PreferencesBar({ account }: { account: Account }) {
+  const { trades, tenant_name: tenantName, coverage, cities } = account;
+  const saveTrades = useUpdateTrades();
+  const saveCities = useSetServiceArea();
   const [draft, setDraft] = useState<Trade[] | null>(null);
-  const editing = draft !== null || trades.length === 0;
+  const [cityDraft, setCityDraft] = useState<string[] | null | undefined>(undefined);
+  const editing = draft !== null || cityDraft !== undefined || trades.length === 0;
   const picked = draft ?? trades;
+  const pickedCities = cityDraft === undefined ? cities : cityDraft;
+  const busy = saveTrades.isPending || saveCities.isPending;
+  const error = saveTrades.error ?? saveCities.error;
+
+  const close = () => {
+    setDraft(null);
+    setCityDraft(undefined);
+  };
+  const save = async () => {
+    const sameCities = JSON.stringify([...(pickedCities ?? [])].sort()) === JSON.stringify([...(cities ?? [])].sort());
+    try {
+      if (picked.join() !== trades.join()) await saveTrades.mutateAsync(picked);
+      if (!sameCities) await saveCities.mutateAsync(pickedCities);
+      close();
+    } catch {
+      // Shown below via the mutation's error state.
+    }
+  };
 
   if (!editing) {
     return (
@@ -319,27 +368,33 @@ function TradesBar({ trades, tenantName }: { trades: Trade[]; tenantName: string
             </li>
           ))}
         </ul>
+        {coverage.length > 1 && (
+          <span className="text-sm text-slate-600">in {cityListLabel(coverage, cities)}</span>
+        )}
         <button
           type="button"
           onClick={() => setDraft(trades)}
           className="ml-auto rounded text-sm font-medium text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
         >
-          Edit trades
+          Edit
         </button>
       </div>
     );
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-      <TradePicker selected={picked} onChange={setDraft} disabled={save.isPending} />
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-slate-500">Saved to your company account; your daily digest uses the same trades.</p>
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <TradePicker selected={picked} onChange={setDraft} disabled={busy} />
+      {coverage.length > 1 && (
+        <CityPicker coverage={coverage} selected={pickedCities} onChange={setCityDraft} disabled={busy} />
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-slate-500">Saved to your company account; your daily digest uses the same settings.</p>
         <div className="flex gap-2">
           {trades.length > 0 && (
             <button
               type="button"
-              onClick={() => setDraft(null)}
+              onClick={close}
               className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
               Cancel
@@ -347,17 +402,17 @@ function TradesBar({ trades, tenantName }: { trades: Trade[]; tenantName: string
           )}
           <button
             type="button"
-            onClick={() => save.mutate(picked, { onSuccess: () => setDraft(null) })}
-            disabled={picked.length === 0 || save.isPending}
+            onClick={save}
+            disabled={picked.length === 0 || busy}
             className="rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
           >
-            {save.isPending ? "Saving…" : "Save"}
+            {busy ? "Saving…" : "Save"}
           </button>
         </div>
       </div>
-      {save.error && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {save.error instanceof Error ? save.error.message : "Could not save your trades."}
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error instanceof Error ? error.message : "Could not save your settings."}
         </p>
       )}
     </section>

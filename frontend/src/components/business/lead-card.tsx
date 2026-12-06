@@ -5,7 +5,7 @@ import { Ban, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbo
 import {
   LeadProject,
   LeadStatus,
-  SOURCE_LABELS,
+  sourceLabel,
   STAGE_DESCRIPTIONS,
   STAGE_LABELS,
   STATUS_LABELS,
@@ -213,7 +213,7 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
                     <div className="min-w-0">
                       <p className="font-medium text-slate-900">{e.permit_type}</p>
                       <p className="text-xs text-slate-500">
-                        {SOURCE_LABELS[e.source]} · <span className="font-mono">{e.permit_number}</span>
+                        {sourceLabel(e.source, lead.jurisdiction)} · <span className="font-mono">{e.permit_number}</span>
                         {e.status && ` · ${e.status}`}
                       </p>
                     </div>
@@ -237,7 +237,7 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
                 ))}
               </ol>
               <p className="mt-2 text-xs text-slate-500">
-                From public records; may be incomplete or out of date. Not affiliated with the City of Dallas or TDLR.
+                From public records; may be incomplete or out of date. Not affiliated with any city or TDLR.
                 Verify before you bid.
               </p>
             </section>

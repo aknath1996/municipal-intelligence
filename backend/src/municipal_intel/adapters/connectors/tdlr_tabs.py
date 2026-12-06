@@ -127,6 +127,7 @@ class TdlrTabsConnector:
         client: Optional[httpx.Client] = None,
         page_size: int = 100,
         location_city_id: int = DALLAS_CITY_ID,
+        city_name: str = "Dallas",
         detail_cache: Optional[dict[str, dict]] = None,
     ):
         if page_size < 1:
@@ -136,6 +137,9 @@ class TdlrTabsConnector:
         self._owns_client = client is None
         self.page_size = page_size
         self.location_city_id = location_city_id
+        # The search is filtered to this city, so every row belongs to it; the
+        # detail page's free-text city can be spelled differently ("FT WORTH").
+        self.city_name = city_name
         # project_number -> previously parsed detail; registrations' locations don't change,
         # so only new registrations cost a detail-page request.
         self.detail_cache = detail_cache or {}
@@ -244,7 +248,7 @@ class TdlrTabsConnector:
                     filed_date=created,
                     raw_street_address=detail["street"],
                     normalized_address_key=normalized,
-                    city=detail["city"] or "Dallas",
+                    city=self.city_name,
                     state=detail["state"] or "TX",
                     zip_code=detail["zip_code"],
                     valuation_usd=cost,

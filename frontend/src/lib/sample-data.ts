@@ -1,4 +1,9 @@
-import { LeadProject } from "./validators";
+import { CoverageCity, LeadProject } from "./validators";
+
+export const SAMPLE_COVERAGE: CoverageCity[] = [
+  { jurisdiction: "Dallas, TX", name: "Dallas" },
+  { jurisdiction: "Fort Worth, TX", name: "Fort Worth" },
+];
 
 /**
  * SAMPLE DATA ONLY. Fictional leads used for the landing page and for running

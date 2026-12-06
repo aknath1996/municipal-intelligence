@@ -49,6 +49,18 @@ export function useUpdateTrades() {
   });
 }
 
+/** Saves which cities the company covers (null = all); leads are re-linked on the server. */
+export function useSetServiceArea() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (cities: string[] | null) => apiClient.setServiceArea(cities),
+    onSuccess: (account) => {
+      client.setQueryData(["account"], account);
+      return client.invalidateQueries({ queryKey: ["leads"] });
+    },
+  });
+}
+
 /** Moves a job between inbox tabs; lists and tab counts refresh afterwards. */
 export function useSetStatus() {
   const client = useQueryClient();

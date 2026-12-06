@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ALERT_THRESHOLD, bidWindow, isNew, priorityLabel, whyItMatters } from "./priority";
 import { filterSampleLeads, SampleGateway } from "./api-client";
 import { SAMPLE_LEADS } from "./sample-data";
-import { LeadFiltersSchema, LeadProjectSchema, OnboardingSchema } from "./validators";
+import { LeadFiltersSchema, LeadProjectSchema, OnboardingSchema, sourceLabel } from "./validators";
 import { normalizeLicenseNumber, selectLicense } from "../server/license-rules";
 import {
   assembleProject,
@@ -70,6 +70,22 @@ describe("assembleProject", () => {
     ]);
     assert.equal(withPermit.title, "Commercial Finish Out");
     assert.equal(assembleProject(row(), []).title, "100 MAIN ST");
+  });
+
+  it("titles city open-data jobs by their description and labels the city's record", () => {
+    const fw = assembleProject(row({ jurisdiction: "Fort Worth, TX" }), [
+      filing({
+        filing_id: "b",
+        source: "CITY_OPEN_DATA",
+        is_building_permit: true,
+        permit_type_raw: "Commercial Building Permit",
+        work_description: "Remodel · Office · Medical Office or Clinic",
+      }),
+    ]);
+    assert.equal(fw.title, "Remodel · Office · Medical Office or Clinic");
+    assert.equal(fw.scope, null);
+    assert.equal(sourceLabel(fw.evidence[0].source, fw.jurisdiction), "City of Fort Worth permit");
+    assert.equal(sourceLabel("DALLAS_OPENDATA", "Dallas, TX"), "City of Dallas permit");
   });
 
   it("uses the building permit date for missing-permit leads and the registration date for early leads", () => {
@@ -176,6 +192,16 @@ describe("bid window", () => {
     const late = bidWindow(lead("MISSING_TRADE_PERMIT", 60), NOW);
     assert.equal(late.tone, "late");
     assert.equal(late.progress, 1);
+  });
+
+  it("uses the job's own city timing when measured (Fort Worth is slower than Dallas)", () => {
+    const fortWorth = {
+      ...lead("MISSING_TRADE_PERMIT", 30),
+      timing: { PLUMBING: { median: 46, p75: 70 }, COMMERCIAL_HVAC: { median: 72, p75: 86 } },
+    };
+    const w = bidWindow(fortWorth, NOW);
+    assert.equal(w.tone, "open");
+    assert.match(w.detail, /usually filed by day 46/);
   });
 
   it("marks state registrations as the earliest stage without a bar", () => {

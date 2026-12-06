@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from municipal_intel.adapters.geocoding.census import AddressInput
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem, Project, TradeLead
 from municipal_intel.persistence.tables import (
+    CoverageAreaTable,
     PermitFilingTable,
     ProjectTable,
     TenantMembershipTable,
@@ -24,9 +25,50 @@ from municipal_intel.persistence.tables import (
     TenantTable,
     TenantTradeLeadTable,
     TradeLeadTable,
+    TradePermitTimingTable,
 )
 
 _UPSERT_CHUNK_SIZE = 500
+WATCHED_TIMING_TRADES = ("COMMERCIAL_HVAC", "ELECTRICAL_UPGRADE", "PLUMBING")
+
+
+def _percentile(sorted_values: list[float], fraction: float) -> float:
+    """Linear-interpolated percentile (same method as Postgres percentile_cont)."""
+    position = (len(sorted_values) - 1) * fraction
+    low = int(position)
+    high = min(low + 1, len(sorted_values) - 1)
+    return sorted_values[low] + (sorted_values[high] - sorted_values[low]) * (position - low)
+
+
+def compute_trade_timing(rows, min_samples: int) -> dict[tuple[str, str], tuple[float, float, int]]:
+    """rows: (jurisdiction, project_id, trade, is_building_permit, filed_date) -> {(city, trade): (median, p75, n)}."""
+    first_building: dict[str, datetime] = {}
+    city_of: dict[str, str] = {}
+    for jurisdiction, project_id, _trade, is_building, filed in rows:
+        city_of[project_id] = jurisdiction
+        if is_building and (project_id not in first_building or filed < first_building[project_id]):
+            first_building[project_id] = filed
+
+    first_trade: dict[tuple[str, str], datetime] = {}
+    for _jurisdiction, project_id, trade, _is_building, filed in rows:
+        start = first_building.get(project_id)
+        if trade not in WATCHED_TIMING_TRADES or start is None or filed < start:
+            continue
+        key = (project_id, trade)
+        if key not in first_trade or filed < first_trade[key]:
+            first_trade[key] = filed
+
+    gaps: dict[tuple[str, str], list[float]] = {}
+    for (project_id, trade), filed in first_trade.items():
+        days = (filed - first_building[project_id]).total_seconds() / 86400
+        gaps.setdefault((city_of[project_id], trade), []).append(days)
+
+    result = {}
+    for key, values in gaps.items():
+        if len(values) >= min_samples:
+            values.sort()
+            result[key] = (round(_percentile(values, 0.5), 1), round(_percentile(values, 0.75), 1), len(values))
+    return result
 
 
 def _bulk_upsert(session: Session, table: type, key: str, rows: list[dict]) -> None:
@@ -232,6 +274,7 @@ class MetroRepository:
                     TradeLeadTable.trade,
                     TradeLeadTable.priority_score,
                     ProjectTable.zip_code,
+                    ProjectTable.jurisdiction,
                 )
                 .join(ProjectTable)
                 .filter(TradeLeadTable.is_active.is_(True))
@@ -248,12 +291,14 @@ class MetroRepository:
             for subscription in subscriptions:
                 trades = set(json.loads(subscription.trades))
                 zips = set(json.loads(subscription.zip_codes)) if subscription.zip_codes else None
+                cities = set(json.loads(subscription.jurisdictions)) if subscription.jurisdictions else None
                 desired = {
                     lead.lead_id
                     for lead in leads
                     if lead.trade in trades
                     and lead.priority_score >= subscription.min_priority
                     and (zips is None or lead.zip_code in zips)
+                    and (cities is None or lead.jurisdiction in cities)
                 }
                 existing = {
                     lead_id
@@ -285,6 +330,55 @@ class MetroRepository:
 
             session.commit()
             return assigned
+
+    def upsert_coverage(self, areas: list[dict], ingested_at: Optional[datetime] = None) -> None:
+        """Record the cities we cover ({jurisdiction, display_name, metro}) and when they last updated."""
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            for area in areas:
+                row = session.get(CoverageAreaTable, area["jurisdiction"])
+                if row is None:
+                    row = CoverageAreaTable(jurisdiction=area["jurisdiction"])
+                    session.add(row)
+                row.display_name = area["display_name"]
+                row.metro = area["metro"]
+                row.is_live = True
+                row.updated_at = now
+                if ingested_at is not None:
+                    row.last_ingested_at = ingested_at
+            session.commit()
+
+    def recompute_trade_timing(self, min_samples: int = 20) -> dict[tuple[str, str], tuple[float, float, int]]:
+        """
+        Per city and trade, days from the first base building permit at an
+        address to that trade's first permit on or after it. Stored only where
+        at least `min_samples` jobs exist, so small cities never show a
+        number based on a handful of cases.
+        """
+        with self._session_factory() as session:
+            rows = (
+                session.query(
+                    ProjectTable.jurisdiction,
+                    PermitFilingTable.project_id,
+                    PermitFilingTable.trade,
+                    PermitFilingTable.is_building_permit,
+                    PermitFilingTable.filed_date,
+                )
+                .join(ProjectTable, ProjectTable.project_id == PermitFilingTable.project_id)
+                .filter(PermitFilingTable.filed_date.is_not(None))
+                .all()
+            )
+            timings = compute_trade_timing(rows, min_samples)
+            now = datetime.now(timezone.utc)
+            for (jurisdiction, trade), (median, p75, n) in timings.items():
+                session.merge(
+                    TradePermitTimingTable(
+                        jurisdiction=jurisdiction, trade=trade, median_days=median,
+                        p75_days=p75, sample_size=n, computed_at=now,
+                    )
+                )
+            session.commit()
+            return timings
 
     def projects_needing_geocode(self, limit: int = 5000) -> list[AddressInput]:
         """Projects with active leads that have never been sent to the geocoder."""

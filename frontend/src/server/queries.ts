@@ -2,10 +2,12 @@ import "server-only";
 import { PoolClient } from "pg";
 import {
   Account,
+  CoverageCity,
   LEAD_VIEWS,
   LeadCounts,
   LeadFilters,
   LeadPage,
+  LeadProject,
   LeadStatus,
   Trade,
   TRADES,
@@ -18,6 +20,8 @@ interface TenantRow {
   tenant_id: string;
   name: string;
   trades: string | null;
+  jurisdictions: string | null;
+  zip_codes: string | null;
   min_priority: number | null;
   plan_status: Account["plan_status"];
   trial_ends_at: Date | null;
@@ -32,7 +36,8 @@ interface TenantRow {
 /** First tenant the user belongs to; RLS hides every other tenant. */
 export async function getAccount(db: PoolClient): Promise<Account> {
   const { rows } = await db.query<TenantRow>(
-    `SELECT t.tenant_id::text, t.name, s.trades, s.min_priority, t.plan_status, t.trial_ends_at,
+    `SELECT t.tenant_id::text, t.name, s.trades, s.jurisdictions, s.zip_codes, s.min_priority,
+            t.plan_status, t.trial_ends_at,
             municipal_tenant_has_lead_access(t.tenant_id) AS has_access,
             t.license_number, t.license_type, t.license_business_name, t.license_expires_on,
             t.license_verified_at
@@ -53,6 +58,8 @@ export async function getAccount(db: PoolClient): Promise<Account> {
     tenant_id: tenant.tenant_id,
     tenant_name: tenant.name,
     trades,
+    cities: parseStringList(tenant.jurisdictions),
+    coverage: await getCoverage(db),
     min_priority: tenant.min_priority ?? 0,
     plan_status: tenant.plan_status,
     trial_ends_at: tenant.trial_ends_at?.toISOString() ?? null,
@@ -67,6 +74,42 @@ export async function getAccount(db: PoolClient): Promise<Account> {
           }
         : null,
   };
+}
+
+/** JSON text list column; null/invalid/empty = no restriction. */
+function parseStringList(raw: string | null): string[] | null {
+  if (!raw) return null;
+  const parsed: unknown = JSON.parse(raw);
+  const list = Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  return list.length ? list : null;
+}
+
+/** Cities MinLane covers right now (coverage_areas is readable by every signed-in user). */
+export async function getCoverage(db: PoolClient): Promise<CoverageCity[]> {
+  const { rows } = await db.query<CoverageCity>(
+    `SELECT jurisdiction, display_name AS name
+       FROM coverage_areas
+      WHERE is_live
+      ORDER BY display_name`
+  );
+  return rows;
+}
+
+/** Sets which cities the company gets leads for (null = all) and re-assigns its leads. */
+export async function setServiceArea(db: PoolClient, tenantId: string, cities: string[] | null): Promise<void> {
+  try {
+    // Keep the ZIP filter as it is; this call only changes cities.
+    await db.query(
+      `SELECT municipal_set_my_service_area(
+                $1::uuid, $2::text[],
+                (SELECT array(SELECT json_array_elements_text(zip_codes::json))
+                   FROM tenant_subscriptions WHERE tenant_id = $1::uuid AND zip_codes IS NOT NULL))`,
+      [tenantId, cities]
+    );
+  } catch (err) {
+    if (pgCode(err) === "22023") throw new ApiError(400, "INVALID_INPUT", (err as Error).message);
+    throw err;
+  }
 }
 
 /** Lead endpoints call this; RLS enforces the same rule in the database. */
@@ -87,6 +130,7 @@ export async function createCompany(
   input: {
     company_name: string;
     trades: Trade[];
+    cities?: string[];
     zip_codes?: string[];
     company_phone?: string;
     website?: string;
@@ -107,7 +151,9 @@ export async function createCompany(
         termsVersion,
       ]
     );
-    return rows[0].id;
+    const tenantId = rows[0].id;
+    if (input.cities?.length) await setServiceArea(db, tenantId, input.cities);
+    return tenantId;
   } catch (err) {
     if (pgCode(err) === "23505") throw new ApiError(409, "CONFLICT", (err as Error).message);
     if (pgCode(err) === "22023") throw new ApiError(400, "INVALID_INPUT", (err as Error).message);
@@ -178,6 +224,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
              OR EXISTS (SELECT 1 FROM permits_and_filings f
                          WHERE f.project_id = p.project_id
                            AND (f.project_name ILIKE $5 OR f.external_permit_number ILIKE $5)))
+        AND ($10::text IS NULL OR p.jurisdiction = $10)
       ORDER BY g.priority DESC, p.latest_valuation_usd DESC NULLS LAST, g.project_id
       LIMIT $6 OFFSET $7`,
     [
@@ -190,10 +237,13 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       offset,
       statuses,
       openOnly,
+      f.city ?? null,
     ]
   );
 
   if (rows.length === 0) return { projects: [], total: 0 };
+
+  const timingByCity = await getTiming(db, [...new Set(rows.map((r) => r.jurisdiction))]);
 
   const { rows: filings } = await db.query<FilingRow>(
     `SELECT filing_id, project_id, source, external_permit_number, permit_type_raw,
@@ -208,9 +258,32 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
   }
 
   return {
-    projects: rows.map((r) => assembleProject(r, byProject.get(r.project_id) ?? [])),
+    projects: rows.map((r) => {
+      const project = assembleProject(r, byProject.get(r.project_id) ?? []);
+      const timing = timingByCity.get(r.jurisdiction);
+      return timing ? { ...project, timing } : project;
+    }),
     total: Number(rows[0].total),
   };
+}
+
+type CityTiming = NonNullable<LeadProject["timing"]>;
+
+/** Bid-window timings the pipeline measured per city (trade_permit_timing). */
+async function getTiming(db: PoolClient, cities: string[]): Promise<Map<string, CityTiming>> {
+  const { rows } = await db.query<{ jurisdiction: string; trade: Trade; median: string; p75: string }>(
+    `SELECT jurisdiction, trade, median_days AS median, p75_days AS p75
+       FROM trade_permit_timing
+      WHERE jurisdiction = ANY($1::text[])`,
+    [cities]
+  );
+  const byCity = new Map<string, CityTiming>();
+  for (const r of rows) {
+    const timing = byCity.get(r.jurisdiction) ?? {};
+    timing[r.trade] = { median: Math.round(Number(r.median)), p75: Math.round(Number(r.p75)) };
+    byCity.set(r.jurisdiction, timing);
+  }
+  return byCity;
 }
 
 export async function updateTrades(db: PoolClient, tenantId: string, trades: Trade[]): Promise<void> {

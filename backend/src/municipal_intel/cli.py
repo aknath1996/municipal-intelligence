@@ -10,7 +10,7 @@ here yet — see docs/METRO_PIVOT.md.
 """
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -18,6 +18,7 @@ import typer
 import yaml
 from dotenv import load_dotenv
 
+from municipal_intel.adapters.connectors.arcgis_permits import ArcGisPermitConnector
 from municipal_intel.adapters.connectors.dallas_opendata import DallasOpenDataConnector
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
 from municipal_intel.adapters.geocoding.census import CensusGeocoder
@@ -34,6 +35,7 @@ CONFIGS_DIR = Path(__file__).resolve().parents[2] / "configs" / "cities"
 _CONNECTORS = {
     "dallas_opendata": DallasOpenDataConnector,
     "tdlr_tabs": TdlrTabsConnector,
+    "arcgis_permits": ArcGisPermitConnector,
 }
 
 
@@ -50,12 +52,19 @@ def run_metro(
     config_name: str = typer.Argument(..., help="Config file stem under configs/cities/, e.g. tx_dallas_metro"),
     database_url: str | None = typer.Option(None, help="Overrides INGEST_DATABASE_URL env var"),
 ) -> None:
-    """Fetch metro sources and persist global data using the restricted ingestion role."""
+    """Fetch metro sources and persist global data using the restricted ingestion role.
+
+    Each source declares the city it covers. If any source for a city fails,
+    that whole city is left out of this run, so its existing leads stay as they
+    were instead of being judged on half the data. Other cities still update.
+    """
     config = _load_metro_config(config_name)
     load_dotenv(BACKEND_ROOT / ".env")
     engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
     repo = MetroRepository(create_session_factory(engine))
-    all_filings = []
+    fetched: list[tuple[str, list]] = []
+    failed_cities: set[str] = set()
+    attempted_cities: set[str] = set()
 
     for source in config.get("permit_sources", []):
         connector_name = source["connector"]
@@ -67,28 +76,38 @@ def run_metro(
             typer.echo(f"  skip {source['id']}: marked NOT_VERIFIED in config")
             continue
 
+        city = source["jurisdiction"]
+        attempted_cities.add(city)
         since = date.today() - timedelta(days=source.get("lookback_days", 30))
         options = dict(source.get("options", {}))
         if connector_cls is TdlrTabsConnector:
             options["detail_cache"] = repo.tdlr_detail_cache()
-        connector = connector_cls(page_size=source.get("page_size", 5000), **options)
+        connector = None
         try:
+            connector = connector_cls(page_size=source.get("page_size", 5000), **options)
             filings = connector.fetch_permits(
                 since=since,
                 zip_codes=source.get("zip_codes"),
                 min_valuation_usd=source.get("min_valuation_usd"),
             )
         except MunicipalIntelError as exc:
-            typer.echo(f"  {source['id']} failed: {exc}", err=True)
-            raise typer.Exit(code=1) from exc
+            typer.echo(f"  {source['id']} FAILED ({city} skipped this run): {exc}", err=True)
+            failed_cities.add(city)
+            continue
         finally:
-            if hasattr(connector, "close"):
+            if connector is not None and hasattr(connector, "close"):
                 connector.close()
 
         typer.echo(f"  {source['id']}: fetched {len(filings)} permit rows since {since}")
         if isinstance(connector, TdlrTabsConnector):
             typer.echo(f"    TDLR detail pages requested: {connector.detail_requests} (rest cached)")
-        all_filings.extend(filings)
+        fetched.append((city, filings))
+
+    good_cities = attempted_cities - failed_cities
+    all_filings = [f for city, filings in fetched if city in good_cities for f in filings]
+    if not good_cities:
+        typer.echo("No city fetched successfully; nothing saved.", err=True)
+        raise typer.Exit(code=1)
 
     detection = config.get("missing_permit_detection", {})
     projects, trade_leads = join_permits_into_projects(
@@ -96,8 +115,26 @@ def run_metro(
         min_days_since_building_permit=detection.get("min_days_since_building_permit", 5),
         max_days_since_building_permit=detection.get("max_days_since_building_permit", 180),
     )
+    # Filings carry the city the record states; keep only cities this run was responsible for.
+    dropped_projects = projects
+    projects = [p for p in projects if p.jurisdiction in good_cities]
+    kept = {p.project_id for p in projects}
+    trade_leads = [lead for lead in trade_leads if lead.project_id in kept]
+    dropped_filings = {
+        fid for p in dropped_projects if p.project_id not in kept for fid in p.filing_ids
+    }
+    all_filings = [f for f in all_filings if f.filing_id not in dropped_filings]
 
     repo.save_join_results(projects, all_filings, trade_leads)
+    repo.upsert_coverage(
+        [
+            {"jurisdiction": city, "display_name": city.split(",")[0].strip(), "metro": config["metro"]}
+            for city in sorted(good_cities)
+        ],
+        ingested_at=datetime.now(timezone.utc),
+    )
+    timing = repo.recompute_trade_timing()
+    typer.echo(f"  bid-window timing stored for {len(timing)} city/trade pair(s)")
     assigned = repo.assign_leads_to_tenants()
 
     pending = repo.projects_needing_geocode()
@@ -118,6 +155,9 @@ def run_metro(
         f"{len(trade_leads)} active trade leads ({early} early-stage TDLR); "
         f"assigned to {len(assigned)} tenant subscription(s)"
     )
+    if failed_cities:
+        typer.echo(f"PARTIAL: not updated this run: {', '.join(sorted(failed_cities))}", err=True)
+        raise typer.Exit(code=2)
 
 
 def _split_csv(value: str | None) -> list[str] | None:

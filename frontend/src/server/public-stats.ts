@@ -43,3 +43,22 @@ export async function getPublicStats(): Promise<PublicStats | null> {
     return null;
   }
 }
+
+export interface PublicCity {
+  jurisdiction: string;
+  name: string;
+  openJobs: number;
+}
+
+/** Covered cities with open-job counts (migration 0007, municipal_public_coverage()); [] if unavailable. */
+export async function getPublicCoverage(): Promise<PublicCity[]> {
+  try {
+    const { rows } = await pool().query<{ jurisdiction: string; display_name: string; open_jobs: number }>(
+      "SELECT jurisdiction, display_name, open_jobs FROM municipal_public_coverage() ORDER BY open_jobs DESC, display_name"
+    );
+    return rows.map((r) => ({ jurisdiction: r.jurisdiction, name: r.display_name, openJobs: r.open_jobs }));
+  } catch (err) {
+    console.error("Public coverage unavailable", err instanceof Error ? err.message : err);
+    return [];
+  }
+}

@@ -146,17 +146,19 @@ def join_permits_into_projects(
     """
     now = as_of or datetime.now(timezone.utc)
 
-    groups: dict[str, list[PermitFiling]] = {}
+    # The same street address can exist in several cities, so the city is part of the key.
+    groups: dict[tuple[str, str, str], list[PermitFiling]] = {}
     for filing in filings:
         key = filing.normalized_address_key
         if not key:
             continue
-        groups.setdefault(key, []).append(filing)
+        city_key = ((filing.city or "").strip().lower(), (filing.state or "").strip().upper(), key)
+        groups.setdefault(city_key, []).append(filing)
 
     projects: list[Project] = []
     trade_leads: list[TradeLead] = []
 
-    for key, group in groups.items():
+    for (_city, _state, key), group in groups.items():
         group_sorted = sorted(group, key=lambda f: f.filed_date or now)
         jurisdiction = f"{group_sorted[0].city}, {group_sorted[0].state}"
         project_id = _project_id_for(key, jurisdiction)

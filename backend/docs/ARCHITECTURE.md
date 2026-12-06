@@ -1,15 +1,16 @@
 # Architecture Deep Dive
 
 > **Scope note (updated 2026-12-05):** The **Current Architecture** section
-> below describes what is built and running: Dallas OpenData + TDLR TABS →
-> address-based lead detection → Neon Postgres with row-level security →
-> tenant lead delivery. Everything after "Original Architecture Plan" is the
+> below describes what is built and running: Dallas + Fort Worth city permit
+> feeds and TDLR TABS → address-based lead detection → Neon Postgres with
+> row-level security → tenant lead delivery. New cities are added by config
+> (see "Multi-city design"). Everything after "Original Architecture Plan" is the
 > earlier Legistar/PDF design, kept as reference for future adapters. See
 > [METRO_PIVOT.md](./METRO_PIVOT.md) for the pivot rationale.
 
 ---
 
-# Current Architecture — Dallas Metro Permit Pipeline
+# Current Architecture — Dallas–Fort Worth Permit Pipeline
 
 ## Component Overview
 
@@ -18,9 +19,10 @@
  ─────────────────────────────────                ─────────────────────────────────────────
  Dallas OpenData (Socrata API)  ──HTTPS──┐
    dataset e7gq-4sah                     │   adapters/connectors/
-                                         ├──▶  http.py  PoliteHttpClient (shared: UA, 1 req/s,
- TDLR TABS (state agency web app) ─HTTPS─┘            backoff, HTTPS-only)
-   /TABS/Search/SearchProjects               dallas_opendata.py   tdlr_tabs.py
+ Fort Worth (ArcGIS FeatureServer) HTTPS─┤   http.py  PoliteHttpClient (shared: UA, 1 req/s,
+   Development Permits layer             ├──▶          backoff, HTTPS-only)
+ TDLR TABS (state agency web app) ─HTTPS─┘   dallas_opendata.py  arcgis_permits.py (config-driven)
+   /TABS/Search/SearchProjects               tdlr_tabs.py (per-city location_city_id)
    /TABS/Search/Project/{number}                     │ PermitFiling (domain model)
                                                      ▼
                                              engine/address_normalizer.py  (join key)
@@ -51,11 +53,11 @@ separate API server. Python stays the daily ingestion worker.
 
 | Route | Purpose | Data |
 |---|---|---|
-| `/feed` (My Leads) | One workspace: trades, inbox tabs (Inbox / Saved / In progress / Closed / Not a fit), search + stage + trade filters, **List or Map** | `GET /api/me`, `GET /api/leads?view=&q=&stage=&trade=&limit=&offset=`, `GET /api/leads/counts`, `PUT /api/leads/status`, `PUT /api/subscription` |
+| `/feed` (My Leads) | One workspace: trades + cities, inbox tabs (Inbox / Saved / In progress / Closed / Not a fit), search + stage + trade + city filters, **List or Map** | `GET /api/me`, `GET /api/leads?view=&q=&stage=&trade=&city=&limit=&offset=`, `GET /api/leads/counts`, `PUT /api/leads/status`, `PUT /api/subscription`, `PUT /api/service-area` |
 | `/permits` | Redirects to `/feed` (Browse was merged into My Leads) | — |
 | `/digest` | Preview of the 7:00 AM email: top 10 untouched (Inbox) jobs scoring 80+ | `GET /api/leads?view=inbox&minPriority=80` |
-| `/onboarding` | Self-serve company setup (name, role, trades, service ZIPs, phone, website, optional TDLR license, Terms acceptance) → 30-day trial; later, add/verify a license | `POST /api/onboarding`, `POST /api/license` |
-| `/` | Conversion home page: trial offer ("Start free 30-day trial", no card), live aggregate numbers, sample lead, how it works, benefits, $184/month plan, FAQ, closing CTA, fixed mobile CTA. Signed-in visitors see "Go to my leads" | `municipal_public_stats()` (migration 0006: counts/totals only), cached 1 hour |
+| `/onboarding` | Self-serve company setup (name, role, trades, cities, service ZIPs, phone, website, optional TDLR license, Terms acceptance) → 30-day trial; later, add/verify a license | `POST /api/onboarding`, `POST /api/license`; city list from `municipal_public_coverage()` |
+| `/` | Conversion home page: trial offer ("Start free 30-day trial", no card), live aggregate numbers, covered cities with open-job counts, sample lead, how it works, benefits, $184/month plan, FAQ, closing CTA, fixed mobile CTA. Signed-in visitors see "Go to my leads" | `municipal_public_stats()` (0006) and `municipal_public_coverage()` (0007): counts/totals only, cached 1 hour |
 
 - **Self-serve onboarding and trial (migration 0005).** Sign-up (Clerk)
   stays minimal and redirects to `/onboarding`. `municipal_create_my_company()`
@@ -89,11 +91,16 @@ separate API server. Python stays the daily ingestion worker.
   trade permit is filed. A "New" badge marks untouched jobs for 3 days after
   they first reach the company.
 - **Bid-window timer.** Missing-permit cards show "Day N since building
-  permit" and how long the soonest open trade usually takes, measured from
-  Dallas data on 2026-12-05 (`frontend/src/lib/priority.ts`): Electrical
-  median 17 days (75% by 42), Plumbing 22 (47), HVAC 26 (52). Green until
-  the median, amber until the 75th percentile, red after. Early TDLR jobs
-  show "earliest stage".
+  permit" and how long the soonest open trade usually takes **in that
+  job's city**. The pipeline measures this every run into
+  `trade_permit_timing` (only where ≥ 20 jobs exist) and `/api/leads`
+  attaches it per lead; cities without enough data fall back to the Dallas
+  numbers in `frontend/src/lib/priority.ts`. Measured 2026-12-05 (median /
+  75th percentile, days): Dallas Electrical 17/42, Plumbing 22/47, HVAC
+  26/52; Fort Worth Electrical 42/66, Plumbing 46/70, HVAC 72/86 (Fort
+  Worth dates building permits by *file* date, Dallas by *issue* date).
+  Green until the median, amber until the 75th percentile, red after.
+  Early TDLR jobs show "earliest stage".
 - **Map.** MapLibre GL with OpenFreeMap tiles (free, no key, no cookies;
   OpenStreetMap attribution shown). Coordinates come from the pipeline's
   US Census geocoding step. MapLibre's worker is copied to
@@ -124,13 +131,27 @@ separate API server. Python stays the daily ingestion worker.
      ~99% of them (361 of 364 in Nov 2026), so without a value they must be
      ≥ 2,500 sq ft (`area`). For ranking only, size stands in for value at
      $100/sq ft; that estimate is never displayed.
-   - TDLR TABS: City of Dallas registrations for the last 90 days, ≥ $100K;
-     detail pages are fetched only for registrations not already stored.
+   - TDLR TABS: registrations for each city (TABS `LocationCity` id per
+     config entry: Dallas 415, Fort Worth 606) for the last 90 days,
+     ≥ $100K; detail pages are fetched only for registrations not already
+     stored.
+   - Fort Worth (`arcgis_permits` connector): Commercial Building Permit +
+     Mechanical/Electrical/Plumbing rows for the last 180 days, paged 1,000.
+     Rows repeat per status change and one permit can cover several
+     addresses, so the newest row per (permit, address) is kept. Trade
+     permits are kept only at addresses with a commercial building permit
+     (residential trade work is never stored). "FOR REVIEW ONLY"
+     placeholder addresses are skipped.
+   - **Fault isolation:** each source declares its `jurisdiction`. If any
+     source for a city fails, that whole city is left out of the run (its
+     existing leads stay untouched) while other cities still update; the
+     command then exits 2 so the scheduler alerts.
 2. **Normalize** — `normalize_address()` turns every street address into a
    deterministic join key (suite/"Space N" units removed, suffixes and
    directionals canonicalized, exactly repeated addresses collapsed).
-3. **Join** — `join_permits_into_projects()` groups filings by key into one
-   `Project` per address and raises `TradeLead`s for HVAC, electrical and
+3. **Join** — `join_permits_into_projects()` groups filings by (city, key)
+   into one `Project` per address per city (the same street address can
+   exist in several cities) and raises `TradeLead`s for HVAC, electrical and
    plumbing:
    - `MISSING_TRADE_PERMIT` — city building permit 5–180 days old with no
      matching trade permit filed since.
@@ -138,10 +159,14 @@ separate API server. Python stays the daily ingestion worker.
      permit yet. Lead ids are shared, so a lead advances stage in place.
    Priority (1–100) is deterministic: project value + freshness.
 4. **Persist** — chunked `INSERT … ON CONFLICT DO UPDATE` (re-runs are
-   idempotent); leads not re-raised for the jurisdiction are deactivated.
+   idempotent); leads not re-raised for a city in this run are deactivated
+   (only for cities that fetched successfully). `coverage_areas` records
+   each city and when it last updated; `trade_permit_timing` is recomputed.
 5. **Deliver** — `assign_leads_to_tenants()` links active leads to each
-   tenant whose subscription (trades, optional ZIPs, min priority) matches,
-   and unlinks leads that stop matching.
+   tenant whose subscription (trades, optional cities, optional ZIPs, min
+   priority) matches, and unlinks leads that stop matching. The same rule
+   runs in SQL (`municipal_update_my_subscription()`) when a customer
+   changes settings; keep the two in sync.
 6. **Geocode** — job addresses with active leads that were never geocoded
    are sent to the US Census batch geocoder (free, no key, 1,000 per
    request through `PoliteHttpClient`); matched and unmatched attempts are
@@ -153,9 +178,53 @@ separate API server. Python stays the daily ingestion worker.
 | Source | Access method | Volume per run | Auth | Notes |
 |---|---|---|---|---|
 | Dallas OpenData — Building Permits (`e7gq-4sah`) | Socrata SODA JSON API (official public API) | ~8 requests (month windows × pages) | Optional free app token (`SOCRATA_APP_TOKEN`) | City of Dallas only, not other Dallas County cities |
-| TDLR TABS project registrations | Public search JSON endpoint used by TDLR's own search page + public HTML detail pages | ~4 search pages + detail pages for *new* registrations only (typically < 10/day) | None | No official API; endpoint verified 2026-12-05 and may change without notice |
+| Fort Worth — Development Permits (ArcGIS FeatureServer `CFW_Open_Data_Development_Permits_View/0`, [data.fortworthtexas.gov](https://data.fortworthtexas.gov/)) | Official ArcGIS REST query API | ~22 pages of 1,000 (~30 s) | None | Updated daily; separate Mechanical/Electrical/Plumbing permits. Item license terms not yet reviewed |
+| TDLR TABS project registrations | Public search JSON endpoint used by TDLR's own search page + public HTML detail pages | ~4 search pages per city + detail pages for *new* registrations only (typically < 10/day per city) | None | No official API; endpoint verified 2026-12-05 and may change without notice |
 | US Census Geocoder (`geocoding.geo.census.gov`) | Official public batch API | 1 request per 1,000 *new* job addresses (typically 1/day) | None | Coordinates for the map only |
 | TDLR license list (data.texas.gov `7358-krk7`) | Socrata SODA API, called by the app server | 1 request per license a customer chooses to verify | None | Contractor verification badge only |
+
+## Multi-city design (adding a city)
+
+A city is **data, not code**. Everything that differs per city lives in a
+`permit_sources` entry in `configs/cities/tx_dallas_metro.yaml`:
+
+1. **Verify the feed live first** (no guessing): an official machine-readable
+   feed (Socrata or ArcGIS), updated at least daily, with **separate trade
+   permits** (mechanical/electrical/plumbing). Without trade permits the
+   missing-trade-permit method cannot work. Never scrape Accela/EnerGov
+   portals.
+2. Add an `arcgis_permits` entry: `layer_url`, `dataset_page`, `city`,
+   `fields` (permit number, type, date, address or address parts, ZIP,
+   value, area, status, status_date, description parts), exact
+   `building_types`, exact `trade_types`, placeholder-address patterns.
+   Add a `tdlr_tabs` entry with the city's TABS `LocationCity` id (from the
+   `<option>` list on `https://www.tdlr.texas.gov/TABS/Search`).
+3. Dry-run the connector and join (no DB writes) and check: duplicate
+   filing ids = 0, lead count sane, sample addresses real.
+4. Run `run-metro`. The city appears in `coverage_areas`, in the home-page
+   city list, the onboarding/settings city picker and the workspace city
+   filter automatically, and its bid-window timing is measured once it has
+   ≥ 20 jobs per trade.
+
+Customers choose cities in `tenant_subscriptions.jurisdictions` (JSON list;
+NULL = all covered cities, including future ones) through
+`municipal_set_my_service_area()`, which rejects cities that aren't live.
+
+**DFW feed survey (verified live 2026-12-05):**
+
+| City | Feed | Status |
+|---|---|---|
+| Dallas | Socrata `e7gq-4sah` | **Live** |
+| Fort Worth | ArcGIS Development Permits | **Live** |
+| Arlington | ArcGIS `OD_Property/MapServer/1` (daily) | Commercial building permits only, **no trade permits** |
+| Plano, Frisco, McKinney, Allen, Richardson (Collin County parts) | Collin CAD permits, data.texas.gov `82ee-gbj5` | Appraisal-district copy, 1–2 months late, **no trade permits** |
+| Denton | Monthly XLSX (CKAN) | Monthly; has trade permits (`E COMM HVAC SYSTEM`, `PLUMBING`, `ELECTRICAL`) |
+| Irving | ArcGIS commercial permits | Stale (ends 2025-02-28); has trade permits; re-check |
+| Garland, Carrollton, Grand Prairie, Lewisville, Mesquite | none found | — |
+
+Arlington and Collin CAD would need a different lead type ("new commercial
+building permit", no trade-permit check); that is a product decision, not
+built.
 
 ## External Source Access Policy
 
@@ -202,9 +271,9 @@ attorney.*
 | Copyright | We republish **facts** (addresses, dates, permit types, values), which are not copyrightable. TDLR's copyright statement claims only its logos. Texas records are not automatically public domain, so we do not copy pages wholesale. | TDLR policy page, 2026-12-05 |
 | Dallas OpenData Terms of Use | Use of the data is acceptance of the City's Terms of Use: data is "as is", no IP rights granted, and **the user indemnifies the City** for claims arising from its use, including derivative works. Our Terms therefore disclaim warranties, require customers to verify, prohibit implying government endorsement, and make customers indemnify us. | Terms of Use, 2026-12-05 |
 | Automated access | See External Source Access Policy (official API + token, ≤1 req/s, caching, backoff, identifying User-Agent). Texas Penal Code ch. 33 concerns unauthorized access; we only read public pages. | robots.txt, 2026-12-05 |
-| Texas Data Broker Act (Bus. & Com. Code ch. 509) | Applies to *personal data*; "publicly available information … lawfully made available through government records" is excluded. We keep exposure minimal anyway: TDLR personal contacts are never ingested, and Dallas `contractor` keeps the **business name only** (`business_name_only()`; street address and phone stripped). | Statute text, 2026-12-05 |
+| Texas Data Broker Act (Bus. & Com. Code ch. 509) | Applies to *personal data*; "publicly available information … lawfully made available through government records" is excluded. We keep exposure minimal anyway: TDLR personal contacts are never ingested, Dallas `contractor` keeps the **business name only** (`business_name_only()`; street address and phone stripped), city-permit **owner names are never read**, and trade permits at addresses without a commercial building permit (i.e. homes) are **never stored**. | Statute text, 2026-12-05 |
 | User privacy | Only sign-in cookies; no ad/tracking cookies; map tiles set no cookies; we do not sell personal information. Providers: Clerk, Vercel, Neon (Stripe when billing launches). | — |
-| Notices | Footer and lead-card evidence carry the data disclaimer (not affiliated with Dallas/TDLR; verify before bidding). Corrections and removal requests: admin@minlane.com. | — |
+| Notices | Footer and lead-card evidence carry the data disclaimer (not affiliated with any city or TDLR; verify before bidding). Corrections and removal requests: admin@minlane.com. | — |
 | Consent | Clerk's required legal-consent checkbox is **enabled** on sign-up (Terms `https://minlane.com/terms`, Privacy `https://minlane.com/privacy`; Clerk records acceptance per user). Company setup also requires agreeing again, and stores the owner's Terms version and acceptance time on `tenant_memberships`. | Enabled 2026-12-05 |
 | Business-only accounts | Any real email is allowed (small contractors use Gmail/Outlook). Clerk Protect: **Block disposable email addresses** and **Block email subaddresses** are enabled (Dashboard → Monitoring → Protect → Protections). Every account must set up a company before seeing leads; an optional TDLR license check adds a Verified badge. | Enabled 2026-12-05 |
 
@@ -236,7 +305,10 @@ unsubscribe link (CAN-SPAM).
   `migrations/0003_ui_subscription_and_project_name.sql`,
   `migrations/0004_lead_status_and_geocoding.sql`,
   `migrations/0005_self_serve_company_and_trial.sql`,
-  `migrations/0006_public_stats.sql`; isolation is
+  `migrations/0006_public_stats.sql`,
+  `migrations/0007_multi_city.sql` (coverage_areas, trade_permit_timing,
+  subscription cities, `municipal_set_my_service_area()`,
+  `municipal_public_coverage()`); isolation is
   verified by `migrations/verify_rls.sql` (rolled back after the check).
 - All connections use `sslmode=require`.
 

@@ -7,7 +7,8 @@ import { BadgeCheck, Building2 } from "lucide-react";
 import { AppError } from "@/lib/api-client";
 import { useAccount, useCreateCompany, useVerifyLicense } from "@/lib/hooks";
 import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
-import { Account, OnboardingSchema, Trade } from "@/lib/validators";
+import { Account, CoverageCity, OnboardingSchema, Trade } from "@/lib/validators";
+import { CityPicker } from "./city-picker";
 import { ErrorState, ListSkeleton } from "./states";
 import { TradePicker } from "./trade-picker";
 
@@ -21,20 +22,21 @@ function parseZips(raw: string): string[] | undefined {
   return zips.length ? zips : undefined;
 }
 
-export function Onboarding() {
+export function Onboarding({ coverage }: { coverage: CoverageCity[] }) {
   const account = useAccount();
   const notSetUp = account.error instanceof AppError && account.error.code === "NO_TENANT";
 
   if (account.isLoading) return <ListSkeleton rows={1} />;
   if (account.data) return <AlreadySetUp account={account.data} />;
-  if (notSetUp) return <CompanyForm />;
+  if (notSetUp) return <CompanyForm coverage={coverage} />;
   return <ErrorState error={account.error} onRetry={() => account.refetch()} />;
 }
 
-function CompanyForm() {
+function CompanyForm({ coverage }: { coverage: CoverageCity[] }) {
   const router = useRouter();
   const create = useCreateCompany();
   const [trades, setTrades] = useState<Trade[]>([]);
+  const [cities, setCities] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -44,6 +46,7 @@ function CompanyForm() {
       company_name: String(form.get("company_name") ?? ""),
       job_title: String(form.get("job_title") ?? ""),
       trades,
+      cities: cities ?? undefined,
       zip_codes: parseZips(String(form.get("zip_codes") ?? "")),
       company_phone: String(form.get("company_phone") ?? ""),
       website: String(form.get("website") ?? ""),
@@ -97,10 +100,14 @@ function CompanyForm() {
 
       <TradePicker selected={trades} onChange={setTrades} disabled={create.isPending} />
 
+      {coverage.length > 1 && (
+        <CityPicker coverage={coverage} selected={cities} onChange={setCities} disabled={create.isPending} />
+      )}
+
       <div>
         <label htmlFor="zip_codes" className={label}>Service area ZIP codes</label>
-        <input id="zip_codes" name="zip_codes" inputMode="numeric" placeholder="75201, 75225, 75240" className={field} />
-        <p className={hint}>Optional. Leave blank to get leads across the City of Dallas.</p>
+        <input id="zip_codes" name="zip_codes" inputMode="numeric" placeholder="75201, 76102, 75240" className={field} />
+        <p className={hint}>Optional. Leave blank to get leads anywhere in the cities you picked.</p>
       </div>
 
       <div>

@@ -22,4 +22,4 @@ export const TRIAL_DAYS = 30;
 export const PRICE_MONTHLY_USD = 184;
 
 export const DATA_DISCLAIMER =
-  "Leads are compiled from public City of Dallas permit records and Texas Department of Licensing and Regulation (TDLR) registrations. MinLane is not affiliated with or endorsed by the City of Dallas or TDLR. Records can be incomplete, delayed or out of date; a permit or registration does not mean a job is still open for bids. Verify independently before you bid.";
+  "Leads are compiled from public city building-permit records and Texas Department of Licensing and Regulation (TDLR) registrations. MinLane is not affiliated with or endorsed by any city government or TDLR. Records can be incomplete, delayed or out of date; a permit or registration does not mean a job is still open for bids. Verify independently before you bid.";

@@ -49,6 +49,7 @@ class TenantSubscriptionTable(Base):
     )
     trades: Mapped[str] = mapped_column(Text, default="[]")  # JSON-encoded list[str]
     zip_codes: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list; NULL = all
+    jurisdictions: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list; NULL = all cities
     min_priority: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -157,3 +158,29 @@ class TenantTradeLeadTable(Base):
 
     tenant: Mapped["TenantTable"] = relationship(back_populates="lead_links")
     lead: Mapped["TradeLeadTable"] = relationship(back_populates="tenant_links")
+
+
+class CoverageAreaTable(Base):
+    """A city we ingest (migration 0007); maintained from configs/cities/*.yaml."""
+
+    __tablename__ = "coverage_areas"
+
+    jurisdiction: Mapped[str] = mapped_column(String, primary_key=True)
+    display_name: Mapped[str] = mapped_column(String)
+    metro: Mapped[str] = mapped_column(String)
+    is_live: Mapped[bool] = mapped_column(default=True)
+    last_ingested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TradePermitTimingTable(Base):
+    """Measured days from base building permit to a trade's first permit, per city."""
+
+    __tablename__ = "trade_permit_timing"
+
+    jurisdiction: Mapped[str] = mapped_column(String, primary_key=True)
+    trade: Mapped[str] = mapped_column(String, primary_key=True)
+    median_days: Mapped[float] = mapped_column(Float)
+    p75_days: Mapped[float] = mapped_column(Float)
+    sample_size: Mapped[int] = mapped_column(Integer)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

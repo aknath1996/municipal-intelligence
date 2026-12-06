@@ -69,7 +69,7 @@ export default function TermsPage() {
               and do-not-call rules;
             </li>
             <li>probe, test or circumvent the security of the Service, or interfere with its operation;</li>
-            <li>imply that the City of Dallas, TDLR or any government agency endorses you or your bid.</li>
+            <li>imply that any city, TDLR or any government agency endorses you or your bid.</li>
           </ul>
         </section>
 

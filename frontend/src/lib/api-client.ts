@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SAMPLE_LEADS } from "./sample-data";
+import { SAMPLE_COVERAGE, SAMPLE_LEADS } from "./sample-data";
 import {
   Account,
   AccountSchema,
@@ -38,6 +38,7 @@ export interface LeadsGateway {
   getLeads(filters?: LeadFilters): Promise<LeadPage>;
   getCounts(): Promise<LeadCounts>;
   updateTrades(trades: Trade[]): Promise<Account>;
+  setServiceArea(cities: string[] | null): Promise<Account>;
   setStatus(projectId: string, status: LeadStatus): Promise<void>;
   createCompany(input: OnboardingInput): Promise<Account>;
   verifyLicense(licenseNumber: string): Promise<Account>;
@@ -56,6 +57,7 @@ export function filterSampleLeads(
     .filter((p) => !statuses || statuses.includes(p.status))
     .filter((p) => !f.stage || p.stage === f.stage)
     .filter((p) => !f.trade || p.trades.some((t) => t.trade === f.trade))
+    .filter((p) => !f.city || p.jurisdiction === f.city)
     .filter((p) => p.priority >= (f.minPriority ?? 0))
     .filter(
       (p) =>
@@ -70,10 +72,13 @@ export function filterSampleLeads(
 
 export class SampleGateway implements LeadsGateway {
   private trades: Trade[] = [...TRADES];
+  private cities: string[] | null = null;
   private statuses = new Map<string, LeadStatus>();
 
   private leads(): LeadProject[] {
-    return SAMPLE_LEADS.map((l) => ({ ...l, status: this.statuses.get(l.project_id) ?? l.status }));
+    return SAMPLE_LEADS.map((l) => ({ ...l, status: this.statuses.get(l.project_id) ?? l.status })).filter(
+      (l) => !this.cities || this.cities.includes(l.jurisdiction)
+    );
   }
 
   async getAccount(): Promise<Account> {
@@ -81,6 +86,8 @@ export class SampleGateway implements LeadsGateway {
       tenant_id: "sample",
       tenant_name: "Sample Company",
       trades: this.trades,
+      cities: this.cities,
+      coverage: SAMPLE_COVERAGE,
       min_priority: 0,
       plan_status: "TRIALING",
       trial_ends_at: new Date(Date.now() + 23 * 86_400_000).toISOString(),
@@ -115,6 +122,14 @@ export class SampleGateway implements LeadsGateway {
   async updateTrades(trades: Trade[]): Promise<Account> {
     if (trades.length === 0) throw new AppError("INVALID_INPUT", "Pick at least one trade", 400);
     this.trades = trades;
+    return this.getAccount();
+  }
+
+  async setServiceArea(cities: string[] | null): Promise<Account> {
+    if (cities?.some((c) => !SAMPLE_COVERAGE.some((s) => s.jurisdiction === c))) {
+      throw new AppError("INVALID_INPUT", "unknown or unavailable city", 400);
+    }
+    this.cities = cities?.length ? cities : null;
     return this.getAccount();
   }
 
@@ -178,6 +193,10 @@ class HttpGateway implements LeadsGateway {
       method: "PUT",
       body: JSON.stringify({ trades }),
     });
+  }
+
+  setServiceArea(cities: string[] | null): Promise<Account> {
+    return this.request("/service-area", AccountSchema, { method: "PUT", body: JSON.stringify({ cities }) });
   }
 
   createCompany(input: OnboardingInput): Promise<Account> {
