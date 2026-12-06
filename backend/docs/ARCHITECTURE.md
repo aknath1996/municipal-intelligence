@@ -1,10 +1,143 @@
 # Architecture Deep Dive
 
-> **Scope note (2026-12-05):** This document's SQLite-first examples and
-> Legistar/PDF flow describe the original architecture plan. The active
-> Phase 1 path is Dallas OpenData → address-based missing-permit detection
-> → Neon Postgres. See [METRO_PIVOT.md](./METRO_PIVOT.md) for current
-> architecture, database setup, and implementation status.
+> **Scope note (updated 2026-12-05):** The **Current Architecture** section
+> below describes what is built and running: Dallas OpenData + TDLR TABS →
+> address-based lead detection → Neon Postgres with row-level security →
+> tenant lead delivery. Everything after "Original Architecture Plan" is the
+> earlier Legistar/PDF design, kept as reference for future adapters. See
+> [METRO_PIVOT.md](./METRO_PIVOT.md) for the pivot rationale.
+
+---
+
+# Current Architecture — Dallas Metro Permit Pipeline
+
+## Component Overview
+
+```
+ City / State public data sources                 Our system (backend/)
+ ─────────────────────────────────                ─────────────────────────────────────────
+ Dallas OpenData (Socrata API)  ──HTTPS──┐
+   dataset e7gq-4sah                     │   adapters/connectors/
+                                         ├──▶  http.py  PoliteHttpClient (shared: UA, 1 req/s,
+ TDLR TABS (state agency web app) ─HTTPS─┘            backoff, HTTPS-only)
+   /TABS/Search/SearchProjects               dallas_opendata.py   tdlr_tabs.py
+   /TABS/Search/Project/{number}                     │ PermitFiling (domain model)
+                                                     ▼
+                                             engine/address_normalizer.py  (join key)
+                                             engine/permit_joiner.py       (Projects + TradeLeads)
+                                                     │
+                                                     ▼  municipal_ingest role
+                                             persistence/repository.py ──▶ Neon Postgres
+                                               batched upserts                (forced RLS)
+                                               tenant lead assignment             │
+                                                                                  ▼ municipal_app role
+                                                                        Customer-facing app/API
+                                                                        (sees only its tenant's leads)
+```
+
+Entry point: `municipal-intel run-metro tx_dallas_metro` (`src/municipal_intel/cli.py`),
+configured by `configs/cities/tx_dallas_metro.yaml`.
+
+## Data Flow
+
+1. **Fetch** — each `permit_sources` entry in the config runs its connector:
+   - Dallas OpenData: commercial permits for the last 180 days, queried one
+     month at a time (the `issued_date` column is text), paged 5,000 rows.
+   - TDLR TABS: City of Dallas registrations for the last 90 days, ≥ $100K;
+     detail pages are fetched only for registrations not already stored.
+2. **Normalize** — `normalize_address()` turns every street address into a
+   deterministic join key (suite/"Space N" units removed, suffixes and
+   directionals canonicalized, exactly repeated addresses collapsed).
+3. **Join** — `join_permits_into_projects()` groups filings by key into one
+   `Project` per address and raises `TradeLead`s for HVAC, electrical and
+   plumbing:
+   - `MISSING_TRADE_PERMIT` — city building permit 5–180 days old with no
+     matching trade permit filed since.
+   - `EARLY_TDLR_REGISTRATION` — TDLR registration with no city building
+     permit yet. Lead ids are shared, so a lead advances stage in place.
+   Priority (1–100) is deterministic: project value + freshness.
+4. **Persist** — chunked `INSERT … ON CONFLICT DO UPDATE` (re-runs are
+   idempotent); leads not re-raised for the jurisdiction are deactivated.
+5. **Deliver** — `assign_leads_to_tenants()` links active leads to each
+   tenant whose subscription (trades, optional ZIPs, min priority) matches,
+   and unlinks leads that stop matching.
+
+## Data Sources
+
+| Source | Access method | Volume per run | Auth | Notes |
+|---|---|---|---|---|
+| Dallas OpenData — Building Permits (`e7gq-4sah`) | Socrata SODA JSON API (official public API) | ~8 requests (month windows × pages) | Optional free app token (`SOCRATA_APP_TOKEN`) | City of Dallas only, not other Dallas County cities |
+| TDLR TABS project registrations | Public search JSON endpoint used by TDLR's own search page + public HTML detail pages | ~4 search pages + detail pages for *new* registrations only (typically < 10/day) | None | No official API; endpoint verified 2026-12-05 and may change without notice |
+
+## External Source Access Policy
+
+Goal: be a well-behaved, identifiable consumer so public agencies never
+need to throttle or block us. All rules are enforced in code by
+`adapters/connectors/http.py` (`PoliteHttpClient`), which **every connector
+must use**.
+
+| Practice | How we comply | Why |
+|---|---|---|
+| Identify ourselves | `User-Agent: MunicipalIntelligence/0.1 (+https://minlane.com; contact: admin@minlane.com)`; contact overridable via `HTTP_CONTACT_EMAIL` | Anonymous library user agents (`python-httpx`) look like abusive bots; a contact lets an operator email us instead of blocking us |
+| Respect crawl rate | Max **1 request/second per source**, strictly sequential (no parallel requests) | Dallas OpenData `robots.txt` sets `Crawl-delay: 1`; TDLR sets none, so we apply the same pace to a state web app |
+| Respect robots.txt | Checked 2026-12-05: Dallas allows `/resource/`; TDLR disallows only `/ithelp/` and `*.csv` — we use neither | Re-check whenever a source is added or changes |
+| Back off when asked | On 429/500/502/503/504 or network errors: honour `Retry-After`, else exponential backoff (2s, 4s, 8s, 16s; cap 120s), max 4 retries, then fail the run loudly | Hammering a struggling server is the fastest way to get blocked |
+| Use official APIs/tokens | Socrata SODA API with `X-App-Token` header when `SOCRATA_APP_TOKEN` is set | Socrata throttles token-less traffic from a shared per-IP pool; a token gives us our own quota and makes us attributable |
+| Fetch only what changed | TDLR detail pages cached in our database (a registration's location never changes) — ~320 page loads/run reduced to only new registrations; Dallas uses date-window queries, not full-dataset dumps | Minimizes load on agency servers |
+| Transport security | HTTPS only (plain HTTP is refused in code), TLS certificate verification on (httpx default), 30s timeouts | Integrity of public data; no hanging connections against agency servers |
+| Secrets | Socrata token sent only as a header over HTTPS, read from `backend/.env` (git-ignored), never logged or put in URLs | Tokens in URLs leak into server/proxy logs |
+| Data minimization | From TDLR we store address, cost, size, scope and status only; contact names, phone numbers and RAS details on detail pages are **not** ingested | Avoid collecting personal data we don't need |
+| Run schedule | Run once per day, off-peak (recommended 2–5 AM Central). Never in tight loops | Permits update daily; more frequent runs add load without new data |
+| Failure behavior | A source failure stops the run before any database write (no partial data) | Fail loudly; never fabricate or half-save |
+
+**Adding a new city/state source — required checklist**
+
+1. Prefer an official API or open-data portal over HTML pages.
+2. Read the source's `robots.txt` and terms of use; record the result in
+   the table above.
+3. Use `PoliteHttpClient` (never a bare `httpx.Client`); keep
+   `min_interval_seconds ≥ 1.0` unless the source documents a higher limit.
+4. Query incrementally (date windows, caching), never full re-downloads.
+5. Ingest only the fields needed for leads; skip personal contact data.
+6. Add unit tests with recorded responses — tests never call live servers.
+
+## Database & Security (Neon Postgres)
+
+- Dedicated Neon project **MunicipalIntelligence** (separate from ProjectAsha).
+- Three roles:
+  - `neondb_owner` — migrations only; never in `.env` or app code.
+  - `municipal_ingest` — pipeline/internal ops: writes shared permit,
+    project and lead data; manages tenants, subscriptions and assignments.
+  - `municipal_app` — customer-facing: **read-only**, and every table has
+    **forced row-level security**. A customer sees a lead only if it is
+    linked to a tenant they belong to. The app must set
+    `app.current_user_id` (transaction-local) from a verified server-side
+    login before querying; with no identity, every query returns zero rows.
+- App roles are created with Neon CLI `--access` flags so they never
+  inherit `neon_superuser`; migrations refuse to run if they do.
+- Neon's default table grants are revoked so new tables are private until a
+  migration explicitly grants access.
+- Migrations: `migrations/0001_initial_schema_and_rls.sql`,
+  `migrations/0002_tenant_subscriptions_and_lead_stage.sql`; isolation is
+  verified by `migrations/verify_rls.sql` (rolled back after the check).
+- All connections use `sslmode=require`.
+
+## Operations
+
+| Task | Command |
+|---|---|
+| Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |
+| Add/update a customer | `municipal-intel upsert-tenant --name ... --user-id ... --trades ...` |
+| See exactly what a customer sees (via RLS) | `municipal-intel tenant-leads --tenant-id ... --user-id ...` |
+| Internal view of all leads | `municipal-intel leads --min-priority 50` |
+
+Last verified run (2026-12-05): ~20 outbound requests in ~30s → 8,709
+filings, 3,159 projects, 729 active leads (71 missing-trade-permit, 658
+early-stage TDLR).
+
+---
+
+# Original Architecture Plan (Legistar/PDF flow — reference)
 
 ## Hexagonal Architecture (Ports & Adapters)
 

@@ -22,12 +22,14 @@ one month/year window at a time, constrain the two-digit year explicitly,
 paginate each result set, and still verify the parsed dates in Python.
 """
 
+import os
 from calendar import monthrange
 from datetime import date, datetime, timezone
 from typing import Optional
 
 import httpx
 
+from municipal_intel.adapters.connectors.http import PoliteHttpClient
 from municipal_intel.domain.errors import PortalError
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem
 from municipal_intel.engine.address_normalizer import normalize_address
@@ -123,10 +125,12 @@ class DallasOpenDataConnector:
     ):
         if page_size < 1:
             raise ValueError("page_size must be greater than zero")
-        self._client = client or httpx.Client(timeout=30.0)
+        self._client = client or PoliteHttpClient(min_interval_seconds=1.0)
         self._owns_client = client is None
         self.page_size = page_size
-        self.app_token = app_token
+        # Socrata throttles token-less requests from a shared per-IP pool; a free app
+        # token gives us our own quota. Sent only as a header over HTTPS, never logged.
+        self.app_token = app_token if app_token is not None else os.environ.get("SOCRATA_APP_TOKEN")
 
     def close(self) -> None:
         if self._owns_client:

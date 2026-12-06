@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from municipal_intel.domain.models import PermitFiling, Project, TradeLead
+from municipal_intel.domain.models import PermitFiling, PermitSourceSystem, Project, TradeLead
 from municipal_intel.persistence.tables import (
     PermitFilingTable,
     ProjectTable,
@@ -282,6 +282,26 @@ class MetroRepository:
 
             session.commit()
             return assigned
+
+    def tdlr_detail_cache(self) -> dict[str, dict]:
+        """Previously ingested TDLR registration details, keyed by TABS project number."""
+        with self._session_factory() as session:
+            rows = (
+                session.query(PermitFilingTable)
+                .filter(PermitFilingTable.source == PermitSourceSystem.TDLR_TABS.value)
+                .all()
+            )
+            return {
+                row.external_permit_number: {
+                    "street": row.raw_street_address,
+                    "city": row.city,
+                    "state": row.state,
+                    "zip_code": row.zip_code,
+                    "area_sqft": row.area_sqft,
+                    "description": row.work_description,
+                }
+                for row in rows
+            }
 
     def query_active_leads(
         self,

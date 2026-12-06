@@ -108,6 +108,18 @@ def test_fetch_permits_maps_registrations_and_skips_low_value_and_placeholder_ad
     assert filing.status == "Project Registered"
 
 
+def test_cached_registrations_skip_the_detail_page_request():
+    cached = {**parse_project_detail(DETAIL_HTML), "description": "cached description"}
+    client = _FakeClient(rows=[_search_row("TABS1", 599_729)], details={})
+    connector = TdlrTabsConnector(client=client, detail_cache={"TABS1": cached})
+
+    filings = connector.fetch_permits(since=date.today(), min_valuation_usd=100_000)
+
+    assert client.gets == [] and connector.detail_requests == 0
+    assert filings[0].work_description == "cached description"
+    assert filings[0].zip_code == "75225"
+
+
 def test_fetch_permits_rejects_unexpected_search_shape():
     class _BadClient(_FakeClient):
         def post(self, url, data=None):

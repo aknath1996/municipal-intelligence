@@ -16,13 +16,14 @@ from uuid import UUID
 
 import typer
 import yaml
+from dotenv import load_dotenv
 
 from municipal_intel.adapters.connectors.dallas_opendata import DallasOpenDataConnector
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, TradeVertical
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
-from municipal_intel.persistence.db import create_db_engine, create_session_factory
+from municipal_intel.persistence.db import BACKEND_ROOT, create_db_engine, create_session_factory
 from municipal_intel.persistence.repository import MetroRepository
 
 app = typer.Typer(help="Municipal Intelligence Engine CLI")
@@ -50,6 +51,9 @@ def run_metro(
 ) -> None:
     """Fetch metro sources and persist global data using the restricted ingestion role."""
     config = _load_metro_config(config_name)
+    load_dotenv(BACKEND_ROOT / ".env")
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+    repo = MetroRepository(create_session_factory(engine))
     all_filings = []
 
     for source in config.get("permit_sources", []):
@@ -63,7 +67,10 @@ def run_metro(
             continue
 
         since = date.today() - timedelta(days=source.get("lookback_days", 30))
-        connector = connector_cls(page_size=source.get("page_size", 5000), **source.get("options", {}))
+        options = dict(source.get("options", {}))
+        if connector_cls is TdlrTabsConnector:
+            options["detail_cache"] = repo.tdlr_detail_cache()
+        connector = connector_cls(page_size=source.get("page_size", 5000), **options)
         try:
             filings = connector.fetch_permits(
                 since=since,
@@ -78,6 +85,8 @@ def run_metro(
                 connector.close()
 
         typer.echo(f"  {source['id']}: fetched {len(filings)} permit rows since {since}")
+        if isinstance(connector, TdlrTabsConnector):
+            typer.echo(f"    TDLR detail pages requested: {connector.detail_requests} (rest cached)")
         all_filings.extend(filings)
 
     detection = config.get("missing_permit_detection", {})
@@ -87,8 +96,6 @@ def run_metro(
         max_days_since_building_permit=detection.get("max_days_since_building_permit", 180),
     )
 
-    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
-    repo = MetroRepository(create_session_factory(engine))
     repo.save_join_results(projects, all_filings, trade_leads)
     assigned = repo.assign_leads_to_tenants()
 

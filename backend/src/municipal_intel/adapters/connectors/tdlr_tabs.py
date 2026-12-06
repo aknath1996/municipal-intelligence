@@ -25,12 +25,12 @@ leads for addresses with no city building permit yet.
 
 import html
 import re
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from typing import Optional
 
 import httpx
 
+from municipal_intel.adapters.connectors.http import PoliteHttpClient
 from municipal_intel.domain.errors import PortalError
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem
 from municipal_intel.engine.address_normalizer import normalize_address
@@ -127,15 +127,19 @@ class TdlrTabsConnector:
         client: Optional[httpx.Client] = None,
         page_size: int = 100,
         location_city_id: int = DALLAS_CITY_ID,
-        detail_workers: int = 4,
+        detail_cache: Optional[dict[str, dict]] = None,
     ):
         if page_size < 1:
             raise ValueError("page_size must be greater than zero")
-        self._client = client or httpx.Client(timeout=30.0, follow_redirects=True)
+        # Sequential, one request per second: TDLR is a state agency web app, not a bulk API.
+        self._client = client or PoliteHttpClient(min_interval_seconds=1.0)
         self._owns_client = client is None
         self.page_size = page_size
         self.location_city_id = location_city_id
-        self.detail_workers = max(1, detail_workers)
+        # project_number -> previously parsed detail; registrations' locations don't change,
+        # so only new registrations cost a detail-page request.
+        self.detail_cache = detail_cache or {}
+        self.detail_requests = 0
 
     def close(self) -> None:
         if self._owns_client:
@@ -176,16 +180,16 @@ class TdlrTabsConnector:
                 return rows
 
     def _fetch_detail(self, project_number: str) -> dict:
-        url = f"{DETAIL_URL}/{project_number}"
-        last_error: Exception | None = None
-        for _ in range(2):
-            try:
-                response = self._client.get(url)
-                response.raise_for_status()
-                return parse_project_detail(response.text)
-            except httpx.HTTPError as exc:
-                last_error = exc
-        raise PortalError(f"TDLR TABS detail request failed for {project_number}: {last_error}")
+        cached = self.detail_cache.get(project_number)
+        if cached is not None:
+            return cached
+        self.detail_requests += 1
+        try:
+            response = self._client.get(f"{DETAIL_URL}/{project_number}")
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise PortalError(f"TDLR TABS detail request failed for {project_number}: {exc}") from exc
+        return parse_project_detail(response.text)
 
     def fetch_permits(
         self,
@@ -209,8 +213,7 @@ class TdlrTabsConnector:
                 continue
             candidates.append((row, project_number, created, cost))
 
-        with ThreadPoolExecutor(max_workers=self.detail_workers) as pool:
-            details = list(pool.map(lambda item: self._fetch_detail(item[1]), candidates))
+        details = [self._fetch_detail(item[1]) for item in candidates]
 
         zip_set = set(zip_codes) if zip_codes else None
         filings: list[PermitFiling] = []
@@ -224,7 +227,9 @@ class TdlrTabsConnector:
 
             work_type = _WORK_TYPE_LABELS.get(row.get("TypeOfWork"), "Unknown Work Type")
             name = row.get("ProjectName") or row.get("FacilityName") or ""
-            description = "; ".join(part for part in (name, detail["scope"]) if part) or None
+            description = detail.get("description") or (
+                "; ".join(part for part in (name, detail.get("scope")) if part) or None
+            )
 
             filings.append(
                 PermitFiling(
