@@ -127,12 +127,22 @@ describe("assembleProject", () => {
     });
     const trade = filing({ filing_id: "trade", contractor_raw: "Example Electrical LLC" });
     assert.deepEqual(assembleProject(early, [registration]).project_parties, [
-      { role: "owner", name: "Example Health Resources", source_url: registration.source_url },
       { role: "design_firm", name: "Example Design Inc.", source_url: registration.source_url },
+      { role: "owner", name: "Example Health Resources", source_url: registration.source_url },
     ]);
     const lead = assembleProject(row(), [trade, building]);
     assert.deepEqual(lead.project_parties, [
       { role: "permit_contractor", name: "Example Builders LLC", source_url: building.source_url },
+    ]);
+    // Hydrated applicant is shown separately when distinct, and deduplicated when it matches the contractor.
+    const hydratedSame = { ...building, hydrated_license: "RB012595", hydrated_applicant: "Example Builders, LLC." };
+    assert.deepEqual(assembleProject(row(), [hydratedSame]).project_parties, [
+      { role: "permit_contractor", name: "Example Builders LLC", license: "RB012595", source_url: building.source_url },
+    ]);
+    const hydratedDistinct = { ...building, hydrated_applicant: "Permit Expediters Inc." };
+    assert.deepEqual(assembleProject(row(), [hydratedDistinct]).project_parties, [
+      { role: "permit_contractor", name: "Example Builders LLC", source_url: building.source_url },
+      { role: "permit_applicant", name: "Permit Expediters Inc.", source_url: building.source_url },
     ]);
     assert.equal(lead.contractor, "Example Builders LLC");
     assert.equal(LeadProjectSchema.safeParse(lead).success, true);

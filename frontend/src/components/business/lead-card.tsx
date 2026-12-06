@@ -30,9 +30,17 @@ const STATUS_NOT_PUBLISHED: Partial<Record<NonNullable<LeadProject["signal_sourc
   APPRAISAL_DISTRICT: "the appraisal district",
 };
 const PARTY_LABELS = {
-  permit_contractor: "Contractor on building permit",
-  owner: "Owner on registration",
+  permit_contractor: "Building contractor on permit",
+  permit_applicant: "Applicant on permit (confirm if GC)",
   design_firm: "Design firm on registration",
+  owner: "Owner on registration",
+} as const;
+
+const PARTY_NEXT_STEP = {
+  permit_contractor: "Ask who is handling quotes for your trade.",
+  permit_applicant: "Ask who the GC is and who is taking trade bids.",
+  design_firm: "Ask who the GC is and how to get on the bid list.",
+  owner: "Backup contact if you can't reach the design firm or GC.",
 } as const;
 
 interface LeadCardProps {
@@ -226,46 +234,41 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
         )}
 
         <section aria-label="Who to contact" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-          <p className="font-semibold text-slate-900">Who to contact</p>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <p className="font-semibold text-slate-900">Contact path</p>
+            <span className="text-xs text-slate-500">
+              {registration ? "Pre-permit (TDLR registration)" : "City building permit"}
+            </span>
+          </div>
           <p className="text-slate-600">
-            No verified bid contact yet.
             {parties.length > 0
-              ? " Ask a company below who is handling quotes."
+              ? "Work top to bottom. No verified direct phone/email yet — use the links below to reach the company."
               : registration
-                ? " No contractor, owner or design firm is named on this registration."
-                : " Our permit data does not name a contractor."}
+                ? "No design firm or owner is named on this registration."
+                : "Our permit data does not name a contractor yet."}
           </p>
-          {permitLookup && (
-            <p className="mt-1 text-xs text-slate-600">
-              <a
-                href={permitLookup.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-primary-700 underline underline-offset-2"
-              >
-                Search the official city permit portal
-                <ExternalLink aria-hidden className="h-3 w-3" />
-                <span className="sr-only"> (opens in new tab)</span>
-              </a>{" "}
-              Enter <span className="font-mono font-semibold text-slate-800">{permitLookup.number}</span> in{" "}
-              <strong>{permitLookup.field}</strong>. Confirm the record matches this job before using any contact listed.
-            </p>
-          )}
           {parties.length > 0 ? (
-            <ul className="mt-1 space-y-1">
-              {parties.map(({ role, name, source_url }) => (
-                <li key={role} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium text-slate-900">{name}</span>
-                  <span className="text-xs text-slate-600">{PARTY_LABELS[role]}</span>
-                  {source_url && (
-                    <a href={source_url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary-700 underline underline-offset-2">
-                      View source<span className="sr-only"> for {name} (opens in new tab)</span>
-                    </a>
-                  )}
-                  <CompanySearchLinks name={name} jurisdiction={lead.jurisdiction} />
+            <ol className="mt-1.5 space-y-1.5">
+              {parties.map(({ role, name, license, source_url }, idx) => (
+                <li key={`${role}-${name}`} className="flex flex-col gap-0.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="font-semibold text-slate-500">{idx + 1}.</span>
+                    <span className="font-medium text-slate-900">{name}</span>
+                    <span className="text-xs text-slate-600">
+                      {PARTY_LABELS[role]}
+                      {license && <> · Lic <span className="font-mono">{license}</span></>}
+                    </span>
+                    {source_url && (
+                      <a href={source_url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary-700 underline underline-offset-2">
+                        View record<span className="sr-only"> for {name} (opens in new tab)</span>
+                      </a>
+                    )}
+                    <CompanySearchLinks name={name} jurisdiction={lead.jurisdiction} />
+                  </div>
+                  <p className="pl-5 text-xs text-slate-500">{PARTY_NEXT_STEP[role]}</p>
                 </li>
               ))}
-            </ul>
+            </ol>
           ) : (
             <p className="mt-1 text-xs text-slate-600">
               Find who&rsquo;s building:{" "}
@@ -280,6 +283,35 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
               {(sameAddress?.owner || sameAddress?.design_firm) && " · The Texas registration at this address below names companies that may be involved."}
             </p>
           )}
+          {lead.signal_source_url?.includes("CapDetail.aspx") ? (
+            <p className="mt-1.5 text-xs text-slate-600">
+              <a
+                href={lead.signal_source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-primary-700 underline underline-offset-2"
+              >
+                Open exact official city permit record
+                <ExternalLink aria-hidden className="h-3 w-3" />
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            </p>
+          ) : permitLookup ? (
+            <p className="mt-1.5 text-xs text-slate-600">
+              <a
+                href={permitLookup.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-primary-700 underline underline-offset-2"
+              >
+                Search the official city permit portal
+                <ExternalLink aria-hidden className="h-3 w-3" />
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>{" "}
+              Enter <span className="font-mono font-semibold text-slate-800">{permitLookup.number}</span> in{" "}
+              <strong>{permitLookup.field}</strong>. Confirm the record matches this job before using any contact listed.
+            </p>
+          ) : null}
         </section>
 
         {sameAddress && (

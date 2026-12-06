@@ -22,7 +22,12 @@ import { EmptyState, ErrorState, ListSkeleton } from "./states";
 
 type Undo = { label: string; run: () => void };
 
-const PARTY_SHORT = { permit_contractor: "contractor on permit", owner: "owner", design_firm: "design firm" } as const;
+const PARTY_SHORT = {
+  permit_contractor: "building contractor",
+  permit_applicant: "permit applicant",
+  design_firm: "design firm (ask for GC)",
+  owner: "owner",
+} as const;
 
 export function TodayWorkspace() {
   const account = useAccount();

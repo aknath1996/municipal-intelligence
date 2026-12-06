@@ -209,3 +209,39 @@ class SourceFetchStatusTable(Base):
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_rows: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ContractorTable(Base):
+    """Cached normalized contractor business profile (migration 0017); no personal contact PII."""
+
+    __tablename__ = "contractors"
+
+    contractor_id: Mapped[str] = mapped_column(String, primary_key=True)
+    company_name: Mapped[str] = mapped_column(Text)
+    normalized_name: Mapped[str] = mapped_column(String, index=True)
+    license_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    license_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    source: Mapped[str] = mapped_column(String)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PermitHydrationTable(Base):
+    """Cached official portal details for qualified commercial permits (migration 0017)."""
+
+    __tablename__ = "permit_hydration"
+
+    filing_id: Mapped[str] = mapped_column(
+        String, ForeignKey("permits_and_filings.filing_id", ondelete="CASCADE"), primary_key=True
+    )
+    portal_family: Mapped[str] = mapped_column(String)
+    portal_record_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    portal_status: Mapped[str | None] = mapped_column(String, nullable=True)
+    licensed_contractor_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    licensed_contractor_role: Mapped[str | None] = mapped_column(String, nullable=True)
+    licensed_contractor_license: Mapped[str | None] = mapped_column(String, nullable=True)
+    applicant_company: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contractor_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("contractors.contractor_id", ondelete="SET NULL"), nullable=True
+    )
+    hydrated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)

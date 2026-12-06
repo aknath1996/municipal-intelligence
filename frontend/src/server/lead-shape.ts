@@ -45,6 +45,8 @@ export interface FilingRow {
   project_name: string | null;
   source_url: string;
   contractor_raw: string | null;
+  hydrated_license?: string | null;
+  hydrated_applicant?: string | null;
   tdlr_parties: { owner?: string; design_firm?: string } | null;
   tdlr_schedule: { start_date?: string; completion_date?: string } | null;
 }
@@ -181,13 +183,32 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
   const description = registration?.work_description ?? dallasDescription ?? mainBuilding?.work_description ?? null;
   const scope = description === title || (dallasDescription && description === `${title}.`) ? null : description;
 
+  const sameCompany = (a: string, b: string) =>
+    a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  // Contact Path order: Stage 2 (building contractor -> applicant); Stage 1 (design firm -> owner).
   const projectParties: NonNullable<LeadProject["project_parties"]> = [];
   if (mainBuilding?.contractor_raw) {
-    projectParties.push({ role: "permit_contractor", name: mainBuilding.contractor_raw, source_url: mainBuilding.source_url });
+    projectParties.push({
+      role: "permit_contractor",
+      name: mainBuilding.contractor_raw,
+      ...(mainBuilding.hydrated_license ? { license: mainBuilding.hydrated_license } : {}),
+      source_url: mainBuilding.source_url,
+    });
+  }
+  if (
+    mainBuilding?.hydrated_applicant &&
+    (!mainBuilding.contractor_raw || !sameCompany(mainBuilding.hydrated_applicant, mainBuilding.contractor_raw))
+  ) {
+    projectParties.push({
+      role: "permit_applicant",
+      name: mainBuilding.hydrated_applicant,
+      source_url: mainBuilding.source_url,
+    });
   }
   const schedule = registration?.tdlr_schedule;
   if (registration?.tdlr_parties) {
-    for (const role of ["owner", "design_firm"] as const) {
+    for (const role of ["design_firm", "owner"] as const) {
       const name = registration.tdlr_parties[role];
       if (name) projectParties.push({ role, name, source_url: registration.source_url });
     }

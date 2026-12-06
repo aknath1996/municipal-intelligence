@@ -5,7 +5,7 @@ tables in persistence/tables.py.
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from uuid import UUID
 
@@ -15,11 +15,14 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from municipal_intel.adapters.geocoding.census import AddressInput
+from municipal_intel.adapters.hydrators.accela import AccelaHydrationResult, normalize_company_name
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem, Project, TradeLead
 from municipal_intel.engine.permit_status import CANCELLED_STATUSES
 from municipal_intel.persistence.tables import (
+    ContractorTable,
     CoverageAreaTable,
     PermitFilingTable,
+    PermitHydrationTable,
     ProjectTable,
     SourceFetchStatusTable,
     TenantMembershipTable,
@@ -306,7 +309,24 @@ class MetroRepository:
         if not cities:
             return []
         with self._session_factory() as session:
-            rows = session.query(PermitFilingTable).filter(PermitFilingTable.city.in_(cities)).all()
+            has_hydration = inspect(session.get_bind()).has_table("permit_hydration")
+            if has_hydration:
+                rows = (
+                    session.query(PermitFilingTable, PermitHydrationTable)
+                    .outerjoin(
+                        PermitHydrationTable,
+                        PermitHydrationTable.filing_id == PermitFilingTable.filing_id,
+                    )
+                    .filter(PermitFilingTable.city.in_(cities))
+                    .all()
+                )
+            else:
+                rows = [
+                    (row, None)
+                    for row in session.query(PermitFilingTable)
+                    .filter(PermitFilingTable.city.in_(cities))
+                    .all()
+                ]
             return [
                 (row.project_id, PermitFiling(
                     filing_id=row.filing_id,
@@ -315,7 +335,7 @@ class MetroRepository:
                     permit_type_raw=row.permit_type_raw,
                     trade=row.trade,
                     is_building_permit=row.is_building_permit,
-                    status=row.verified_closed_status or row.status,
+                    status=row.verified_closed_status or (hyd.portal_status if hyd else None) or row.status,
                     filed_date=_utc(row.filed_date),
                     raw_street_address=row.raw_street_address,
                     normalized_address_key=row.normalized_address_key,
@@ -324,17 +344,101 @@ class MetroRepository:
                     zip_code=row.zip_code,
                     valuation_usd=row.valuation_usd,
                     area_sqft=row.area_sqft,
-                    contractor_raw=row.contractor_raw,
+                    contractor_raw=row.contractor_raw or (hyd.licensed_contractor_name if hyd else None),
                     work_description=row.work_description,
                     project_name=row.project_name,
                     tdlr_parties=row.tdlr_parties,
                     tdlr_schedule=row.tdlr_schedule,
                     parcel_key=row.parcel_key,
-                    source_url=row.verified_closed_source_url or row.source_url,
+                    source_url=row.verified_closed_source_url or (hyd.portal_record_url if hyd else None) or row.source_url,
                     ingested_at=_utc(row.ingested_at),
                 ), row.source_state)
-                for row in rows
+                for row, hyd in rows
             ]
+
+    def filings_needing_hydration(
+        self,
+        cities: set[str],
+        *,
+        limit: int = 25,
+        stale_days: int = 7,
+    ) -> list[tuple[str, str, str]]:
+        """
+        Qualified IN_WINDOW commercial building permits in `cities` that have
+        never been hydrated or whose cached hydration is stale/errored.
+        Returns [(filing_id, jurisdiction, external_permit_number)], newest first.
+        """
+        if not cities or limit <= 0:
+            return []
+        cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
+        with self._session_factory() as session:
+            rows = (
+                session.query(
+                    PermitFilingTable.filing_id,
+                    PermitFilingTable.city,
+                    PermitFilingTable.state,
+                    PermitFilingTable.external_permit_number,
+                )
+                .outerjoin(
+                    PermitHydrationTable,
+                    PermitHydrationTable.filing_id == PermitFilingTable.filing_id,
+                )
+                .filter(
+                    PermitFilingTable.city.in_(cities),
+                    PermitFilingTable.is_building_permit.is_(True),
+                    PermitFilingTable.source_state == SOURCE_STATE_IN_WINDOW,
+                    PermitFilingTable.verified_closed_at.is_(None),
+                    or_(
+                        PermitHydrationTable.filing_id.is_(None),
+                        PermitHydrationTable.last_error.is_not(None),
+                        PermitHydrationTable.hydrated_at < cutoff,
+                    ),
+                )
+                .order_by(
+                    PermitHydrationTable.filing_id.is_(None).desc(),
+                    PermitFilingTable.filed_date.desc(),
+                )
+                .limit(limit)
+                .all()
+            )
+            return [(fid, f"{city}, {state}", num) for fid, city, state, num in rows]
+
+    def save_hydration(self, result: AccelaHydrationResult) -> None:
+        """Persist one hydrated permit record and cache its contractor profile if found."""
+        now = datetime.now(timezone.utc)
+        contractor_id: Optional[str] = None
+        with self._session_factory() as session:
+            if result.licensed_contractor_name:
+                norm = normalize_company_name(result.licensed_contractor_name)
+                lic = (result.licensed_contractor_license or "").strip().upper()
+                contractor_id = f"{norm}|{lic}" if lic else norm
+                session.merge(
+                    ContractorTable(
+                        contractor_id=contractor_id,
+                        company_name=result.licensed_contractor_name,
+                        normalized_name=norm,
+                        license_number=lic or None,
+                        license_type=result.licensed_contractor_role,
+                        source=result.portal_family,
+                        updated_at=now,
+                    )
+                )
+            session.merge(
+                PermitHydrationTable(
+                    filing_id=result.filing_id,
+                    portal_family=result.portal_family,
+                    portal_record_url=result.portal_record_url,
+                    portal_status=result.portal_status,
+                    licensed_contractor_name=result.licensed_contractor_name,
+                    licensed_contractor_role=result.licensed_contractor_role,
+                    licensed_contractor_license=result.licensed_contractor_license,
+                    applicant_company=result.applicant_company,
+                    contractor_id=contractor_id,
+                    hydrated_at=now,
+                    last_error=result.last_error,
+                )
+            )
+            session.commit()
 
     def tracked_project_ids(self) -> set[str]:
         """

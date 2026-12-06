@@ -18,18 +18,21 @@ import re
 
 # No work will happen under this record.
 CANCELLED_STATUSES = frozenset({
-    "void", "voided", "withdrawn", "cancelled", "canceled", "denied", "revoked", "closed - denied",
+    "void", "voided", "withdrawn", "cancelled", "canceled", "denied", "revoked",
+    "closed - denied", "closed - withdrawn", "closed - cancelled", "closed - canceled",
 })
 
 # The work under this record is finished, or the permit lapsed.
 FINISHED_STATUSES = frozenset({
     "finaled", "final", "completed", "expired", "closed",
+    "closed - complete", "closed - expired",  # DallasNow Accela labels
     "inspection completed", "project closed",  # TDLR TABS labels
 })
 
 # The application or registration is moving through the normal process.
 LIVE_STATUSES = frozenset({
     "issued", "approved", "approved for issue", "plan review", "awaiting client reply", "pending",
+    "inspection phase", "in review", "ready to issue", "awaiting payment",  # DallasNow Accela labels
     # TDLR TABS labels
     "project registered", "review pending", "review complete", "preliminary review pending",
     "preliminary plan review", "inspection scheduled", "inspection process",

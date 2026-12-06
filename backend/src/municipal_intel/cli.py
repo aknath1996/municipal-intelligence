@@ -24,6 +24,7 @@ from municipal_intel.adapters.connectors.dallas_opendata import DallasOpenDataCo
 from municipal_intel.adapters.connectors.socrata_permits import SocrataPermitConnector
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
 from municipal_intel.adapters.geocoding.census import CensusGeocoder
+from municipal_intel.adapters.hydrators.accela import ACCELA_AGENCIES, AccelaHydrator
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
@@ -272,6 +273,71 @@ def fetch_metro(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_O
 def build_leads(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_OPTION) -> None:
     """Build stage only: rebuild projects, leads and scores from stored data. Never calls a permit source."""
     _build(_load_metro_config(config_name), _repo(database_url))
+
+
+@app.command("hydrate-permits")
+def hydrate_permits(
+    config_name: str = _CONFIG_ARG,
+    limit: int = typer.Option(25, help="Max qualified commercial building permits to hydrate this run"),
+    delay: float = typer.Option(5.0, help="Polite delay in seconds between portal requests"),
+    stale_days: int = typer.Option(7, help="Re-check cached portal records older than this many days"),
+    city: str | None = typer.Option(None, help="Optional city filter, e.g. 'Fort Worth' or 'Dallas'"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Step B (Index -> Hydrate): politely fetch official Accela record status and
+    licensed contractor business names for qualified commercial building permits,
+    caching results in Neon. Run `build-leads` afterward to update projects/leads.
+    """
+    config = _load_metro_config(config_name)
+    repo = _repo(database_url)
+    supported_cities = {j.split(",")[0].strip() for j in ACCELA_AGENCIES}
+    configured_cities = {c.split(",")[0].strip() for c in _config_cities(config)}
+    target_cities = supported_cities & configured_cities
+    if city:
+        target_cities = {c for c in target_cities if c.lower() == city.split(",")[0].strip().lower()}
+    if not target_cities:
+        typer.echo("No supported Accela cities selected.", err=True)
+        raise typer.Exit(code=1)
+
+    queue = repo.filings_needing_hydration(target_cities, limit=limit, stale_days=stale_days)
+    if not queue:
+        typer.echo("Hydration queue is empty (all qualified permits are up to date).")
+        return
+
+    typer.echo(f"Hydrating {len(queue)} permit(s) across {', '.join(sorted(target_cities))} (delay={delay:.1f}s)...")
+    hydrator = AccelaHydrator(delay_seconds=delay)
+    ok_count = 0
+    with_gc = 0
+    with_status = 0
+    errors = 0
+    try:
+        for filing_id, jurisdiction, permit_number in queue:
+            result = hydrator.hydrate_permit(filing_id, jurisdiction, permit_number)
+            repo.save_hydration(result)
+            if result.last_error:
+                errors += 1
+                typer.echo(f"  [err] {jurisdiction} {permit_number}: {result.last_error}", err=True)
+                if "429" in result.last_error:
+                    typer.echo("Rate limit (HTTP 429) hit; stopping batch early to stay polite.", err=True)
+                    break
+            else:
+                ok_count += 1
+                if result.licensed_contractor_name:
+                    with_gc += 1
+                if result.portal_status:
+                    with_status += 1
+                typer.echo(
+                    f"  [ok]  {jurisdiction} {permit_number} | status={result.portal_status or '-'} | "
+                    f"gc={result.licensed_contractor_name or '-'} | app={result.applicant_company or '-'}"
+                )
+    finally:
+        hydrator.close()
+
+    typer.echo(
+        f"Hydrated: {ok_count}/{len(queue)} ok ({with_status} with status, {with_gc} with contractor, {errors} errors). "
+        f"Run `municipal-intel build-leads {config_name}` to rebuild leads."
+    )
 
 
 @app.command("run-metro")

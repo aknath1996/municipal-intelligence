@@ -278,8 +278,12 @@ A city is **data, not code**. Everything that differs per city lives in a
 1. **Verify the feed live first** (no guessing): an official machine-readable
    feed (Socrata or ArcGIS), updated at least daily, with **separate trade
    permits** (mechanical/electrical/plumbing). Without trade permits the
-   missing-trade-permit method cannot work. Never scrape Accela/EnerGov
-   portals.
+   missing-trade-permit method cannot work. Bulk discovery always comes from
+   official open-data feeds; targeted, rate-limited portal hydration
+   (`hydrate-permits`, migration 0017) is restricted to qualified commercial
+   building permits only (cached in Neon `permit_hydration` and `contractors`,
+   business names/status only, no personal PII), while official Accela API
+   access remains the preferred long-term upgrade.
 2. Add an `arcgis_permits` entry: `layer_url`, `dataset_page`, `city`,
    `fields` (permit number, type, date, address or address parts, ZIP,
    value, area, status, status_date, description parts), exact
