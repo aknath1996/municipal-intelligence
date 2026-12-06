@@ -1,10 +1,10 @@
-import { AppShell } from "@/components/layout/app-shell";
-import { LeadsWorkspace } from "@/components/business/leads-workspace";
+﻿import { AppShell } from "@/components/layout/app-shell";
+import { TodayWorkspace } from "@/components/business/today";
 
-export default function FeedPage() {
+export default function TodayPage() {
   return (
-    <AppShell title="My Leads" subtitle="DFW commercial jobs still open for your trades. Work them like an inbox.">
-      <LeadsWorkspace />
+    <AppShell title="Today" subtitle="Your calls, follow-ups and new projects for today. Work top to bottom.">
+      <TodayWorkspace />
     </AppShell>
   );
 }

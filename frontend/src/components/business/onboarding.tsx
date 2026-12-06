@@ -154,7 +154,7 @@ function AlreadySetUp({ account }: { account: Account }) {
     <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 sm:p-8">
       <p className="text-slate-800">
         <span className="font-semibold">{account.tenant_name}</span> is set up.{" "}
-        <Link href="/feed" className="font-medium text-primary-700 underline">Go to My Leads</Link>
+        <Link href="/feed" className="font-medium text-primary-700 underline">Go to Today</Link>
       </p>
 
       {account.license ? (

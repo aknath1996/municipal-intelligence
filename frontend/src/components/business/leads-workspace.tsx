@@ -57,8 +57,6 @@ export function LeadsWorkspace() {
   const setStatus = useSetStatus();
 
   const [view, setView] = useState<LeadView>("inbox");
-  const [shortlist, setShortlist] = useState(false);
-  const [minAreaSqft, setMinAreaSqft] = useState<number>();
   const [mode, setMode] = useState<"list" | "map">("list");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -81,13 +79,10 @@ export function LeadsWorkspace() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const showShortlist = view === "inbox" && shortlist;
   const pages = useLeadPages(
     {
       view,
       outreach: view === "inbox" ? outreach : undefined,
-      preset: showShortlist ? "next5" : undefined,
-      minAreaSqft: showShortlist ? minAreaSqft : undefined,
       q: debounced || undefined,
       stage: stage || undefined,
       trade: trade || undefined,
@@ -116,8 +111,13 @@ export function LeadsWorkspace() {
 
   return (
     <div className="space-y-5">
-      <AccountStrip account={account.data} />
-      <PreferencesBar account={account.data} />
+      <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate-600">
+        <span>
+          {account.data.tenant_name} · {account.data.trades.map((t) => TRADE_LABELS[t]).join(", ")} ·{" "}
+          {cityListLabel(coverage, cities)}
+        </span>
+        <Link href="/settings" className="font-medium text-primary-700 underline underline-offset-2">Change in Settings</Link>
+      </p>
 
       <div role="tablist" aria-label="Lead status" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {LEAD_VIEWS.map((v) => {
@@ -171,45 +171,6 @@ export function LeadsWorkspace() {
             </button>
           ))}
         </div>
-      )}
-
-      {view === "inbox" && (
-        <section aria-label="Inbox shortlist" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50 px-4 py-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">My Next 5 <span className="font-normal text-slate-600">· Pilot</span></h2>
-            <p className="text-sm text-slate-700">Up to five strong matches in Dallas and Fort Worth, based on the record date, not the import date.</p>
-          </div>
-          <button
-            type="button"
-            aria-pressed={showShortlist}
-            onClick={() => {
-              setShortlist(!shortlist);
-              setSelectedId(null);
-            }}
-            className="rounded-lg border border-primary-600 px-3 py-1.5 text-sm font-medium text-primary-800 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-          >
-            My Next 5 only
-          </button>
-          {showShortlist && (
-            <label className="block basis-full text-xs font-medium text-slate-700">
-              Minimum building size
-              <select
-                value={minAreaSqft ?? ""}
-                onChange={(e) => {
-                  setMinAreaSqft(e.target.value ? Number(e.target.value) : undefined);
-                  setSelectedId(null);
-                }}
-                className={`${fieldClass} mt-1 max-w-56`}
-              >
-                <option value="">Any size (including unknown)</option>
-                <option value={2500}>2,500 sq ft</option>
-                <option value={10000}>10,000 sq ft</option>
-                <option value={25000}>25,000 sq ft</option>
-                <option value={50000}>50,000 sq ft</option>
-              </select>
-            </label>
-          )}
-        </section>
       )}
 
       <form
@@ -321,17 +282,13 @@ export function LeadsWorkspace() {
       ) : pages.isLoading ? (
         <ListSkeleton />
       ) : leads.length === 0 ? (
-        showShortlist
-          ? <EmptyState title="No shortlist matches" body="No unworked leads match your filters and the seven-day record window. Turn off My Next 5 to see the full inbox." />
-          : <EmptyState {...EMPTY_COPY[view]} />
+        <EmptyState {...EMPTY_COPY[view]} />
       ) : (
         <>
           <p className="text-sm text-slate-600" aria-live="polite">
             {mode === "map"
               ? `${leads.length - unmapped} of ${leads.length} loaded jobs on the map${unmapped ? ` (${unmapped} address${unmapped === 1 ? "" : "es"} could not be placed)` : ""}`
-              : showShortlist
-                ? `${leads.length} of up to 5 matches, newest public records first`
-                : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, highest lead scores first`}
+              : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, highest lead scores first`}
             {sizeBand && " · Job size uses the stated value, or $100 per sq ft when only the building size is listed."}
           </p>
 
@@ -408,7 +365,7 @@ export function LeadsWorkspace() {
   );
 }
 
-function AccountStrip({ account }: { account: Account }) {
+export function AccountStrip({ account }: { account: Account }) {
   const daysLeft =
     account.plan_status === "TRIALING" && account.trial_ends_at
       ? Math.max(0, Math.ceil((new Date(account.trial_ends_at).getTime() - Date.now()) / 86_400_000))
@@ -436,7 +393,7 @@ function AccountStrip({ account }: { account: Account }) {
   );
 }
 
-function PreferencesBar({ account }: { account: Account }) {
+export function PreferencesBar({ account }: { account: Account }) {
   const { trades, tenant_name: tenantName, coverage, cities } = account;
   const saveTrades = useUpdateTrades();
   const saveCities = useSetServiceArea();

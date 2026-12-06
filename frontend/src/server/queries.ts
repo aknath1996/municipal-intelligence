@@ -280,6 +280,10 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
         AND ($10::text IS NULL OR p.jurisdiction = $10)
         AND ($14::int IS NULL OR p.latest_area_sqft >= $14::int)
         AND ($17::text IS NULL OR p.size_band = $17::text)
+        AND (NOT $19::boolean OR NOT EXISTS (
+             SELECT 1 FROM tenant_project_snooze z
+              WHERE z.tenant_id = $1::uuid AND z.project_id = g.project_id
+                AND z.until > timezone($13, now())::date))
         -- Mirrors outreachGuidance() in lib/priority.ts, step for step.
         AND ($15::text IS NULL OR $15::text = CASE
           WHEN p.signal_check = 'CLOSED' THEN 'deprioritize'
@@ -319,6 +323,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       TRADE_PERMIT_TIMING,
       f.sizeBand ?? null,
       [...TRADES],
+      f.snoozed === "hide",
     ]
   );
 
@@ -395,6 +400,17 @@ export async function getCounts(db: PoolClient, tenantId: string): Promise<LeadC
     counts[view] = VIEW_STATUSES[view].reduce((n, s) => n + (byStatus.get(s) ?? 0), 0);
   }
   return counts;
+}
+
+/** "Later": hides a job from Today until `until` (null clears it). */
+export async function snoozeProject(db: PoolClient, tenantId: string, projectId: string, until: string | null): Promise<void> {
+  try {
+    await db.query("SELECT municipal_snooze_project($1::uuid, $2, $3::date)", [tenantId, projectId, until]);
+  } catch (err) {
+    if (pgCode(err) === "42501") throw new ApiError(404, "NOT_FOUND", "That job is not in your leads.");
+    if (pgCode(err) === "22023") throw new ApiError(400, "INVALID_INPUT", (err as Error).message);
+    throw err;
+  }
 }
 
 export async function setStatus(

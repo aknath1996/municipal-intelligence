@@ -40,6 +40,19 @@ blocked by Application Control on some Windows machines.
 | `/terms`, `/privacy` | Terms of Service and Privacy Policy (drafts pending attorney review) |
 | `/sign-in`, `/sign-up` | Clerk (sign-up redirects to `/onboarding`) |
 
+**Today (`/feed`, where sign-in lands):** the daily work queue, modeled on sales task queues
+(Salesloft/Outreach "today" lists, Superhuman-style inbox zero): ① **Call today** — Call first
+leads until the company has worked 5 jobs today (a finishable daily goal, then a caught-up state);
+② **Follow up** — Saved jobs with a matching trade permit filed after saving, Contacted jobs with no
+update for 3 days, Bidding jobs with none for 7; ③ **New early projects** — up to 3 Research first
+leads. Each item is three lines (what, why now, who) with one-click Called / Save / Not a fit /
+Won / Lost, Copy opener, **Later** (hides it until the next DFW day for the whole company:
+`tenant_project_snooze`, `municipal_snooze_project()`), Undo, and Details (the full card). Rules
+live in `src/lib/today.ts`.
+
+**All leads (`/leads`):** the full inbox, tabs, filters and map. **Settings (`/settings`):** trades,
+cities and the company introduction.
+
 **Lead card** (one per address): priority badge, "New" / status badges, headline (TDLR project
 name for registration leads, else the lead's own building permit), address, value (or building
 size when the city leaves value blank), and a **lead signal** with record age, the source's status

@@ -174,6 +174,8 @@ export const LeadProjectSchema = z.object({
   /** Job size from the stated value, else area x $100/sq ft (backend size_band). */
   size_band: z.enum(SIZE_BANDS).nullable(),
   status: z.enum(LEAD_STATUSES),
+  /** When this company last changed the job's status (absent for untouched jobs). */
+  status_updated_at: z.string().nullable().optional(),
   first_seen: z.string().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
@@ -195,6 +197,12 @@ export const LeadCountsSchema = z.object({
 export const UpdateStatusSchema = z.object({
   project_id: z.string().min(1).max(300),
   status: z.enum(LEAD_STATUSES),
+});
+
+/** "Later": hide a job from Today until this date (YYYY-MM-DD); null clears it. */
+export const SnoozeSchema = z.object({
+  project_id: z.string().min(1).max(300),
+  until: z.string().date().nullable(),
 });
 
 export const LeadPageSchema = z.object({
@@ -289,6 +297,8 @@ export const LeadFiltersSchema = z.object({
   minPriority: z.coerce.number().int().min(0).max(100).optional(),
   minAreaSqft: z.coerce.number().int().min(1).max(10_000_000).optional(),
   sizeBand: z.enum(SIZE_BANDS).optional(),
+  /** "hide": leave out jobs snoozed with Later (the Today page). */
+  snoozed: z.literal("hide").optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });

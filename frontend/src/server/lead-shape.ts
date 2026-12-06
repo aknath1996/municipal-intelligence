@@ -245,6 +245,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     other_building_permits: row.other_building_permits ?? 0,
     size_band: row.size_band ?? null,
     status: row.status ?? "NEW",
+    status_updated_at: iso(row.status_updated_at),
     first_seen: iso(row.first_seen),
     latitude: row.latitude,
     longitude: row.longitude,

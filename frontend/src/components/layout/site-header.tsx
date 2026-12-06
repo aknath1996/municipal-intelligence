@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { AuthControls } from "./auth-controls";
 
 const LINKS = [
-  { href: "/feed", label: "My Leads" },
+  { href: "/feed", label: "Today" },
+  { href: "/leads", label: "All leads" },
   { href: "/digest", label: "Daily digest" },
+  { href: "/settings", label: "Settings" },
 ];
 
 export function SiteHeader() {

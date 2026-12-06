@@ -43,6 +43,7 @@ export interface LeadsGateway {
   updateTrades(trades: Trade[]): Promise<Account>;
   setServiceArea(cities: string[] | null): Promise<Account>;
   setStatus(projectId: string, status: LeadStatus): Promise<void>;
+  snooze(projectId: string, until: string | null): Promise<void>;
   createCompany(input: OnboardingInput): Promise<Account>;
   verifyLicense(licenseNumber: string): Promise<Account>;
   setOutreachProfile(profile: string): Promise<Account>;
@@ -93,11 +94,25 @@ export class SampleGateway implements LeadsGateway {
   private cities: string[] | null = null;
   private outreachProfile: string | null = null;
   private statuses = new Map<string, LeadStatus>();
+  private statusTimes = new Map<string, string>();
+  private snoozes = new Map<string, string>();
 
   private leads(): LeadProject[] {
-    return SAMPLE_LEADS.map((l) => ({ ...l, status: this.statuses.get(l.project_id) ?? l.status })).filter(
+    return SAMPLE_LEADS.map((l) => ({
+      ...l,
+      status: this.statuses.get(l.project_id) ?? l.status,
+      status_updated_at: this.statusTimes.get(l.project_id) ?? l.status_updated_at ?? null,
+    })).filter(
       (l) => !this.cities || this.cities.includes(l.jurisdiction)
     );
+  }
+
+  async snooze(projectId: string, until: string | null): Promise<void> {
+    if (!SAMPLE_LEADS.some((l) => l.project_id === projectId)) {
+      throw new AppError("NOT_FOUND", "That job is not in your leads.", 404);
+    }
+    if (until) this.snoozes.set(projectId, until);
+    else this.snoozes.delete(projectId);
   }
 
   async getAccount(): Promise<Account> {
@@ -130,7 +145,11 @@ export class SampleGateway implements LeadsGateway {
   }
 
   async getLeads(f: LeadFilters = {}): Promise<LeadPage> {
-    const all = filterSampleLeads(this.leads(), this.trades, f);
+    const today = new Date().toISOString().slice(0, 10);
+    const visible = f.snoozed === "hide"
+      ? this.leads().filter((l) => (this.snoozes.get(l.project_id) ?? "") <= today)
+      : this.leads();
+    const all = filterSampleLeads(visible, this.trades, f);
     if (f.preset === "next5") return { projects: all, total: all.length };
     const offset = f.offset ?? 0;
     return { projects: all.slice(offset, offset + (f.limit ?? 25)), total: all.length };
@@ -164,6 +183,7 @@ export class SampleGateway implements LeadsGateway {
       throw new AppError("NOT_FOUND", "That job is not in your leads.", 404);
     }
     this.statuses.set(projectId, status);
+    this.statusTimes.set(projectId, new Date().toISOString());
   }
 }
 
@@ -247,6 +267,13 @@ class HttpGateway implements LeadsGateway {
     await this.request("/leads/status", z.object({ status: z.string() }), {
       method: "PUT",
       body: JSON.stringify({ project_id: projectId, status }),
+    });
+  }
+
+  async snooze(projectId: string, until: string | null): Promise<void> {
+    await this.request("/leads/snooze", z.object({ project_id: z.string() }), {
+      method: "PUT",
+      body: JSON.stringify({ project_id: projectId, until }),
     });
   }
 }

@@ -71,6 +71,15 @@ export function useSetStatus() {
   });
 }
 
+/** "Later": hides a job from Today until a date (null brings it back). */
+export function useSnooze() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, until }: { projectId: string; until: string | null }) => apiClient.snooze(projectId, until),
+    onSettled: () => client.invalidateQueries({ queryKey: ["leads"] }),
+  });
+}
+
 /** Creates the company and starts the trial; the new account replaces the "no company" state. */
 export function useCreateCompany() {
   const client = useQueryClient();

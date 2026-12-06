@@ -4,7 +4,7 @@ import { isClerkConfigured } from "@/lib/auth";
 
 // App pages require sign-in. API routes verify the session themselves and
 // answer with JSON 401s instead of redirects.
-const isProtectedPage = createRouteMatcher(["/feed(.*)", "/permits(.*)", "/digest(.*)", "/onboarding(.*)"]);
+const isProtectedPage = createRouteMatcher(["/feed(.*)", "/leads(.*)", "/settings(.*)", "/permits(.*)", "/digest(.*)", "/onboarding(.*)"]);
 const isSampleMode = process.env.NEXT_PUBLIC_DATA_SOURCE !== "api";
 
 const passthrough = () => NextResponse.next();

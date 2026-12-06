@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { ALERT_THRESHOLD, isNew, leadSignalLabel, outreachGuidance, priorityLabel, recordAge } from "./priority";
 import { filterSampleLeads, SampleGateway } from "./api-client";
 import { callOpener } from "./next-five";
+import { followUpReason, pickFollowUps, tomorrowDfw, workedToday } from "./today";
 import { SAMPLE_LEADS } from "./sample-data";
-import { LeadFiltersSchema, LeadProjectSchema, OnboardingSchema, sourceLabel } from "./validators";
+import { LeadFiltersSchema, LeadProject, LeadProjectSchema, OnboardingSchema, sourceLabel } from "./validators";
 import { normalizeLicenseNumber, selectLicense } from "../server/license-rules";
 import {
   assembleProject,
@@ -366,6 +367,54 @@ describe("call opener and job size", () => {
     assert.deepEqual(filterSampleLeads(leads, ["PLUMBING"], { sizeBand: "MEGA" }).map((l) => l.project_id), ["mega"]);
     assert.equal(filterSampleLeads(leads, ["PLUMBING"], {}).length, 3);
     assert.equal(LeadFiltersSchema.safeParse({ sizeBand: "HUGE" }).success, false);
+  });
+});
+
+describe("Today", () => {
+  const at = (iso: string) => new Date(iso);
+  const worked = (over: Partial<LeadProject>) => ({ ...SAMPLE_LEADS[1], ...over }) as LeadProject;
+
+  it("brings worked jobs back when they change or go quiet, record changes first", () => {
+    const now = at("2026-12-06T16:00:00Z");
+    const contactedLongAgo = worked({ project_id: "c-old", status: "CONTACTED", status_updated_at: "2026-12-02T15:00:00Z" });
+    const contactedRecently = worked({ project_id: "c-new", status: "CONTACTED", status_updated_at: "2026-12-05T15:00:00Z" });
+    const bidding = worked({ project_id: "b", status: "BIDDING", status_updated_at: "2026-11-28T15:00:00Z" });
+    const savedWithPermit = worked({
+      project_id: "s", status: "SAVED", status_updated_at: "2026-12-05T15:00:00Z",
+      saved_trade_filings: [{ trade: "PLUMBING", filing_id: "f", permit_number: "PP26-1", filed_date: "2026-12-05T00:00:00Z", source_url: "" }],
+    });
+    const savedQuiet = worked({ project_id: "s-quiet", status: "SAVED", status_updated_at: "2026-11-01T15:00:00Z" });
+
+    const picked = pickFollowUps([contactedLongAgo, contactedRecently, bidding, savedWithPermit, savedQuiet], now);
+    assert.deepEqual(picked.map((f) => f.lead.project_id), ["s", "b", "c-old"]);
+    assert.match(picked[0].reason, /Plumbing permit \(PP26-1\) was filed after you saved/);
+    assert.match(picked[2].reason, /called 4 days ago/);
+    assert.equal(followUpReason(contactedRecently, now), null);
+  });
+
+  it("counts jobs worked on today's DFW date and snoozes until the next DFW day", () => {
+    // 11:30 PM Dec 5 in Dallas is already Dec 6 in UTC.
+    const lateEvening = at("2026-12-06T05:30:00Z");
+    assert.equal(tomorrowDfw(lateEvening), "2026-12-06");
+    assert.equal(tomorrowDfw(at("2026-12-06T16:00:00Z")), "2026-12-07");
+    const now = at("2026-12-06T16:00:00Z");
+    const leads = [
+      worked({ project_id: "a", status_updated_at: "2026-12-06T14:00:00Z" }),
+      worked({ project_id: "b", status_updated_at: "2026-12-06T05:30:00Z" }),
+      worked({ project_id: "c", status_updated_at: null }),
+    ];
+    assert.equal(workedToday(leads, now), 1);
+  });
+
+  it("hides snoozed jobs from Today until their date, and only there", async () => {
+    const gateway = new SampleGateway();
+    const target = SAMPLE_LEADS[0].project_id;
+    await gateway.snooze(target, tomorrowDfw());
+    assert.ok(!(await gateway.getLeads({ snoozed: "hide" })).projects.some((p) => p.project_id === target));
+    assert.ok((await gateway.getLeads({})).projects.some((p) => p.project_id === target));
+    await gateway.snooze(target, null);
+    assert.ok((await gateway.getLeads({ snoozed: "hide" })).projects.some((p) => p.project_id === target));
+    await assert.rejects(() => gateway.snooze("nope", tomorrowDfw()), { code: "NOT_FOUND" });
   });
 });
 

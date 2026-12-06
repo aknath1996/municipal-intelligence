@@ -1,0 +1,385 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { ArrowRight, Ban, Bookmark, CalendarClock, Check, ChevronDown, Copy, PartyPopper, Phone, Undo2 } from "lucide-react";
+import { useAccount, useLeadCounts, useLeads, useSetStatus, useSnooze } from "@/lib/hooks";
+import { callOpener } from "@/lib/next-five";
+import { outreachGuidance, recordAge } from "@/lib/priority";
+import {
+  DAILY_CALL_GOAL,
+  FollowUp,
+  pickFollowUps,
+  TODAY_RESEARCH_LIMIT,
+  tomorrowDfw,
+  workedToday,
+} from "@/lib/today";
+import { Account, LeadProject, LeadStatus, STATUS_LABELS } from "@/lib/validators";
+import { formatCompactUsd } from "@/lib/format";
+import { LeadCard } from "./lead-card";
+import { AccountStrip } from "./leads-workspace";
+import { EmptyState, ErrorState, ListSkeleton } from "./states";
+
+type Undo = { label: string; run: () => void };
+
+const PARTY_SHORT = { permit_contractor: "contractor on permit", owner: "owner", design_firm: "design firm" } as const;
+
+export function TodayWorkspace() {
+  const account = useAccount();
+  const ready = account.isSuccess && account.data.trades.length > 0;
+  const call = useLeads({ view: "inbox", outreach: "call", snoozed: "hide", limit: DAILY_CALL_GOAL }, ready);
+  const research = useLeads({ view: "inbox", outreach: "research", snoozed: "hide", limit: TODAY_RESEARCH_LIMIT }, ready);
+  const saved = useLeads({ view: "saved", snoozed: "hide", limit: 100 }, ready);
+  const active = useLeads({ view: "active", snoozed: "hide", limit: 100 }, ready);
+  const closed = useLeads({ view: "closed", limit: 100 }, ready);
+  const dismissed = useLeads({ view: "dismissed", limit: 100 }, ready);
+  const counts = useLeadCounts(ready);
+  const setStatus = useSetStatus();
+  const snooze = useSnooze();
+  const [undo, setUndo] = useState<Undo | null>(null);
+
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 6000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
+  if (account.error) return <ErrorState error={account.error} onRetry={() => account.refetch()} />;
+  if (!account.data) return <ListSkeleton />;
+  if (account.data.trades.length === 0) {
+    return (
+      <EmptyState
+        title="Pick your trades to get started"
+        body="Choose the trades and cities you work in, and Today will line up your first calls."
+      />
+    );
+  }
+
+  const queries = [call, research, saved, active, closed, dismissed];
+  const failed = queries.find((q) => q.error);
+  if (failed?.error) return <ErrorState error={failed.error} onRetry={() => queries.forEach((q) => q.refetch())} />;
+  if (queries.some((q) => q.isLoading)) return <ListSkeleton />;
+
+  const now = new Date();
+  const worked = [saved, active, closed, dismissed].flatMap((q) => q.data?.projects ?? []);
+  const done = Math.min(workedToday(worked, now), DAILY_CALL_GOAL);
+  const callSlots = Math.max(0, DAILY_CALL_GOAL - done);
+  const calls = (call.data?.projects ?? []).slice(0, callSlots);
+  const followUps = pickFollowUps([...(saved.data?.projects ?? []), ...(active.data?.projects ?? [])], now);
+  const early = research.data?.projects ?? [];
+  const busy = setStatus.isPending || snooze.isPending;
+
+  const act = (lead: LeadProject, next: LeadStatus, label: string) =>
+    setStatus.mutate(
+      { projectId: lead.project_id, status: next },
+      {
+        onSuccess: () =>
+          // Logging a follow-up keeps the status (only its date moves), so there is nothing to undo.
+          setUndo(next === lead.status ? null : { label: `${label}: ${lead.title}`, run: () => setStatus.mutate({ projectId: lead.project_id, status: lead.status }) }),
+      }
+    );
+  const later = (lead: LeadProject) =>
+    snooze.mutate(
+      { projectId: lead.project_id, until: tomorrowDfw(now) },
+      { onSuccess: () => setUndo({ label: `Moved to tomorrow: ${lead.title}`, run: () => snooze.mutate({ projectId: lead.project_id, until: null }) }) }
+    );
+
+  const totalToday = calls.length + followUps.length + early.length;
+  const dateLabel = now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "America/Chicago" });
+
+  return (
+    <div className="space-y-6">
+      <AccountStrip account={account.data} />
+
+      <section aria-label="Today's progress" className="rounded-xl border border-slate-200 bg-white px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm text-slate-600">{dateLabel}</p>
+          <p className="text-sm font-medium text-slate-800">
+            {done} of {DAILY_CALL_GOAL} jobs worked today
+          </p>
+        </div>
+        <div className="mt-2 h-2 rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={DAILY_CALL_GOAL} aria-valuenow={done} aria-label="Jobs worked today">
+          <div className="h-2 rounded-full bg-emerald-500 transition-all" style={{ width: `${(done / DAILY_CALL_GOAL) * 100}%` }} />
+        </div>
+        <p className="mt-2 text-sm text-slate-700">
+          {totalToday === 0
+            ? "Nothing waiting right now."
+            : [
+                calls.length && `${calls.length} to call`,
+                followUps.length && `${followUps.length} to follow up`,
+                early.length && `${early.length} new early project${early.length === 1 ? "" : "s"}`,
+              ].filter(Boolean).join(" · ")}
+        </p>
+      </section>
+
+      <TodaySection
+        step={1}
+        title="Call today"
+        subtitle="Recent records still inside the usual window before trade permits are filed."
+        empty={
+          callSlots === 0
+            ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in All leads.` }
+            : { text: "No Call first leads right now. New records arrive with each data refresh." }
+        }
+      >
+        {calls.map((lead) => (
+          <TodayItem
+            key={lead.project_id}
+            lead={lead}
+            company={account.data}
+            why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+            busy={busy}
+            actions={[
+              { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+              { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
+              { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+            ]}
+            onLater={() => later(lead)}
+          />
+        ))}
+      </TodaySection>
+
+      <TodaySection
+        step={2}
+        title="Follow up"
+        subtitle="Jobs you're working that changed or haven't moved in a while."
+        empty={{ text: "No follow-ups due. Jobs you call come back here after 3 days without an update." }}
+      >
+        {followUps.map(({ lead, reason }: FollowUp) => (
+          <TodayItem
+            key={lead.project_id}
+            lead={lead}
+            company={account.data}
+            why={reason}
+            status={lead.status}
+            busy={busy}
+            actions={
+              lead.status === "SAVED"
+                ? [
+                    { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                    { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                  ]
+                : [
+                    { label: "Followed up", icon: Phone, primary: true, onClick: () => act(lead, lead.status, "Follow-up logged") },
+                    ...(lead.status === "CONTACTED" ? [{ label: "Bidding", icon: ArrowRight, onClick: () => act(lead, "BIDDING", "Marked Bidding") }] : []),
+                    { label: "Won", icon: Check, onClick: () => act(lead, "WON", "Marked Won") },
+                    { label: "Lost", icon: Ban, onClick: () => act(lead, "LOST", "Marked Lost") },
+                  ]
+            }
+            onLater={() => later(lead)}
+          />
+        ))}
+      </TodaySection>
+
+      <TodaySection
+        step={3}
+        title="New early projects"
+        subtitle="Texas registrations with no city permit yet. Find the GC before bidding opens."
+        empty={{ text: "No new early projects right now." }}
+      >
+        {early.map((lead) => (
+          <TodayItem
+            key={lead.project_id}
+            lead={lead}
+            company={account.data}
+            why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+            busy={busy}
+            actions={[
+              { label: "Save", icon: Bookmark, primary: true, onClick: () => act(lead, "SAVED", "Saved") },
+              { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+            ]}
+            onLater={() => later(lead)}
+          />
+        ))}
+      </TodaySection>
+
+      <Link
+        href="/leads"
+        className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-primary-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+      >
+        <span>
+          {counts.data
+            ? `Browse all ${counts.data.inbox.toLocaleString()} open lead${counts.data.inbox === 1 ? "" : "s"}, with filters and map`
+            : "Browse all open leads, with filters and map"}
+        </span>
+        <ArrowRight aria-hidden className="h-4 w-4" />
+      </Link>
+
+      {(setStatus.error || snooze.error) && (
+        <p role="alert" className="text-sm text-red-700">
+          {(setStatus.error ?? snooze.error) instanceof Error ? (setStatus.error ?? snooze.error)!.message : "Could not update that job."}
+        </p>
+      )}
+
+      {undo && (
+        <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
+          <span className="truncate">{undo.label}</span>
+          <button
+            type="button"
+            onClick={() => {
+              undo.run();
+              setUndo(null);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary-200 hover:text-white"
+          >
+            <Undo2 aria-hidden className="h-4 w-4" /> Undo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TodaySection({
+  step,
+  title,
+  subtitle,
+  empty,
+  children,
+}: {
+  step: number;
+  title: string;
+  subtitle: string;
+  empty: { text: string; icon?: boolean };
+  children: React.ReactNode[];
+}) {
+  const items = children.filter(Boolean);
+  return (
+    <section aria-labelledby={`today-${step}`} className="space-y-3">
+      <div>
+        <h2 id={`today-${step}`} className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">{step}</span>
+          {title}
+          {items.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">{items.length}</span>}
+        </h2>
+        <p className="text-sm text-slate-600">{subtitle}</p>
+      </div>
+      {items.length > 0 ? (
+        <ul className="space-y-3">{items}</ul>
+      ) : (
+        <p className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 px-4 py-3 text-sm text-slate-600">
+          {empty.icon && <PartyPopper aria-hidden className="h-4 w-4 text-emerald-600" />}
+          {empty.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
+interface ItemAction {
+  label: string;
+  icon: typeof Phone;
+  primary?: boolean;
+  onClick: () => void;
+}
+
+function TodayItem({
+  lead,
+  company,
+  why,
+  status,
+  busy,
+  actions,
+  onLater,
+}: {
+  lead: LeadProject;
+  company: Account;
+  why: string;
+  status?: LeadStatus;
+  busy: boolean;
+  actions: ItemAction[];
+  onLater: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const age = recordAge(lead.signal_date);
+  const size = formatCompactUsd(lead.value_usd) ?? (lead.area_sqft ? `${Math.round(lead.area_sqft).toLocaleString()} sq ft` : null);
+  const party = lead.project_parties?.[0];
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(callOpener(lead, company));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setOpen(true);
+    }
+  };
+
+  return (
+    <li className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="space-y-2 p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h3 className="min-w-0 flex-1 text-base font-semibold leading-snug text-slate-900">{lead.title}</h3>
+          <p className="text-sm text-slate-600">
+            {[size, lead.jurisdiction.replace(/,\s*TX$/, ""), age !== null && (age === 0 ? "today" : `${age}d old`)].filter(Boolean).join(" · ")}
+            {status && <span className="ml-2 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">{STATUS_LABELS[status]}</span>}
+          </p>
+        </div>
+        <p className="text-sm text-slate-800">{why}</p>
+        <p className="text-sm text-slate-600">
+          <span className="font-medium text-slate-800">Who: </span>
+          {party ? (
+            <>
+              {party.name} <span className="text-slate-500">({PARTY_SHORT[party.role]})</span>
+            </>
+          ) : (
+            "No company named on the record"
+          )}
+          {" · "}
+          <a
+            href={`https://www.google.com/search?q=${encodeURIComponent(party ? `"${party.name}" ${lead.jurisdiction.replace(/,\s*TX$/, "")} TX` : `"${lead.address}" ${lead.jurisdiction.replace(/,\s*TX$/, "")} TX construction`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary-700 underline underline-offset-2"
+          >
+            {party ? "Search company" : "Search address"}<span className="sr-only"> (opens in new tab)</span>
+          </a>
+        </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {actions.map(({ label, icon: Icon, primary, onClick }) => (
+            <button
+              key={label}
+              type="button"
+              disabled={busy}
+              onClick={onClick}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60 ${
+                primary ? "bg-primary-600 text-white hover:bg-primary-700" : "border border-slate-300 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <Icon aria-hidden className="h-4 w-4" /> {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={copy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+          >
+            <Copy aria-hidden className="h-4 w-4" /> {copied ? "Copied" : "Copy opener"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onLater}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
+          >
+            <CalendarClock aria-hidden className="h-4 w-4" /> Later
+          </button>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className="ml-auto inline-flex items-center gap-1 rounded text-sm font-medium text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+          >
+            {open ? "Hide details" : "Details"}
+            <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+      </div>
+      {open && (
+        <div className="border-t border-slate-100 p-2 sm:p-3">
+          <LeadCard lead={lead} company={company} />
+        </div>
+      )}
+    </li>
+  );
+}
