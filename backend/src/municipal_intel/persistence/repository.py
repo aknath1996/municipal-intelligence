@@ -372,6 +372,14 @@ class MetroRepository:
             return []
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
         with self._session_factory() as session:
+            # Prioritize permits currently backing active trade leads so every
+            # polite portal lookup enriches a live lead users actually see.
+            active_signal_ids = (
+                session.query(ProjectTable.signal_filing_id)
+                .join(TradeLeadTable, TradeLeadTable.project_id == ProjectTable.project_id)
+                .filter(TradeLeadTable.is_active.is_(True), ProjectTable.signal_filing_id.is_not(None))
+                .distinct()
+            )
             rows = (
                 session.query(
                     PermitFilingTable.filing_id,
@@ -395,6 +403,7 @@ class MetroRepository:
                     ),
                 )
                 .order_by(
+                    PermitFilingTable.filing_id.in_(active_signal_ids).desc(),
                     PermitHydrationTable.filing_id.is_(None).desc(),
                     PermitFilingTable.filed_date.desc(),
                 )
