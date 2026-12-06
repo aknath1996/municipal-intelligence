@@ -28,6 +28,8 @@ REAL_SAMPLE_ROW = {
 
 
 class _FakeResponse:
+    status_code = 200
+
     def __init__(self, payload):
         self._payload = payload
 
@@ -154,6 +156,19 @@ def test_fetch_permits_wraps_network_errors_as_portal_error():
     connector = DallasOpenDataConnector(client=_RaisingClient())
 
     with pytest.raises(PortalError):
+        connector.fetch_permits(since=date.today())
+
+
+def test_rejected_app_token_names_the_setting_to_fix():
+    class _ForbiddenClient(_FakeClient):
+        def get(self, url, params=None, headers=None):
+            response = _FakeResponse([])
+            response.status_code = 403
+            return response
+
+    connector = DallasOpenDataConnector(client=_ForbiddenClient([]), app_token="wrong")
+
+    with pytest.raises(PortalError, match="SOCRATA_APP_TOKEN"):
         connector.fetch_permits(since=date.today())
 
 

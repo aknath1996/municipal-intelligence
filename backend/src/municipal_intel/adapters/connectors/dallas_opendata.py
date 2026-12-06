@@ -170,6 +170,12 @@ class DallasOpenDataConnector:
                 }
                 try:
                     response = self._client.get(DATASET_URL, params=params, headers=headers)
+                    if response.status_code == 403 and self.app_token:
+                        raise PortalError(
+                            "Dallas OpenData rejected SOCRATA_APP_TOKEN (HTTP 403). Use the "
+                            "'App Token' value from your Socrata developer settings, not the "
+                            "secret token or API key ID, or remove the setting to run without one."
+                        )
                     response.raise_for_status()
                     page = response.json()
                 except httpx.HTTPError as exc:
