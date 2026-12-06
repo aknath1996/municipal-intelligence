@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isNextFiveCandidate, NEXT_FIVE_LIMIT } from "./next-five";
-import { recordAge } from "./priority";
+import { outreachGuidance, recordAge } from "./priority";
 import { SAMPLE_COVERAGE, SAMPLE_LEADS } from "./sample-data";
 import {
   Account,
@@ -14,6 +14,7 @@ import {
   LeadProject,
   LeadStatus,
   OnboardingInput,
+  OUTREACH_FILTER_LABELS,
   TRADES,
   Trade,
   VIEW_STATUSES,
@@ -53,12 +54,12 @@ export function filterSampleLeads(
 ): LeadProject[] {
   const q = f.q?.toLowerCase();
   const nextFive = f.preset === "next5";
-  const statuses = nextFive ? VIEW_STATUSES.inbox : f.view ? VIEW_STATUSES[f.view] : null;
+  const statuses = nextFive || f.outreach ? VIEW_STATUSES.inbox : f.view ? VIEW_STATUSES[f.view] : null;
   const now = new Date();
   const matches = leads
     .map((p) => ({
       ...p,
-      trades: p.trades.filter((t) => trades.includes(t.trade) && (!nextFive || !f.trade || t.trade === f.trade)),
+      trades: p.trades.filter((t) => trades.includes(t.trade) && (!(nextFive || f.outreach) || !f.trade || t.trade === f.trade)),
     }))
     .filter((p) => p.trades.length > 0)
     .filter((p) => !statuses || statuses.includes(p.status))
@@ -76,6 +77,7 @@ export function filterSampleLeads(
           .includes(q)
     )
     .filter((p) => !nextFive || isNextFiveCandidate(p, now))
+    .filter((p) => !f.outreach || outreachGuidance(p, recordAge(p.signal_date, now)).action === OUTREACH_FILTER_LABELS[f.outreach])
     .sort((a, b) =>
       (nextFive ? (recordAge(a.signal_date, now) ?? 0) - (recordAge(b.signal_date, now) ?? 0) : 0)
       || b.priority - a.priority

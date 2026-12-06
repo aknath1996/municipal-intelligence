@@ -1,7 +1,7 @@
 import "server-only";
 import { PoolClient } from "pg";
 import { NEXT_FIVE_CITIES, NEXT_FIVE_LIMIT, NEXT_FIVE_RECORD_DAYS } from "@/lib/next-five";
-import { ALERT_THRESHOLD, DFW_TIME_ZONE } from "@/lib/priority";
+import { ALERT_THRESHOLD, DFW_TIME_ZONE, TRADE_PERMIT_TIMING } from "@/lib/priority";
 import {
   Account,
   CoverageCity,
@@ -187,9 +187,10 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
   const limit = nextFive ? NEXT_FIVE_LIMIT : f.limit ?? 25;
   const offset = nextFive ? 0 : f.offset ?? 0;
   // Inbox (and the default) show only still-open jobs; worked jobs keep their history.
-  const view = nextFive ? "inbox" : f.view;
+  const view = nextFive || f.outreach ? "inbox" : f.view;
   const statuses = view ? [...VIEW_STATUSES[view]] : null;
   const openOnly = !view || view === "inbox";
+  // Match outreachGuidance before counting or paginating, using only the trades shown on each card.
   const { rows } = await db.query<ProjectRow & { total: string }>(
     `WITH lead_rows AS (
         SELECT l.lead_id, l.project_id, l.trade, l.priority_score, l.lead_stage,
@@ -227,8 +228,20 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
            ELSE coalesce(p.building_permit_filed_date, max(f.filed_date) FILTER (WHERE f.is_building_permit))
          END)::date AS record_date
          FROM permits_and_filings f
-         WHERE $11::text[] IS NOT NULL AND f.project_id = g.project_id
+         WHERE ($11::text[] IS NOT NULL OR $15::text = 'call') AND f.project_id = g.project_id
        ) signal ON true
+       LEFT JOIN LATERAL (
+         SELECT count(*) = count(median) AS has_all_timings, min(median) AS earliest_median
+           FROM (
+             SELECT coalesce(round(t.median_days),
+                      CASE WHEN p.jurisdiction = 'Dallas, TX'
+                        THEN ($16::jsonb -> (entry.value ->> 'trade') ->> 'median')::numeric END) AS median
+               FROM json_array_elements(g.trades) AS entry(value)
+               LEFT JOIN trade_permit_timing t
+                 ON t.jurisdiction = p.jurisdiction AND t.trade = entry.value ->> 'trade'
+              WHERE $15::text = 'call' AND g.stage = 'MISSING_TRADE_PERMIT'
+           ) timings
+       ) outreach ON true
       WHERE g.priority >= $4
         AND ($8::text[] IS NULL OR coalesce(s.status, 'NEW') = ANY($8::text[]))
         AND ($5::text IS NULL
@@ -238,6 +251,12 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
                            AND (f.project_name ILIKE $5 OR f.external_permit_number ILIKE $5)))
         AND ($10::text IS NULL OR p.jurisdiction = $10)
         AND ($14::int IS NULL OR p.latest_area_sqft >= $14::int)
+        AND CASE $15::text
+          WHEN 'research' THEN g.stage = 'EARLY_TDLR_REGISTRATION'
+          WHEN 'call' THEN g.stage = 'MISSING_TRADE_PERMIT' AND outreach.has_all_timings
+            AND timezone($13, now())::date - signal.record_date BETWEEN 0 AND outreach.earliest_median
+          ELSE true
+        END
         AND ($11::text[] IS NULL OR (
              p.jurisdiction = ANY($11::text[])
              AND g.stage IN ('MISSING_TRADE_PERMIT', 'EARLY_TDLR_REGISTRATION')
@@ -261,6 +280,8 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       NEXT_FIVE_RECORD_DAYS,
       DFW_TIME_ZONE,
       f.minAreaSqft ?? null,
+      f.outreach ?? null,
+      TRADE_PERMIT_TIMING,
     ]
   );
 

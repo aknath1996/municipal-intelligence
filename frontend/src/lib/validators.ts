@@ -211,8 +211,14 @@ export const ServiceAreaSchema = z.object({
   cities: z.array(z.string().trim().min(1).max(80)).min(1, "Pick at least one city").max(50).nullable(),
 });
 
+export const OUTREACH_FILTER_LABELS = {
+  call: "Call first",
+  research: "Research first",
+} as const;
+
 export const LeadFiltersSchema = z.object({
   preset: z.literal("next5").optional(),
+  outreach: z.enum(["call", "research"]).optional(),
   view: z.enum(LEAD_VIEWS).optional(),
   q: z.string().trim().max(100).optional(),
   stage: z.enum(LEAD_STAGES).optional(),

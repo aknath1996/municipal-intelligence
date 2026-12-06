@@ -53,6 +53,9 @@ leads with a score of 80+ and a public-record date in the last seven local calen
 size to omit smaller or unstated sizes. The optional call opener is editable and templated;
 it does not identify or verify a GC contact.
 
+**Suggested next step:** Filter the full Inbox or My Next 5 by Call first or Research first.
+The filter uses the same record age and local permit timing as the lead cards.
+
 **Saved leads:** An in-app notice highlights the latest matching trade permit dated after the
 day the lead was saved, with a source link when available. Same-day records have no reliable
 ordering relative to the save and don't trigger the notice. No email is sent.

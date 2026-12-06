@@ -8,9 +8,11 @@ import {
   Account,
   LEAD_STAGES,
   LEAD_VIEWS,
+  LeadFilters,
   LeadStage,
   LeadStatus,
   LeadView,
+  OUTREACH_FILTER_LABELS,
   STAGE_LABELS,
   STATUS_LABELS,
   TRADE_LABELS,
@@ -56,6 +58,7 @@ export function LeadsWorkspace() {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [stage, setStage] = useState<LeadStage | "">("");
+  const [outreach, setOutreach] = useState<LeadFilters["outreach"]>();
   const [trade, setTrade] = useState<Trade | "">("");
   const [city, setCity] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -76,6 +79,7 @@ export function LeadsWorkspace() {
   const pages = useLeadPages(
     {
       view,
+      outreach: view === "inbox" ? outreach : undefined,
       preset: showShortlist ? "next5" : undefined,
       minAreaSqft: showShortlist ? minAreaSqft : undefined,
       q: debounced || undefined,
@@ -139,6 +143,28 @@ export function LeadsWorkspace() {
           );
         })}
       </div>
+
+      {view === "inbox" && (
+        <div role="group" aria-label="Suggested next step" className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-slate-700">Suggested next step</span>
+          {([undefined, "call", "research"] as const).map((action) => (
+            <button
+              key={action ?? "all"}
+              type="button"
+              aria-pressed={outreach === action}
+              onClick={() => {
+                setOutreach(action);
+                setSelectedId(null);
+              }}
+              className={`rounded-full border px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 ${
+                outreach === action ? "border-primary-700 bg-primary-50 font-semibold text-primary-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {action ? OUTREACH_FILTER_LABELS[action] : "All leads"}
+            </button>
+          ))}
+        </div>
+      )}
 
       {view === "inbox" && (
         <section aria-label="Inbox shortlist" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50 px-4 py-3">

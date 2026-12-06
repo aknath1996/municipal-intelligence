@@ -282,6 +282,23 @@ describe("outreach guidance", () => {
 });
 
 describe("inbox workflow (sample gateway)", () => {
+  it("filters by the suggested action, not just by permit stage", () => {
+    const [registration, permit] = SAMPLE_LEADS;
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    const older = new Date(Date.now() - 35 * 86_400_000).toISOString();
+    const leads = [
+      { ...registration, signal_date: recent },
+      { ...permit, signal_date: recent },
+      { ...permit, project_id: "older-permit", signal_date: older },
+      { ...permit, project_id: "missing-timing", jurisdiction: "Fort Worth, TX", signal_date: recent },
+      { ...registration, project_id: "already-saved", status: "SAVED" as const },
+    ];
+    const trades = ["PLUMBING"] as const;
+    assert.deepEqual(filterSampleLeads(leads, trades, { outreach: "call" }).map((p) => p.project_id), [permit.project_id]);
+    assert.deepEqual(filterSampleLeads(leads, trades, { preset: "next5", outreach: "research" }).map((p) => p.project_id), [registration.project_id]);
+    assert.equal(filterSampleLeads(leads, trades, { outreach: "call", city: "Fort Worth, TX" }).length, 0);
+  });
+
   it("moves a job between tabs and keeps counts consistent", async () => {
     const gateway = new SampleGateway();
     const before = await gateway.getCounts();
