@@ -2,6 +2,15 @@
 
 **Everything you need is in this repository.**
 
+> **Current project status (2026-12-05):** The active backend is in
+> [`backend/`](./backend/). Phase 1 has pivoted to Dallas OpenData and
+> deterministic missing-trade-permit detection; Neon is the planned primary
+> database. Start with [`backend/README.md`](./backend/README.md) and
+> [`backend/docs/METRO_PIVOT.md`](./backend/docs/METRO_PIVOT.md). The
+> Coppell/Carrollton Legistar plan and the rest of this older summary are
+> historical guidance, not the current launch checklist. Live Neon ingestion
+> has not yet been verified.
+
 ---
 
 ## 🔗 GitHub Repository

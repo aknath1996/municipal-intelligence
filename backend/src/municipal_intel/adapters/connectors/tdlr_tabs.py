@@ -1,0 +1,251 @@
+"""
+TDLR TABS (Texas Architectural Barriers project registrations) connector.
+
+Verified live on 2026-12-05:
+  * The search UI at https://www.tdlr.texas.gov/TABS/Search is a jQuery
+    DataTables grid backed by a server-side endpoint discovered in the
+    page's `#project-search-url` element and `projectSearchJs` bundle:
+        POST /TABS/Search/SearchProjects   (form-encoded DataTables params)
+    It returns JSON: {"draw", "recordsTotal", "recordsFiltered", "data": [
+    {ProjectId, ProjectNumber, ProjectName, ProjectStatus, ProjectCreatedOn,
+    FacilityName, City, County, TypeOfWork, EstimatedCost, ...}]}.
+    Filters used here: LocationCity (numeric id from the page's
+    Lookup.CITIES — Dallas = 415), RegistrationDateBegin/End (MM/DD/YYYY).
+  * Search rows carry no street address, so each candidate's public detail
+    page (GET /TABS/Search/Project/{ProjectNumber}) is parsed for
+    "Location Address", "Scope of Work" and "Square Footage". Contact names
+    and phone numbers on that page are deliberately NOT ingested.
+
+TABS registrations are required for most commercial projects >= $50K and
+are usually filed before the city building permit, so they are an
+early-stage signal: rows are emitted with is_building_permit=False and
+trade=None, and engine/permit_joiner.py raises EARLY_TDLR_REGISTRATION
+leads for addresses with no city building permit yet.
+"""
+
+import html
+import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
+from typing import Optional
+
+import httpx
+
+from municipal_intel.domain.errors import PortalError
+from municipal_intel.domain.models import PermitFiling, PermitSourceSystem
+from municipal_intel.engine.address_normalizer import normalize_address
+
+BASE_URL = "https://www.tdlr.texas.gov/TABS"
+SEARCH_URL = f"{BASE_URL}/Search/SearchProjects"
+DETAIL_URL = f"{BASE_URL}/Search/Project"
+
+DALLAS_CITY_ID = 415
+
+# From the TABS projectSearchJs bundle (verified 2026-12-05).
+_STATUS_LABELS = {
+    3001: "Inspection Completed",
+    3002: "Inspection Process",
+    3003: "Inspection Scheduled",
+    3004: "Preliminary Plan Review",
+    3005: "Miscellaneous",
+    3006: "Preliminary Review Pending",
+    3007: "Project Closed",
+    3008: "Project Registered",
+    3009: "Review Complete",
+    3010: "Review Pending",
+}
+_WORK_TYPE_LABELS = {
+    9001: "New Construction",
+    9002: "Renovation/Alteration",
+    9003: "Additions to Existing Building",
+    9004: "Historic Preservation",
+    9005: "Public Right of Way",
+}
+
+_CITY_STATE_ZIP = re.compile(r"^(?P<city>.+?),\s*(?P<state>[A-Z]{2})\s+(?P<zip>\d{5})(?:-\d{4})?$")
+_TAG = re.compile(r"<[^>]+>")
+
+
+def _clean(fragment: str) -> str:
+    return " ".join(html.unescape(_TAG.sub(" ", fragment)).split())
+
+
+def _dd_values(page: str, label: str) -> list[str]:
+    """Return the <dd> values that follow <dt>{label}:</dt>."""
+    match = re.search(
+        rf"<dt>\s*{re.escape(label)}:?\s*</dt>((?:\s*<dd[^>]*>.*?</dd>)+)",
+        page,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if match is None:
+        return []
+    return [_clean(value) for value in re.findall(r"<dd[^>]*>(.*?)</dd>", match.group(1), re.DOTALL)]
+
+
+def parse_project_detail(page: str) -> dict:
+    """Extract address, scope and square footage from a TABS detail page."""
+    address_lines = _dd_values(page, "Location Address")
+    street = address_lines[0] if address_lines else ""
+    city = state = zip_code = None
+    if len(address_lines) > 1:
+        city_line = _CITY_STATE_ZIP.match(address_lines[1])
+        if city_line:
+            city, state, zip_code = city_line["city"], city_line["state"], city_line["zip"]
+
+    scope = _dd_values(page, "Scope of Work")
+    square_feet = _dd_values(page, "Square Footage")
+    area = None
+    if square_feet:
+        digits = re.match(r"[\d,]+", square_feet[0])
+        if digits:
+            area = float(digits.group(0).replace(",", ""))
+
+    return {
+        "street": street,
+        "city": city,
+        "state": state,
+        "zip_code": zip_code,
+        "scope": scope[0] if scope else None,
+        "area_sqft": area,
+    }
+
+
+def _parse_created(raw: object) -> Optional[datetime]:
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw[:19]).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+class TdlrTabsConnector:
+    """Implements domain.ports.PermitDataSource for TDLR TABS registrations."""
+
+    def __init__(
+        self,
+        client: Optional[httpx.Client] = None,
+        page_size: int = 100,
+        location_city_id: int = DALLAS_CITY_ID,
+        detail_workers: int = 4,
+    ):
+        if page_size < 1:
+            raise ValueError("page_size must be greater than zero")
+        self._client = client or httpx.Client(timeout=30.0, follow_redirects=True)
+        self._owns_client = client is None
+        self.page_size = page_size
+        self.location_city_id = location_city_id
+        self.detail_workers = max(1, detail_workers)
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()
+
+    def _search(self, since: date, through: date) -> list[dict]:
+        rows: list[dict] = []
+        start = 0
+        while True:
+            payload = {
+                "draw": "1",
+                "start": str(start),
+                "length": str(self.page_size),
+                "order[0][column]": "3",
+                "order[0][dir]": "desc",
+                "columns[3][data]": "ProjectCreatedOn",
+                "LocationCity": str(self.location_city_id),
+                "RegistrationDateBegin": since.strftime("%m/%d/%Y"),
+                "RegistrationDateEnd": through.strftime("%m/%d/%Y"),
+            }
+            try:
+                response = self._client.post(SEARCH_URL, data=payload)
+                response.raise_for_status()
+                body = response.json()
+            except httpx.HTTPError as exc:
+                raise PortalError(f"TDLR TABS search failed: {exc}") from exc
+            except ValueError as exc:
+                raise PortalError(f"TDLR TABS search returned invalid JSON: {exc}") from exc
+
+            page = body.get("data") if isinstance(body, dict) else None
+            if not isinstance(page, list) or not all(isinstance(row, dict) for row in page):
+                raise PortalError("TDLR TABS search returned an unexpected JSON response shape")
+
+            rows.extend(page)
+            start += len(page)
+            total = body.get("recordsFiltered")
+            if len(page) < self.page_size or (isinstance(total, int) and start >= total):
+                return rows
+
+    def _fetch_detail(self, project_number: str) -> dict:
+        url = f"{DETAIL_URL}/{project_number}"
+        last_error: Exception | None = None
+        for _ in range(2):
+            try:
+                response = self._client.get(url)
+                response.raise_for_status()
+                return parse_project_detail(response.text)
+            except httpx.HTTPError as exc:
+                last_error = exc
+        raise PortalError(f"TDLR TABS detail request failed for {project_number}: {last_error}")
+
+    def fetch_permits(
+        self,
+        since: date,
+        zip_codes: Optional[list[str]] = None,
+        min_valuation_usd: Optional[float] = None,
+    ) -> list[PermitFiling]:
+        today = date.today()
+        if since > today:
+            return []
+
+        candidates = []
+        for row in self._search(since, today):
+            project_number = row.get("ProjectNumber")
+            created = _parse_created(row.get("ProjectCreatedOn"))
+            cost = row.get("EstimatedCost")
+            cost = float(cost) if isinstance(cost, (int, float)) else None
+            if not project_number or created is None or not since <= created.date() <= today:
+                continue
+            if min_valuation_usd is not None and (cost is None or cost < min_valuation_usd):
+                continue
+            candidates.append((row, project_number, created, cost))
+
+        with ThreadPoolExecutor(max_workers=self.detail_workers) as pool:
+            details = list(pool.map(lambda item: self._fetch_detail(item[1]), candidates))
+
+        zip_set = set(zip_codes) if zip_codes else None
+        filings: list[PermitFiling] = []
+        for (row, project_number, created, cost), detail in zip(candidates, details, strict=True):
+            normalized = normalize_address(detail["street"])
+            # Skip placeholders such as "Various Locations" that would merge unrelated projects.
+            if not re.search(r"\d", normalized):
+                continue
+            if zip_set is not None and detail["zip_code"] not in zip_set:
+                continue
+
+            work_type = _WORK_TYPE_LABELS.get(row.get("TypeOfWork"), "Unknown Work Type")
+            name = row.get("ProjectName") or row.get("FacilityName") or ""
+            description = "; ".join(part for part in (name, detail["scope"]) if part) or None
+
+            filings.append(
+                PermitFiling(
+                    filing_id=f"{PermitSourceSystem.TDLR_TABS.value}:{project_number}",
+                    source=PermitSourceSystem.TDLR_TABS,
+                    external_permit_number=project_number,
+                    permit_type_raw=f"TDLR TABS Registration - {work_type}",
+                    trade=None,
+                    is_building_permit=False,
+                    status=_STATUS_LABELS.get(row.get("ProjectStatus")),
+                    filed_date=created,
+                    raw_street_address=detail["street"],
+                    normalized_address_key=normalized,
+                    city=detail["city"] or "Dallas",
+                    state=detail["state"] or "TX",
+                    zip_code=detail["zip_code"],
+                    valuation_usd=cost,
+                    area_sqft=detail["area_sqft"],
+                    contractor_raw=None,
+                    work_description=description,
+                    source_url=f"{DETAIL_URL}/{project_number}",
+                )
+            )
+        return filings

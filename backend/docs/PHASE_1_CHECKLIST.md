@@ -1,4 +1,10 @@
-# Phase 1 Checklist
+# Phase 1 Checklist — Original Legistar/PDF Plan
+
+> **Scope note (2026-12-05):** This is the original Coppell/Carrollton
+> Legistar/PDF extraction checklist. It remains a future secondary adapter;
+> it is **not** the current Phase 1 launch path. The current Dallas Metro
+> open-data work and its status are documented in
+> [METRO_PIVOT.md](./METRO_PIVOT.md).
 
 ## 🎯 Goal
 Build a working local MVP that extracts commercial permits from Coppell + Carrollton, scores them by trade vertical, and generates 7:00 AM HTML digests. All infrastructure runs locally (SQLite, local disk).

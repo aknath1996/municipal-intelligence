@@ -1,0 +1,152 @@
+"""SQLAlchemy ORM tables for persistence; never imported by domain/ or engine/."""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.types import Uuid
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class TenantTable(Base):
+    __tablename__ = "tenants"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    memberships: Mapped[list["TenantMembershipTable"]] = relationship(back_populates="tenant")
+    lead_links: Mapped[list["TenantTradeLeadTable"]] = relationship(back_populates="tenant")
+
+
+class TenantMembershipTable(Base):
+    __tablename__ = "tenant_memberships"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("tenants.tenant_id", ondelete="CASCADE"), primary_key=True
+    )
+    external_user_id: Mapped[str] = mapped_column(String, primary_key=True)
+    role: Mapped[str] = mapped_column(String, default="member")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    tenant: Mapped["TenantTable"] = relationship(back_populates="memberships")
+
+
+class TenantSubscriptionTable(Base):
+    """Which leads a tenant receives; applied by MetroRepository.assign_leads_to_tenants()."""
+
+    __tablename__ = "tenant_subscriptions"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("tenants.tenant_id", ondelete="CASCADE"), primary_key=True
+    )
+    trades: Mapped[str] = mapped_column(Text, default="[]")  # JSON-encoded list[str]
+    zip_codes: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list; NULL = all
+    min_priority: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ProjectTable(Base):
+    __tablename__ = "projects"
+
+    project_id: Mapped[str] = mapped_column(String, primary_key=True)
+    canonical_address: Mapped[str] = mapped_column(Text)
+    normalized_address_key: Mapped[str] = mapped_column(String, index=True)
+    jurisdiction: Mapped[str] = mapped_column(String, index=True)
+    metro_quadrant: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    zip_code: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+
+    latest_valuation_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    latest_area_sqft: Mapped[float | None] = mapped_column(Float, nullable=True)
+    contractor_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    building_permit_filed_date: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    permit_filings: Mapped[list["PermitFilingTable"]] = relationship(back_populates="project")
+    trade_leads: Mapped[list["TradeLeadTable"]] = relationship(back_populates="project")
+
+
+class PermitFilingTable(Base):
+    __tablename__ = "permits_and_filings"
+
+    filing_id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.project_id"), nullable=True, index=True)
+
+    source: Mapped[str] = mapped_column(String, index=True)
+    external_permit_number: Mapped[str] = mapped_column(String)
+
+    permit_type_raw: Mapped[str] = mapped_column(Text)
+    trade: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    is_building_permit: Mapped[bool] = mapped_column(default=False)
+
+    status: Mapped[str | None] = mapped_column(String, nullable=True)
+    filed_date: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+
+    raw_street_address: Mapped[str] = mapped_column(Text)
+    normalized_address_key: Mapped[str] = mapped_column(String, index=True)
+    city: Mapped[str] = mapped_column(String)
+    state: Mapped[str] = mapped_column(String, default="TX")
+    zip_code: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+
+    valuation_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    area_sqft: Mapped[float | None] = mapped_column(Float, nullable=True)
+    contractor_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    work_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    source_url: Mapped[str] = mapped_column(Text)
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    project: Mapped["ProjectTable | None"] = relationship(back_populates="permit_filings")
+
+
+class TradeLeadTable(Base):
+    __tablename__ = "trade_leads"
+
+    lead_id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.project_id"), index=True)
+    trade: Mapped[str] = mapped_column(String, index=True)
+    lead_stage: Mapped[str] = mapped_column(String, default="MISSING_TRADE_PERMIT")
+    priority_score: Mapped[int] = mapped_column(Integer)
+    missing_permit_types: Mapped[str] = mapped_column(Text, default="")  # JSON-encoded list[str]
+    days_since_building_permit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    estimated_scope_summary: Mapped[str] = mapped_column(Text, default="")
+    source_filing_ids: Mapped[str] = mapped_column(Text, default="")  # JSON-encoded list[str]
+
+    is_active: Mapped[bool] = mapped_column(default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    project: Mapped["ProjectTable"] = relationship(back_populates="trade_leads")
+    tenant_links: Mapped[list["TenantTradeLeadTable"]] = relationship(back_populates="lead")
+
+
+Index("ix_trade_leads_active_trade", TradeLeadTable.is_active, TradeLeadTable.trade)
+
+
+class TenantTradeLeadTable(Base):
+    __tablename__ = "tenant_trade_leads"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("tenants.tenant_id", ondelete="CASCADE"), primary_key=True
+    )
+    lead_id: Mapped[str] = mapped_column(
+        ForeignKey("trade_leads.lead_id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    tenant: Mapped["TenantTable"] = relationship(back_populates="lead_links")
+    lead: Mapped["TradeLeadTable"] = relationship(back_populates="tenant_links")

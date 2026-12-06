@@ -1,0 +1,43 @@
+# Dallas Metro — Phase 1 priority config (see docs/METRO_PIVOT.md)
+#
+# COVERAGE CAVEAT: only the City of Dallas's own open-data feed is verified
+# and wired up today. "Dallas County" as a whole is ~30 separate
+# municipalities (Carrollton, Irving, Garland, Plano, Coppell, etc.), each
+# issuing its own permits. Add one entry under `permit_sources` per city
+# once that city's open-data feed (or portal) is verified — do not assume
+# this file covers the whole county yet.
+
+metro: Dallas Metro
+state: TX
+primary_county: Dallas
+
+permit_sources:
+  - id: tx_dallas_opendata
+    connector: dallas_opendata
+    jurisdiction: "Dallas, TX"
+    # null = no zip filter (full City of Dallas coverage, broad-volume
+    # choice over the narrower North-DFW-suburbs zip list from the original
+    # chat). Set to a list of zip strings to narrow scope later.
+    zip_codes: null
+    # Applied to building permits only; trade rows are retained for matching.
+    min_valuation_usd: 100000
+    lookback_days: 180
+    page_size: 5000
+
+  - id: tx_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Dallas, TX"
+    # Early-stage signal: TDLR accessibility registrations usually precede
+    # the city building permit. Verified live 2026-12-05 — see
+    # adapters/connectors/tdlr_tabs.py.
+    options:
+      location_city_id: 415  # TABS Lookup.CITIES id for "Dallas"
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+missing_permit_detection:
+  watched_trades: [COMMERCIAL_HVAC, ELECTRICAL_UPGRADE, PLUMBING]
+  min_days_since_building_permit: 5
+  max_days_since_building_permit: 180

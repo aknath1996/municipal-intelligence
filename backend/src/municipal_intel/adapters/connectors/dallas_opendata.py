@@ -1,0 +1,232 @@
+"""
+Dallas OpenData (Socrata) connector — verified against the live API.
+
+Dataset: "Building Permits", City of Dallas
+  https://www.dallasopendata.com/Services/Building-Permits/e7gq-4sah
+  SODA resource: https://www.dallasopendata.com/resource/e7gq-4sah.json
+
+Schema verified live on 2026-12-05 via `$select=distinct permit_type` and a
+sample row fetch (see docs/METRO_PIVOT.md for the raw responses). Fields:
+permit_number, permit_type, issued_date, mapsco, contractor, value, area,
+work_description, land_use, street_address, zip_code.
+
+IMPORTANT — coverage caveat: this dataset only covers permits issued by the
+City of Dallas itself, not the other ~30 municipalities in Dallas County
+(Carrollton, Irving, Garland, Plano, etc.). Each would need its own verified
+connector/config entry before "Dallas County" coverage is accurate. See
+docs/METRO_PIVOT.md.
+
+IMPORTANT — `issued_date` is a Socrata *text* column in MM/DD/YY format.
+Ordering it as text is not chronological across months or years. We query
+one month/year window at a time, constrain the two-digit year explicitly,
+paginate each result set, and still verify the parsed dates in Python.
+"""
+
+from calendar import monthrange
+from datetime import date, datetime, timezone
+from typing import Optional
+
+import httpx
+
+from municipal_intel.domain.errors import PortalError
+from municipal_intel.domain.models import PermitFiling, PermitSourceSystem
+from municipal_intel.engine.address_normalizer import normalize_address
+
+DATASET_URL = "https://www.dallasopendata.com/resource/e7gq-4sah.json"
+DATASET_PAGE_URL = "https://www.dallasopendata.com/Services/Building-Permits/e7gq-4sah"
+
+# Verified exact permit_type strings (2026-12-05) that represent the base
+# commercial building/structural permit a trade job hangs off of.
+_BUILDING_PERMIT_TYPES = {
+    "Building (BU) Commercial  Addition",
+    "Building (BU) Commercial  Alteration",
+    "Building (BU) Commercial  Finish Out",
+    "Building (BU) Commercial  New Construction",
+    "Building (BU) Commercial  Reconstruction",
+    "Building (BU) Commercial  Renovation",
+    "Commercial Alteration Addition Permit",
+    "Commercial New Construction Permit",
+    "Commercial Accessory Structure Permit",
+}
+
+# Verified exact permit_type strings mapped to a TradeVertical tag.
+# Only unambiguous, exact matches are classified — never inferred.
+_TRADE_PERMIT_TYPES: dict[str, str] = {
+    "Commercial Mechanical Permit": "COMMERCIAL_HVAC",
+    "Mechanical (ME) Commercial  Alteration": "COMMERCIAL_HVAC",
+    "Mechanical (ME) Commercial  Renovation": "COMMERCIAL_HVAC",
+    "Commercial Electrical Permit": "ELECTRICAL_UPGRADE",
+    "Electrical (EL) Commercial  Alteration": "ELECTRICAL_UPGRADE",
+    "Electrical (EL) Commercial  Renovation": "ELECTRICAL_UPGRADE",
+    "Electrical (EW) Commercial  Alteration": "ELECTRICAL_UPGRADE",
+    "Electrical (EW) Commercial  Reconstruction": "ELECTRICAL_UPGRADE",
+    "Electrical (EW) Commercial  Renovation": "ELECTRICAL_UPGRADE",
+    "Commercial Plumbing Permit": "PLUMBING",
+    "Plumbing (PL) Commercial  Alteration": "PLUMBING",
+    "Plumbing (PL) Commercial  Reconstruction": "PLUMBING",
+    "Plumbing (PL) Commercial  Renovation": "PLUMBING",
+    "Commercial Roofing Permit": "ROOFING",
+}
+
+
+def classify_permit_type(permit_type_raw: str) -> tuple[Optional[str], bool]:
+    """
+    Returns (trade_or_None, is_building_permit) for a verbatim permit_type
+    string. Unknown permit types return (None, False) rather than a guess.
+    """
+    is_building_permit = permit_type_raw in _BUILDING_PERMIT_TYPES
+    trade = _TRADE_PERMIT_TYPES.get(permit_type_raw)
+    return trade, is_building_permit
+
+
+def _parse_issued_date(raw: str) -> Optional[datetime]:
+    try:
+        return datetime.strptime(raw.strip(), "%m/%d/%y").replace(tzinfo=timezone.utc)
+    except (ValueError, AttributeError):
+        return None
+
+
+def _parse_float(raw: object) -> Optional[float]:
+    try:
+        if raw is None or raw == "":
+            return None
+        return float(raw)
+    except (ValueError, TypeError):
+        return None
+
+
+def _month_windows(since: date, through: date) -> list[tuple[date, date]]:
+    """Split an inclusive date range into month/year-safe string ranges."""
+    windows = []
+    start = since
+    while start <= through:
+        month_end = date(start.year, start.month, monthrange(start.year, start.month)[1])
+        end = min(month_end, through)
+        windows.append((start, end))
+        if end == through:
+            break
+        if end.month == 12:
+            start = date(end.year + 1, 1, 1)
+        else:
+            start = date(end.year, end.month + 1, 1)
+    return windows
+
+
+class DallasOpenDataConnector:
+    """Implements domain.ports.PermitDataSource for the City of Dallas."""
+
+    def __init__(
+        self,
+        client: Optional[httpx.Client] = None,
+        page_size: int = 5000,
+        app_token: Optional[str] = None,
+    ):
+        if page_size < 1:
+            raise ValueError("page_size must be greater than zero")
+        self._client = client or httpx.Client(timeout=30.0)
+        self._owns_client = client is None
+        self.page_size = page_size
+        self.app_token = app_token
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()
+
+    def fetch_permits(
+        self,
+        since: date,
+        zip_codes: Optional[list[str]] = None,
+        min_valuation_usd: Optional[float] = None,
+    ) -> list[PermitFiling]:
+        headers = {"X-App-Token": self.app_token} if self.app_token else {}
+
+        today = date.today()
+        if since > today:
+            return []
+
+        rows = []
+        for window_start, window_end in _month_windows(since, today):
+            year_suffix = window_start.strftime("%y")
+            start_text = window_start.strftime("%m/%d/%y")
+            end_text = window_end.strftime("%m/%d/%y")
+            where = (
+                "upper(permit_type) like '%COMMERCIAL%' "
+                f"AND issued_date like '%/{year_suffix}' "
+                f"AND issued_date >= '{start_text}' "
+                f"AND issued_date <= '{end_text}'"
+            )
+
+            offset = 0
+            while True:
+                params = {
+                    "$where": where,
+                    "$order": "permit_number ASC",
+                    "$limit": str(self.page_size),
+                    "$offset": str(offset),
+                }
+                try:
+                    response = self._client.get(DATASET_URL, params=params, headers=headers)
+                    response.raise_for_status()
+                    page = response.json()
+                except httpx.HTTPError as exc:
+                    raise PortalError(f"Dallas OpenData request failed: {exc}") from exc
+                except ValueError as exc:
+                    raise PortalError(f"Dallas OpenData returned invalid JSON: {exc}") from exc
+
+                if not isinstance(page, list) or not all(isinstance(row, dict) for row in page):
+                    raise PortalError("Dallas OpenData returned an unexpected JSON response shape")
+
+                rows.extend(page)
+                if len(page) < self.page_size:
+                    break
+                offset += self.page_size
+
+        zip_set = set(zip_codes) if zip_codes else None
+        filings: list[PermitFiling] = []
+
+        for row in rows:
+            filed_date = _parse_issued_date(row.get("issued_date", ""))
+            if filed_date is None or not since <= filed_date.date() <= today:
+                continue
+
+            zip_code = row.get("zip_code")
+            if zip_set is not None and zip_code not in zip_set:
+                continue
+
+            valuation = _parse_float(row.get("value"))
+            permit_type_raw = row.get("permit_type", "")
+            trade, is_building_permit = classify_permit_type(permit_type_raw)
+            if (
+                min_valuation_usd is not None
+                and is_building_permit
+                and (valuation is None or valuation < min_valuation_usd)
+            ):
+                continue
+
+            street_address = row.get("street_address", "")
+            permit_number = row.get("permit_number", "")
+
+            filings.append(
+                PermitFiling(
+                    filing_id=f"{PermitSourceSystem.DALLAS_OPENDATA.value}:{permit_number}",
+                    source=PermitSourceSystem.DALLAS_OPENDATA,
+                    external_permit_number=permit_number,
+                    permit_type_raw=permit_type_raw,
+                    trade=trade,
+                    is_building_permit=is_building_permit,
+                    status=None,
+                    filed_date=filed_date,
+                    raw_street_address=street_address,
+                    normalized_address_key=normalize_address(street_address),
+                    city="Dallas",
+                    state="TX",
+                    zip_code=zip_code,
+                    valuation_usd=valuation,
+                    area_sqft=_parse_float(row.get("area")),
+                    contractor_raw=row.get("contractor") or None,
+                    work_description=row.get("work_description") or None,
+                    source_url=DATASET_PAGE_URL,
+                )
+            )
+
+        return filings

@@ -1,0 +1,227 @@
+"""
+Missing-trade-permit joiner — the core "connect the dots" signal.
+
+Pure business logic: groups already-classified PermitFiling rows (see
+adapters/connectors/*.py for classification) by normalized address into a
+Project, then raises a TradeLead whenever a building permit is on file with
+no corresponding trade permit (HVAC, Electrical, Plumbing) within the
+detection window. Zero I/O, zero framework imports — fully unit-testable.
+
+Core signal (from the Dallas Metro pivot): a "Building (BU) Commercial
+Finish Out" (or similar) permit with no matching "Commercial Mechanical
+Permit" filed at the same address = an un-bid HVAC job.
+"""
+
+import math
+from datetime import datetime, timezone
+
+from municipal_intel.domain.models import (
+    LeadStage,
+    PermitFiling,
+    PermitSourceSystem,
+    Project,
+    TradeLead,
+    TradeVertical,
+)
+
+# Trade verticals checked for a missing permit against each building permit.
+WATCHED_TRADES: tuple[str, ...] = (
+    TradeVertical.COMMERCIAL_HVAC.value,
+    TradeVertical.ELECTRICAL_UPGRADE.value,
+    TradeVertical.PLUMBING.value,
+)
+
+# A building permit must be at least this old before we raise a lead (avoids
+# flagging projects where the trade permit simply hasn't been filed yet this
+# week) and at most this old before the lead is considered stale.
+DEFAULT_MIN_DAYS_SINCE_BUILDING_PERMIT = 5
+DEFAULT_MAX_DAYS_SINCE_BUILDING_PERMIT = 180
+
+
+def _project_id_for(normalized_address_key: str, jurisdiction: str) -> str:
+    return f"{jurisdiction.lower().replace(' ', '_').replace(',', '')}:{normalized_address_key}"
+
+
+def _priority_score(valuation_usd: float | None, days_since_building_permit: int) -> int:
+    """
+    Deterministic 1-100 score. Never an LLM guess: larger, fresher jobs
+    score higher. Documented so it is explainable to a subscriber.
+    """
+    valuation_component = 0
+    if valuation_usd and valuation_usd > 0:
+        valuation_component = min(60, int(math.log10(max(valuation_usd, 1.0)) * 10))
+
+    if days_since_building_permit <= 10:
+        freshness_component = 30
+    elif days_since_building_permit <= 30:
+        freshness_component = 15
+    elif days_since_building_permit <= 90:
+        freshness_component = 5
+    else:
+        freshness_component = 0
+
+    return max(1, min(100, valuation_component + freshness_component + 10))
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def _trades_filed_since(filings: list[PermitFiling], since: datetime) -> set[str]:
+    return {
+        f.trade
+        for f in filings
+        if f.trade is not None and f.filed_date is not None and _as_utc(f.filed_date) >= since
+    }
+
+
+def _early_registration_leads(
+    project: Project,
+    group: list[PermitFiling],
+    registration: PermitFiling,
+    now: datetime,
+    max_days: int,
+) -> list[TradeLead]:
+    """TDLR registration with no city building permit yet: the earliest bid window."""
+    registered_on = _as_utc(registration.filed_date)
+    days_since = (now - registered_on).days
+    if days_since < 0 or days_since > max_days:
+        return []
+
+    trades_present = _trades_filed_since(group, registered_on)
+    value = f"${project.latest_valuation_usd:,.0f} " if project.latest_valuation_usd else ""
+    return [
+        TradeLead(
+            lead_id=f"{project.project_id}:{trade}",
+            project_id=project.project_id,
+            trade=trade,
+            lead_stage=LeadStage.EARLY_TDLR_REGISTRATION,
+            priority_score=_priority_score(project.latest_valuation_usd, days_since),
+            missing_permit_types=[trade],
+            days_since_building_permit=None,
+            estimated_scope_summary=(
+                f"{value}{registration.permit_type_raw} at {project.canonical_address}; "
+                f"registered with TDLR {days_since} days ago, no city building permit or "
+                f"{trade} permit on file yet."
+            ),
+            source_filing_ids=[f.filing_id for f in group],
+        )
+        for trade in WATCHED_TRADES
+        if trade not in trades_present
+    ]
+
+
+def join_permits_into_projects(
+    filings: list[PermitFiling],
+    as_of: datetime | None = None,
+    min_days_since_building_permit: int = DEFAULT_MIN_DAYS_SINCE_BUILDING_PERMIT,
+    max_days_since_building_permit: int = DEFAULT_MAX_DAYS_SINCE_BUILDING_PERMIT,
+) -> tuple[list[Project], list[TradeLead]]:
+    """
+    Group filings by normalized address and detect missing trade permits.
+
+    Filings with an empty normalized_address_key are skipped (never grouped
+    under a blank key — see address_normalizer.normalize_address).
+
+    Returns (projects, trade_leads). One Project per address; zero or more
+    TradeLeads per Project (one per missing watched trade).
+    """
+    now = as_of or datetime.now(timezone.utc)
+
+    groups: dict[str, list[PermitFiling]] = {}
+    for filing in filings:
+        key = filing.normalized_address_key
+        if not key:
+            continue
+        groups.setdefault(key, []).append(filing)
+
+    projects: list[Project] = []
+    trade_leads: list[TradeLead] = []
+
+    for key, group in groups.items():
+        group_sorted = sorted(group, key=lambda f: f.filed_date or now)
+        jurisdiction = f"{group_sorted[0].city}, {group_sorted[0].state}"
+        project_id = _project_id_for(key, jurisdiction)
+
+        building_filings = [f for f in group_sorted if f.is_building_permit]
+        tdlr_filings = [
+            f for f in group_sorted
+            if f.source == PermitSourceSystem.TDLR_TABS and f.filed_date is not None
+        ]
+        # TDLR registrations fill in size/value only until a city building permit exists.
+        valuation_filings = building_filings or tdlr_filings
+        latest_valuation = next(
+            (f.valuation_usd for f in reversed(valuation_filings) if f.valuation_usd is not None),
+            None,
+        )
+        latest_area = next(
+            (f.area_sqft for f in reversed(valuation_filings) if f.area_sqft is not None),
+            None,
+        )
+
+        project = Project(
+            project_id=project_id,
+            canonical_address=max(group_sorted, key=lambda f: len(f.raw_street_address)).raw_street_address,
+            normalized_address_key=key,
+            jurisdiction=jurisdiction,
+            zip_code=next((f.zip_code for f in reversed(group_sorted) if f.zip_code), None),
+            latest_valuation_usd=latest_valuation,
+            latest_area_sqft=latest_area,
+            contractor_raw=next((f.contractor_raw for f in reversed(group_sorted) if f.contractor_raw), None),
+            building_permit_filed_date=building_filings[-1].filed_date if building_filings else None,
+            filing_ids=[f.filing_id for f in group_sorted],
+        )
+        projects.append(project)
+
+        if not building_filings:
+            if tdlr_filings:
+                trade_leads.extend(
+                    _early_registration_leads(
+                        project, group_sorted, tdlr_filings[-1], now, max_days_since_building_permit
+                    )
+                )
+            continue
+
+        latest_building_permit = building_filings[-1]
+        if latest_building_permit.filed_date is None:
+            continue
+
+        filed_date = latest_building_permit.filed_date
+        if filed_date.tzinfo is None:
+            filed_date = filed_date.replace(tzinfo=timezone.utc)
+        days_since = (now - filed_date).days
+
+        if days_since < min_days_since_building_permit or days_since > max_days_since_building_permit:
+            continue
+
+        trades_present = set()
+        for filing in group_sorted:
+            if filing.trade is None or filing.filed_date is None:
+                continue
+            trade_filed_date = filing.filed_date
+            if trade_filed_date.tzinfo is None:
+                trade_filed_date = trade_filed_date.replace(tzinfo=timezone.utc)
+            if trade_filed_date >= filed_date:
+                trades_present.add(filing.trade)
+
+        for trade in WATCHED_TRADES:
+            if trade in trades_present:
+                continue
+
+            lead = TradeLead(
+                lead_id=f"{project_id}:{trade}",
+                project_id=project_id,
+                trade=trade,
+                priority_score=_priority_score(project.latest_valuation_usd, days_since),
+                missing_permit_types=[trade],
+                days_since_building_permit=days_since,
+                estimated_scope_summary=(
+                    f"${project.latest_valuation_usd:,.0f} " if project.latest_valuation_usd else ""
+                )
+                + f"{latest_building_permit.permit_type_raw} at {project.canonical_address}; "
+                f"building permit filed {days_since} days ago with no {trade} permit on file.",
+                source_filing_ids=[f.filing_id for f in group_sorted],
+            )
+            trade_leads.append(lead)
+
+    return projects, trade_leads

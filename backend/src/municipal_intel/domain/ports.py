@@ -5,14 +5,16 @@ These define contracts for all external dependencies (storage, LLMs, connectors)
 Implementations sit in adapters/.
 """
 
-from typing import Protocol, Optional, Any
-from datetime import datetime
+from datetime import date
+from typing import Optional, Protocol
+
 from municipal_intel.domain.models import (
-    RawArtifact,
-    ExtractedProject,
-    SubscriberFilter,
     DigestPreference,
     EnrichedProject,
+    ExtractedProject,
+    PermitFiling,
+    RawArtifact,
+    SubscriberFilter,
 )
 
 
@@ -164,4 +166,31 @@ class Repository(Protocol):
         min_confidence: float = 0.0,
     ) -> list[ExtractedProject]:
         """Query projects by filters."""
+        ...
+
+
+class PermitDataSource(Protocol):
+    """
+    Interface for fetching structured permit/filing rows from a municipal or
+    state open-data source (Dallas OpenData/Socrata, TDLR TABS, etc.).
+
+    Unlike PortalConnector (which returns raw PDF/HTML bytes for the
+    extraction pipeline), implementations return already-structured
+    PermitFiling rows — no LLM extraction involved.
+    Implementation: DallasOpenDataConnector, TdlrTabsConnector
+    """
+
+    def fetch_permits(
+        self,
+        since: date,
+        zip_codes: Optional[list[str]] = None,
+        min_valuation_usd: Optional[float] = None,
+    ) -> list[PermitFiling]:
+        """
+        Fetch permit/filing rows filed on or after `since`, optionally
+        restricted to `zip_codes` and a minimum building-permit valuation.
+        Trade permit rows must still be retained for missing-permit matching.
+        Returns: list of PermitFiling (empty list if none found).
+        Raises: PortalError on network/parse failure (never swallowed).
+        """
         ...

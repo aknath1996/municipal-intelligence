@@ -1,5 +1,11 @@
 # Architecture Deep Dive
 
+> **Scope note (2026-12-05):** This document's SQLite-first examples and
+> Legistar/PDF flow describe the original architecture plan. The active
+> Phase 1 path is Dallas OpenData → address-based missing-permit detection
+> → Neon Postgres. See [METRO_PIVOT.md](./METRO_PIVOT.md) for current
+> architecture, database setup, and implementation status.
+
 ## Hexagonal Architecture (Ports & Adapters)
 
 This project uses **Hexagonal Architecture** to decouple business logic from infrastructure concerns.

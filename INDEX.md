@@ -1,8 +1,14 @@
 # 📖 Documentation Index — Quick Reference
 
 **Repository:** [github.com/aknath1996/municipal-intelligence](https://github.com/aknath1996/municipal-intelligence)  
-**Last Updated:** December 3, 2026  
-**Status:** ✅ Production-Ready
+**Last Updated:** December 5, 2026  
+**Status:** Dallas Metro backend pivot in progress — not production-ready
+
+> **Current starting point:** Backend code and configuration live under
+> [`backend/`](./backend/). Read [`backend/README.md`](./backend/README.md)
+> and [`backend/docs/METRO_PIVOT.md`](./backend/docs/METRO_PIVOT.md).
+> Several links and plans below describe the original Legistar/PDF roadmap
+> and should be treated as historical until updated.
 
 ---
 

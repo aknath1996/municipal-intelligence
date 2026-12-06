@@ -1,17 +1,26 @@
 # CLAUDE.md — Municipal Permit & Zoning Intelligence Engine (Hexagonal Architecture)
 
+> **📌 Metro Pivot (2026-12-05):** Phase 1 priority changed from the
+> Legistar/PDF plan below to a Dallas OpenData missing-permit-join pipeline.
+> Read **[docs/METRO_PIVOT.md](./docs/METRO_PIVOT.md) first** — it explains
+> what changed, why, and what's still accurate here (most of this file —
+> the guardrails, hexagonal mandate, and Phase 2/3 roadmap all still
+> apply). This file's directory structure and Phase 1 steps below describe
+> the *original* Legistar-first plan, now a secondary/future adapter.
+
 ## 1. Mission & Architectural Mandate
-You are a Principal Data & Distributed Systems Architect. Build an AI-powered, zero-consumer-PII B2B Municipal Intelligence platform that ingests unstructured local government records (Planning & Zoning packets, City Council agendas, commercial permits), extracts structured commercial development intelligence, joins records with public corporate property ownership data, and pushes filtered 7:00 AM alerts to B2B subscribers.
+You are a Principal Data & Distributed Systems Architect. Build an AI-powered, zero-consumer-PII B2B Municipal Intelligence platform that ingests both unstructured local government records (Planning & Zoning packets, City Council agendas) and structured open-data permit feeds, extracts/joins structured commercial development intelligence, joins records with public corporate property ownership data, and pushes filtered 7:00 AM alerts to B2B subscribers.
 
 **Core Architectural Principle — Hexagonal Architecture (Ports & Adapters):**
 - **Strict Separation of Core vs. Infrastructure:** `domain/` and `engine/` must contain ZERO framework, database, cloud-storage, or HTTP client imports. All external dependencies (storage, scrapers, LLMs, state enrichment, email/webhooks) must sit behind Python `Protocol` interfaces defined in `domain/ports.py`.
-- **Controlled Rollout Ready:** The codebase must run locally in Phase 1 using **SQLite + Local Disk + CLI** with zero Docker/Redis/frontend bloat, while allowing a 1-line config swap to **PostgreSQL/PostGIS + Cloudflare R2 + Resend + FastAPI** in Phase 2 without rewriting any business logic.
+- **Controlled Rollout Ready:** The codebase runs with **Neon (serverless PostgreSQL) + Local Disk + CLI** with zero Docker/Redis/frontend bloat, while allowing a 1-line config swap to **Cloudflare R2 + Resend + FastAPI** in Phase 2 without rewriting any business logic. (SQLite is still supported for fully-offline local dev — see `persistence/db.py`.)
 
 ---
 
 ## 2. Non-Negotiable Engineering Guardrails
 
 1. **Zero Consumer PII:** Strictly ingest, store, and process public commercial properties, zoning cases, building permits, and corporate/LLC business entities. Never collect, store, or process individual consumer/homeowner PII. Subscriber billing and payment methods live 100% in Stripe.
+
 
 2. **Config-Driven Multi-City & Multi-State Scale:** Never hardcode city URLs, portal selectors, or state lookup rules in Python logic. Every jurisdiction is defined declaratively in `configs/cities/*.yaml` and `configs/states/*.yaml`.
 
@@ -83,69 +92,101 @@ class CostLog(BaseModel):
     timestamp: datetime
 ```
 
+### Metro Permit Pipeline Models (PermitFiling, Project, TradeLead)
+
+Added for the Dallas Metro pivot — a separate, address-centric flow from
+`ExtractedProject` above. Full field definitions live in `domain/models.py`
+(don't duplicate them here; they drift). Summary:
+
+- `PermitFiling` — one raw permit row from a structured source (Dallas
+  OpenData, TDLR TABS), already classified with `trade` and
+  `is_building_permit` by the connector.
+- `Project` — `PermitFiling` rows grouped by `engine.address_normalizer.normalize_address()`.
+- `TradeLead` — raised by `engine.permit_joiner` when a `Project` has a
+  building permit with no matching watched-trade permit in the detection
+  window. `trade` is one of `TradeVertical` (now includes `PLUMBING`).
+
+See [docs/METRO_PIVOT.md](./docs/METRO_PIVOT.md) for the full rationale.
+
 ---
 
 ## 4. Monorepo Directory Structure
 
+Repo root is one level above this file — see root `00-START-HERE.md` for
+the full monorepo (this `backend/` directory + `frontend/`). Paths below
+are relative to `backend/`. ✅ = implemented, 📝 = planned (Legistar path).
+
 ```text
-municipal-intelligence/
+backend/
 ├── CLAUDE.md                           # This prompt (the constitution)
 ├── README.md                           # Setup + CLI examples
 ├── pyproject.toml                      # Dependencies (Python 3.12+)
-├── .env.example                        # Config template
+├── .env.example                        # Config template (Neon DATABASE_URL)
+├── docs/
+│   ├── METRO_PIVOT.md                  # ✅ Read this first — Phase 1 priority change
+│   ├── ARCHITECTURE.md
+│   └── PHASE_1_CHECKLIST.md
 │
 ├── configs/
 │   ├── states/
 │   │   └── tx.yaml                     # State-level CAD & SOS enrichment config
 │   └── cities/
-│       ├── tx_coppell.yaml             # Coppell portal type, agenda URLs
-│       └── tx_carrollton.yaml          # Carrollton portal type, agenda URLs
+│       ├── tx_dallas_metro.yaml        # ✅ Dallas OpenData + TDLR TABS source config
+│       ├── tx_coppell.yaml             # 📝 Coppell portal type, agenda URLs
+│       └── tx_carrollton.yaml          # 📝 Carrollton portal type, agenda URLs
 │
 ├── src/municipal_intel/
 │   ├── domain/
-│   │   ├── models.py                   # Pydantic v2: RawArtifact, ExtractedProject, etc.
-│   │   ├── ports.py                    # Protocols: ArtifactStore, PortalConnector, etc.
-│   │   └── errors.py                   # Custom exceptions
+│   │   ├── models.py                   # ✅ RawArtifact/ExtractedProject (Legistar) + PermitFiling/Project/TradeLead (metro)
+│   │   ├── ports.py                    # ✅ ArtifactStore, PortalConnector, PermitDataSource, etc.
+│   │   └── errors.py                   # ✅ Custom exceptions
 │   │
 │   ├── engine/
-│   │   ├── pipeline.py                 # State machine + orchestration
-│   │   ├── base_scorer.py              # Deterministic scoring (always same output)
-│   │   ├── subscriber_scorer.py        # Personalized scoring (per subscriber)
-│   │   └── cost_tracker.py             # LLM spend tracking + budget enforcement
+│   │   ├── address_normalizer.py       # ✅ Deterministic address → join key
+│   │   ├── permit_joiner.py            # ✅ Missing-trade-permit detection (the core IP)
+│   │   ├── pipeline.py                 # 📝 Legistar state machine + orchestration
+│   │   ├── base_scorer.py              # 📝 Deterministic scoring (always same output)
+│   │   ├── subscriber_scorer.py        # 📝 Personalized scoring (per subscriber)
+│   │   └── cost_tracker.py             # 📝 LLM spend tracking + budget enforcement
 │   │
 │   ├── adapters/
 │   │   ├── storage/
-│   │   │   ├── local_disk.py           # Phase 1: Local SHA-256 store
-│   │   │   └── r2_object.py            # Phase 3: Cloudflare R2
+│   │   │   ├── local_disk.py           # 📝 Phase 1: Local SHA-256 store
+│   │   │   └── r2_object.py            # 📝 Phase 3: Cloudflare R2
 │   │   │
 │   │   ├── connectors/
-│   │   │   ├── legistar.py             # Legistar portal adapter
-│   │   │   ├── web_agenda.py           # Generic HTML agenda discovery
-│   │   │   └── resilience.py           # Circuit breaker + exponential backoff
+│   │   │   ├── dallas_opendata.py      # ✅ Verified Socrata client + missing-permit classification
+│   │   │   ├── tdlr_tabs.py            # ⚠️  Scaffolded, NOT verified (see file docstring)
+│   │   │   ├── legistar.py             # 📝 Legistar portal adapter
+│   │   │   ├── web_agenda.py           # 📝 Generic HTML agenda discovery
+│   │   │   └── resilience.py           # 📝 Circuit breaker + exponential backoff
 │   │   │
 │   │   ├── extractors/
-│   │   │   ├── page_triage.py          # PyMuPDF + keyword scoring
-│   │   │   ├── llm_extractor.py        # Structured extraction (Claude/Gemini)
-│   │   │   └── extraction_cache.py     # Cache extracted results
+│   │   │   ├── page_triage.py          # 📝 PyMuPDF + keyword scoring
+│   │   │   ├── llm_extractor.py        # 📝 Structured extraction (Claude/Gemini)
+│   │   │   └── extraction_cache.py     # 📝 Cache extracted results
 │   │   │
 │   │   ├── enrichers/
-│   │   │   ├── base_enricher.py        # Protocol + null implementation
-│   │   │   ├── tx_cad_sos.py           # Texas CAD + Comptroller resolver
-│   │   │   └── property_resolver.py    # Fuzzy address → parcel matching
+│   │   │   ├── base_enricher.py        # 📝 Protocol + null implementation
+│   │   │   ├── tx_cad_sos.py           # 📝 Texas CAD + Comptroller resolver
+│   │   │   └── property_resolver.py    # 📝 Fuzzy address → parcel matching
 │   │   │
 │   │   └── notifiers/
-│   │       ├── html_digest.py          # Phase 1: HTML file
-│   │       ├── email_digest.py         # Phase 2: Resend
-│   │       └── webhook.py              # Phase 3: Subscriber webhooks
+│   │       ├── html_digest.py          # 📝 Phase 1: HTML file
+│   │       ├── email_digest.py         # 📝 Phase 2: Resend
+│   │       └── webhook.py              # 📝 Phase 3: Subscriber webhooks
 │   │
 │   ├── persistence/
-│   │   ├── db.py                       # SQLAlchemy engine setup
-│   │   ├── tables.py                   # ORM models
-│   │   └── repository.py               # Data access layer
+│   │   ├── db.py                       # ✅ SQLAlchemy engine setup (Neon Postgres)
+│   │   ├── tables.py                   # ✅ ORM models (Project/PermitFiling/TradeLead)
+│   │   └── repository.py               # ✅ MetroRepository data access layer
 │   │
-│   └── cli.py                          # Typer CLI: run-city, extract-local, replay, digest
+│   └── cli.py                          # ✅ run-metro, leads, upsert-tenant, tenant-leads | 📝 run-city, extract-local, replay, digest
 │
 ├── tests/
+│   ├── test_address_normalizer.py      # ✅
+│   ├── test_permit_joiner.py           # ✅
+│   ├── test_dallas_opendata_connector.py  # ✅
 │   ├── fixtures/
 │   │   ├── sample_permit.pdf
 │   │   ├── golden_extractions.json     # Hand-labeled truth set
@@ -169,9 +210,18 @@ municipal-intelligence/
 
 ## 5. Controlled Phased Build Instructions
 
-Execute strictly one phase at a time. Verify tests pass before moving forward:
+**Phase 1 — Metro Pivot (core implementation done; live database ingestion pending — see [docs/METRO_PIVOT.md](./docs/METRO_PIVOT.md)):**
+1. `domain/models.py` + `domain/ports.py`: `PermitFiling`, `Project`, `TradeLead`, `PermitDataSource`.
+2. `engine/address_normalizer.py` + `engine/permit_joiner.py`: deterministic join + missing-permit detection.
+3. `adapters/connectors/dallas_opendata.py`: verified Socrata client (dataset `e7gq-4sah`).
+4. `adapters/connectors/tdlr_tabs.py`: scaffolded, not verified — do not wire into launch.
+5. `persistence/{db,tables,repository}.py`: Neon Postgres via SQLAlchemy 2.0.
+6. `configs/cities/tx_dallas_metro.yaml`, `cli.py` (`run-metro`, `leads`).
+7. Tests: `test_address_normalizer.py`, `test_permit_joiner.py`, `test_dallas_opendata_connector.py`.
 
-**Phase 1 (Core Hexagonal Engine + Local MVP):**
+Execute strictly one phase at a time below this point. Verify tests pass before moving forward:
+
+**Phase 1-Legistar (📝 future adapter — not current priority; see docs/METRO_PIVOT.md for why):**
 1. Scaffold directory structure, `pyproject.toml`, `domain/models.py`, `domain/ports.py`, `persistence/` (SQLite).
 2. Implement `LocalDiskStore`, `PageTriageFilter`, `StructuredLLMExtractor`, `HtmlFileNotifier`, `base_scorer.py`, and `engine/pipeline.py`.
 3. Create `configs/cities/tx_coppell.yaml` and `configs/cities/tx_carrollton.yaml`.
@@ -186,7 +236,7 @@ Execute strictly one phase at a time. Verify tests pass before moving forward:
 4. Implement `email_digest.py` (Resend integration, Phase 3 preparation).
 
 **Phase 3 (Production Pilot Swap — Only after Phase 2 is validated):**
-1. Add `r2_object.py` storage adapter, PostgreSQL config support.
+1. Add `r2_object.py` storage adapter (Postgres/Neon already in place as of the metro pivot).
 2. Add `ResendEmailNotifier`, FastAPI endpoints for Stripe webhooks.
 3. Add cost-tracking dashboard (view spend per trade, per city, per subscriber).
 4. Deploy to production with real subscribers.
@@ -201,6 +251,10 @@ Execute strictly one phase at a time. Verify tests pass before moving forward:
 ---
 
 ## 6. What We're Explicitly NOT Doing in Phase 1
+
+> These exclusions describe the original Legistar/PDF roadmap, not the
+> current Metro Phase 1 pivot. The current Phase 1 does use Neon PostgreSQL
+> and the `run-metro` CLI; see [docs/METRO_PIVOT.md](./docs/METRO_PIVOT.md).
 
 - No FastAPI/HTTP server (use CLI only).
 - No Stripe integration (use CSV export for manual invoicing).

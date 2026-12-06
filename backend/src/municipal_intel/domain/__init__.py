@@ -1,14 +1,14 @@
 """Municipal Intelligence Engine - Core Domain Package."""
 
 from municipal_intel.domain.models import (
-    RawArtifact,
+    CostLog,
+    DigestPreference,
+    EnrichedProject,
     ExtractedProject,
     ProjectStage,
-    TradeVertical,
+    RawArtifact,
     SubscriberFilter,
-    DigestPreference,
-    CostLog,
-    EnrichedProject,
+    TradeVertical,
 )
 
 __all__ = [
