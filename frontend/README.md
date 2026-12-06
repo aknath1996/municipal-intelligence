@@ -32,7 +32,7 @@ blocked by Application Control on some Windows machines.
 
 | Route | Purpose |
 |---|---|
-| `/` | Home page built to convert: "Start free 30-day trial" (no card) in header, hero, pricing and closing sections plus a fixed mobile bar; live aggregate numbers (open jobs, new this week, stated value); sample lead; how it works; $99/month plan; FAQ. Signed-in visitors see "Go to my leads" |
+| `/` | Home page built to convert: "Start free 30-day trial" (no card) in header, hero, pricing and closing sections plus a fixed mobile bar; live aggregate numbers (open jobs, new this week, stated value); sample lead; how it works; $184/month plan; FAQ. Signed-in visitors see "Go to my leads" |
 | `/feed` | **My Leads**: one workspace. Company trades; Inbox / Saved / In progress / Closed / Not a fit tabs with counts; search, stage and trade filters; List or Map |
 | `/permits` | Redirects to `/feed` (Browse was merged into My Leads) |
 | `/digest` | Preview of the 7:00 AM email (top 10 Inbox jobs, 80+). Email sending is not built yet |
@@ -81,7 +81,7 @@ Schemas: `src/lib/validators.ts` (validated on both sides). Errors are `{ code, 
 - Customers are linked by email with
   `municipal-intel upsert-tenant --name "<Company>" --user-id <email>` (backend CLI).
 
-**Our pricing approach (decided 2026-12-05):** one plan, $99/month after a 30-day free trial (no card for the trial); `PRICE_MONTHLY_USD` in `src/lib/legal.ts`. Billing (Stripe) is not built yet.
+**Our pricing approach (decided 2026-12-05):** one plan, $184/month flat after a 30-day free trial (no card for the trial); `PRICE_MONTHLY_USD` in `src/lib/legal.ts`. Billing (Stripe) is not built yet.
 
 ## Known gaps
 

@@ -55,7 +55,7 @@ separate API server. Python stays the daily ingestion worker.
 | `/permits` | Redirects to `/feed` (Browse was merged into My Leads) | — |
 | `/digest` | Preview of the 7:00 AM email: top 10 untouched (Inbox) jobs scoring 80+ | `GET /api/leads?view=inbox&minPriority=80` |
 | `/onboarding` | Self-serve company setup (name, role, trades, service ZIPs, phone, website, optional TDLR license, Terms acceptance) → 30-day trial; later, add/verify a license | `POST /api/onboarding`, `POST /api/license` |
-| `/` | Conversion home page: trial offer ("Start free 30-day trial", no card), live aggregate numbers, sample lead, how it works, benefits, $99/month plan, FAQ, closing CTA, fixed mobile CTA. Signed-in visitors see "Go to my leads" | `municipal_public_stats()` (migration 0006: counts/totals only), cached 1 hour |
+| `/` | Conversion home page: trial offer ("Start free 30-day trial", no card), live aggregate numbers, sample lead, how it works, benefits, $184/month plan, FAQ, closing CTA, fixed mobile CTA. Signed-in visitors see "Go to my leads" | `municipal_public_stats()` (migration 0006: counts/totals only), cached 1 hour |
 
 - **Self-serve onboarding and trial (migration 0005).** Sign-up (Clerk)
   stays minimal and redirects to `/onboarding`. `municipal_create_my_company()`

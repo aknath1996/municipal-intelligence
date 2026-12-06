@@ -19,7 +19,7 @@ export const TERMS_VERSION = "2026-12-05";
 export const TRIAL_DAYS = 30;
 
 /** Single plan, shown on the home page and in onboarding (billing not yet connected). */
-export const PRICE_MONTHLY_USD = 99;
+export const PRICE_MONTHLY_USD = 184;
 
 export const DATA_DISCLAIMER =
   "Leads are compiled from public City of Dallas permit records and Texas Department of Licensing and Regulation (TDLR) registrations. MinLane is not affiliated with or endorsed by the City of Dallas or TDLR. Records can be incomplete, delayed or out of date; a permit or registration does not mean a job is still open for bids. Verify independently before you bid.";
