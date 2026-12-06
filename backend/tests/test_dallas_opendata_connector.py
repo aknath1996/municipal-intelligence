@@ -5,6 +5,7 @@ import pytest
 from municipal_intel.adapters.connectors.dallas_opendata import (
     DallasOpenDataConnector,
     _month_windows,
+    business_name_only,
     classify_permit_type,
 )
 from municipal_intel.domain.errors import PortalError
@@ -238,3 +239,23 @@ def test_city_suffix_is_stripped_from_street_address():
 
     assert filing.raw_street_address == "125 N ADAMS AVE"
     assert filing.normalized_address_key == "125 n adams ave"
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        (REAL_SAMPLE_ROW["contractor"], "VERITAS GENERAL CONTRACTORS LLC"),
+        ("HCBeck, LTD", "HCBeck, LTD"),
+        ("3D BUILDERS INC 100 MAIN ST, DALLAS, TX", "3D BUILDERS INC"),
+        ("ACME PLUMBING (214) 555-0100", "ACME PLUMBING"),
+        ("   ", None),
+        (None, None),
+    ],
+)
+def test_contractor_keeps_business_name_only(raw, expected):
+    assert business_name_only(raw) == expected
+
+
+def test_fetched_filing_has_no_contractor_phone_or_address():
+    filing = DallasOpenDataConnector(client=_FakeClient([REAL_SAMPLE_ROW])).fetch_permits(since=date.today())[0]
+    assert filing.contractor_raw == "VERITAS GENERAL CONTRACTORS LLC"

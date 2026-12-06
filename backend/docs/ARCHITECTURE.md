@@ -167,6 +167,31 @@ must use**.
 5. Ingest only the fields needed for leads; skip personal contact data.
 6. Add unit tests with recorded responses — tests never call live servers.
 
+## Legal & Compliance
+
+*Operational summary, not legal advice. The Terms of Service and Privacy
+Policy (`frontend/src/app/terms`, `frontend/src/app/privacy`, details in
+`frontend/src/lib/legal.ts`) are drafts pending review by a Texas business
+attorney.*
+
+| Topic | Position / control | Verified |
+|---|---|---|
+| Business model | B2B subscription over public government records, the same model as Dodge Construction Network / ConstructConnect. | — |
+| Copyright | We republish **facts** (addresses, dates, permit types, values), which are not copyrightable. TDLR's copyright statement claims only its logos. Texas records are not automatically public domain, so we do not copy pages wholesale. | TDLR policy page, 2026-12-05 |
+| Dallas OpenData Terms of Use | Use of the data is acceptance of the City's Terms of Use: data is "as is", no IP rights granted, and **the user indemnifies the City** for claims arising from its use, including derivative works. Our Terms therefore disclaim warranties, require customers to verify, prohibit implying government endorsement, and make customers indemnify us. | Terms of Use, 2026-12-05 |
+| Automated access | See External Source Access Policy (official API + token, ≤1 req/s, caching, backoff, identifying User-Agent). Texas Penal Code ch. 33 concerns unauthorized access; we only read public pages. | robots.txt, 2026-12-05 |
+| Texas Data Broker Act (Bus. & Com. Code ch. 509) | Applies to *personal data*; "publicly available information … lawfully made available through government records" is excluded. We keep exposure minimal anyway: TDLR personal contacts are never ingested, and Dallas `contractor` keeps the **business name only** (`business_name_only()`; street address and phone stripped). | Statute text, 2026-12-05 |
+| User privacy | Only sign-in cookies; no ad/tracking cookies; map tiles set no cookies; we do not sell personal information. Providers: Clerk, Vercel, Neon (Stripe when billing launches). | — |
+| Notices | Footer and lead-card evidence carry the data disclaimer (not affiliated with Dallas/TDLR; verify before bidding). Corrections and removal requests: admin@minlane.com. | — |
+| Consent | Sign-up page states agreement to Terms and Privacy. **To do:** enable Clerk's required legal-consent checkbox (Clerk Dashboard → legal compliance settings, Terms URL `https://minlane.com/terms`, Privacy URL `https://minlane.com/privacy`), which records acceptance per user. | — |
+
+**Open items before charging customers:** form the legal entity (LLC) and
+set `LEGAL.entity`; open Stripe in its name; confirm Texas sales tax on
+data-processing services (generally 80% of the price is taxable) with a CPA
+and enable Stripe Tax; attorney review of Terms/Privacy; consider E&O
+insurance. **Before the email digest:** a physical mailing address and an
+unsubscribe link (CAN-SPAM).
+
 ## Database & Security (Neon Postgres)
 
 - Dedicated Neon project **MunicipalIntelligence** (separate from ProjectAsha).

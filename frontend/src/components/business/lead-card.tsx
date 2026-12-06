@@ -236,6 +236,10 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
                   </li>
                 ))}
               </ol>
+              <p className="mt-2 text-xs text-slate-500">
+                From public records; may be incomplete or out of date. Not affiliated with the City of Dallas or TDLR.
+                Verify before you bid.
+              </p>
             </section>
           </div>
         )}

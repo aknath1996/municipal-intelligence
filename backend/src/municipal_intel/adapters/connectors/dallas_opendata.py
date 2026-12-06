@@ -41,6 +41,18 @@ DATASET_PAGE_URL = "https://www.dallasopendata.com/Services/Building-Permits/e7g
 # A few rows carry the city in street_address ("125 N ADAMS AVE, Dallas, TX").
 _CITY_SUFFIX = re.compile(r",?\s*DALLAS\s*,?\s*TX\b.*$", re.IGNORECASE)
 
+# Older contractor values append a street address and phone number
+# ("ACME LLC 5402 HARBOR TOWN DR, DALLAS, TX 75287 (469) 393-1300"). Keep only
+# the business name (data minimization; see docs/ARCHITECTURE.md, Legal & compliance).
+_CONTRACTOR_CONTACT = re.compile(r"\s+(?:\d{1,6}\s+[A-Za-z]|\(?\d{3}\)?[\s.-]*\d{3}[\s.-]\d{4}).*$")
+
+
+def business_name_only(raw: Optional[str]) -> Optional[str]:
+    if not raw or not raw.strip():
+        return None
+    name = _CONTRACTOR_CONTACT.sub("", raw.strip()).strip(" ,;-")
+    return name or None
+
 # Verified exact permit_type strings (2026-12-05) that represent the base
 # commercial building/structural permit a trade job hangs off of.
 _BUILDING_PERMIT_TYPES = {
@@ -248,7 +260,7 @@ class DallasOpenDataConnector:
                     zip_code=zip_code,
                     valuation_usd=valuation,
                     area_sqft=area,
-                    contractor_raw=row.get("contractor") or None,
+                    contractor_raw=business_name_only(row.get("contractor")),
                     work_description=row.get("work_description") or None,
                     source_url=DATASET_PAGE_URL,
                 )

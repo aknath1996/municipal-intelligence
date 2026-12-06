@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { DATA_DISCLAIMER, LEGAL } from "@/lib/legal";
 import { SiteHeader } from "./site-header";
 import { SampleBanner } from "../business/sample-banner";
 
@@ -29,8 +31,20 @@ export function AppShell({ title, subtitle, children, showBanner = true }: AppSh
         {children}
       </main>
       <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto max-w-5xl px-4 py-5 text-sm text-slate-500 sm:px-6">
-          © {new Date().getFullYear()} MinLane. Public commercial records only. No consumer data.
+        <div className="mx-auto max-w-5xl space-y-2 px-4 py-5 text-sm text-slate-500 sm:px-6">
+          <p className="text-xs leading-relaxed">{DATA_DISCLAIMER}</p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            <span>© {new Date().getFullYear()} {LEGAL.brand}. Public commercial records only.</span>
+            <Link href="/terms" className="hover:text-slate-700 hover:underline">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-slate-700 hover:underline">
+              Privacy
+            </Link>
+            <a href={`mailto:${LEGAL.contactEmail}`} className="hover:text-slate-700 hover:underline">
+              Corrections &amp; removal requests
+            </a>
+          </p>
         </div>
       </footer>
     </div>
