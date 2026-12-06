@@ -7,11 +7,13 @@ import {
   LeadStatus,
   sourceLabel,
   STAGE_DESCRIPTIONS,
+  STAGE_LABELS,
   STATUS_LABELS,
   TRADE_LABELS,
 } from "@/lib/validators";
 import { DFW_TIME_ZONE, isNew, leadSignalLabel, outreachGuidance, recordAge } from "@/lib/priority";
 import { formatCompactUsd, formatDate } from "@/lib/format";
+import { callOpener } from "@/lib/next-five";
 import { PriorityBadge } from "./priority-badge";
 
 const ACTION_STYLE: Record<ReturnType<typeof outreachGuidance>["action"], string> = {
@@ -27,9 +29,10 @@ interface LeadCardProps {
   lead: LeadProject;
   onStatus?: (status: LeadStatus) => void;
   busy?: boolean;
+  showCallOpener?: boolean;
 }
 
-export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
+export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const statusId = useId();
@@ -41,6 +44,8 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
   const signalDate = formatDate(lead.signal_date);
   const addedDate = formatDate(lead.first_seen, DFW_TIME_ZONE);
   const registration = lead.stage === "EARLY_TDLR_REGISTRATION";
+  const updates = lead.saved_trade_filings ?? [];
+  const hasUpdates = updates.length > 0;
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -78,13 +83,33 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
           )}
         </div>
 
-        <div className={`rounded-lg border px-3 py-2 text-sm ${ACTION_STYLE[guidance.action]}`}>
-          <p><strong>{guidance.action}:</strong> {guidance.detail}</p>
-        </div>
+        {hasUpdates ? (
+          <section aria-label="Saved lead update" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            <p><strong>Recheck first:</strong> We found matching trade permit records dated after you saved this lead. Ask whether quotes are still being accepted.</p>
+            <ul className="mt-1 space-y-1">
+              {updates.map((update) => (
+                <li key={update.filing_id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                  <span>{TRADE_LABELS[update.trade]} · <time dateTime={update.filed_date}>{formatDate(update.filed_date)}</time></span>
+                  {update.source_url && (
+                    <a href={update.source_url} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+                      Permit {update.permit_number} <span className="sr-only">(opens in new tab)</span>
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <div className={`rounded-lg border px-3 py-2 text-sm ${ACTION_STYLE[guidance.action]}`}>
+            <p><strong>{guidance.action}:</strong> {guidance.detail}</p>
+          </div>
+        )}
 
         <section aria-label="Lead signal" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-          <p className="text-sm font-semibold text-slate-900">{leadSignalLabel(lead)}</p>
-          <p className="mt-0.5 text-sm text-slate-700">{STAGE_DESCRIPTIONS[lead.stage]}</p>
+          <p className="text-sm font-semibold text-slate-900">
+            {hasUpdates && !registration ? STAGE_LABELS.NEW_COMMERCIAL_PERMIT : leadSignalLabel(lead)}
+          </p>
+          {!hasUpdates && <p className="mt-0.5 text-sm text-slate-700">{STAGE_DESCRIPTIONS[lead.stage]}</p>}
           <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-slate-600">
             <span>
               {registration ? "Registration date" : "Building permit date"}:{" "}
@@ -134,6 +159,22 @@ export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
               {lead.scope}
             </span>
           </p>
+        )}
+
+        {showCallOpener && (
+          <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-medium text-primary-800">Draft a call opener</summary>
+            <p className="my-2 text-xs text-slate-600">Confirm the right company before calling. No verified GC contact is supplied by this pilot.</p>
+            <label className="block">
+              <span className="sr-only">Editable call opener for {lead.title}</span>
+              <textarea
+                key={callOpener(lead)}
+                defaultValue={callOpener(lead)}
+                rows={4}
+                className="w-full rounded-md border border-slate-300 p-2 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+              />
+            </label>
+          </details>
         )}
 
         {/* Actions: work the lead like an inbox */}

@@ -1,4 +1,5 @@
 import { Evidence, LeadProject, LeadStage, LeadStatus, PermitSource, Trade, TRADES } from "@/lib/validators";
+import { recordAge, recordCalendarDaysFrom } from "@/lib/priority";
 
 /** Row returned by the grouped lead query in queries.ts. */
 export interface ProjectRow {
@@ -13,6 +14,7 @@ export interface ProjectRow {
   priority: number;
   stage: LeadStage;
   status: LeadStatus | null;
+  status_updated_at: Date | null;
   first_seen: Date | null;
   latitude: number | null;
   longitude: number | null;
@@ -26,6 +28,7 @@ export interface FilingRow {
   external_permit_number: string;
   permit_type_raw: string;
   is_building_permit: boolean;
+  trade: string | null;
   status: string | null;
   filed_date: Date | null;
   work_description: string | null;
@@ -51,7 +54,7 @@ const byNewest = (a: FilingRow, b: FilingRow) =>
  * exists, otherwise the newest building permit's type. Nothing is invented:
  * missing facts stay null.
  */
-export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProject {
+export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new Date()): LeadProject {
   const sorted = [...filings].sort(byNewest);
   const address = cleanAddress(row.canonical_address, row.jurisdiction);
   const tdlr = sorted.filter((f) => f.source === "TDLR_TABS");
@@ -99,6 +102,24 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
     .filter((t): t is typeof t & { trade: Trade } => (TRADES as readonly string[]).includes(t.trade))
     .sort((a, b) => TRADES.indexOf(a.trade) - TRADES.indexOf(b.trade));
 
+  const savedAt = row.status === "SAVED" ? row.status_updated_at : null;
+  const savedTradeFilings = savedAt ? trades.flatMap(({ trade }) => {
+    const filing = sorted.find((f) => {
+      if (f.trade !== trade || f.is_building_permit || f.source === "TDLR_TABS" || !f.filed_date) return false;
+      const date = f.filed_date.toISOString();
+      const daysAfterSave = recordCalendarDaysFrom(date, savedAt);
+      return daysAfterSave !== null && daysAfterSave > 0 && recordAge(date, now) !== null;
+    });
+    if (!filing?.filed_date) return [];
+    return [{
+      trade,
+      filing_id: filing.filing_id,
+      permit_number: filing.external_permit_number,
+      filed_date: filing.filed_date.toISOString(),
+      source_url: filing.source_url,
+    }];
+  }) : [];
+
   return {
     project_id: row.project_id,
     title,
@@ -120,6 +141,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
     longitude: row.longitude,
     trades,
     evidence,
+    ...(savedTradeFilings.length > 0 ? { saved_trade_filings: savedTradeFilings } : {}),
   };
 }
 

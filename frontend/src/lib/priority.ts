@@ -30,15 +30,20 @@ const dfwCalendar = new Intl.DateTimeFormat("en-US", {
 });
 
 export function recordAge(iso: string | null, now: Date = new Date()): number | null {
+  const difference = recordCalendarDaysFrom(iso, now);
+  return difference !== null && difference <= 0 ? Math.abs(difference) : null;
+}
+
+/** Public filing dates are calendar dates stored in UTC; account events use the DFW calendar. */
+export function recordCalendarDaysFrom(iso: string | null, event: Date): number | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  const parts = dfwCalendar.formatToParts(now);
+  const parts = dfwCalendar.formatToParts(event);
   const part = (type: "year" | "month" | "day") => Number(parts.find((p) => p.type === type)?.value);
-  const today = Date.UTC(part("year"), part("month") - 1, part("day"));
+  const eventDate = Date.UTC(part("year"), part("month") - 1, part("day"));
   const record = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-  const days = (today - record) / 86_400_000;
-  return days >= 0 ? days : null;
+  return (record - eventDate) / 86_400_000;
 }
 
 interface OutreachGuidance {

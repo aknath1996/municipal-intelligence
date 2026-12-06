@@ -47,6 +47,16 @@ show relevant trades and an outreach recommendation, not confirmed bid openings.
 permit timing informs that recommendation where measured. Cards also show scope, inbox actions with Undo,
 and the full list of supporting public records on demand. Missing dates render "Not stated".
 
+**My Next 5 (pilot):** Toggle in the Inbox to get up to five unworked Dallas/Fort Worth
+leads with a score of 80+ and a public-record date in the last seven local calendar dates
+(including today). It respects the company assignment and feed filters. Set a minimum building
+size to omit smaller or unstated sizes. The optional call opener is editable and templated;
+it does not identify or verify a GC contact.
+
+**Saved leads:** An in-app notice highlights the latest matching trade permit dated after the
+day the lead was saved, with a source link when available. Same-day records have no reliable
+ordering relative to the save and don't trigger the notice. No email is sent.
+
 **Map**: MapLibre GL + OpenFreeMap tiles (free, no key, no cookies). `npm run dev`/`build`
 first copy MapLibre's worker into `public/maplibre/` (`scripts/copy-maplibre-worker.mjs`,
 git-ignored output).

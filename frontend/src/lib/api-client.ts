@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { isNextFiveCandidate, NEXT_FIVE_LIMIT } from "./next-five";
+import { recordAge } from "./priority";
 import { SAMPLE_COVERAGE, SAMPLE_LEADS } from "./sample-data";
 import {
   Account,
@@ -50,15 +52,21 @@ export function filterSampleLeads(
   f: LeadFilters
 ): LeadProject[] {
   const q = f.q?.toLowerCase();
-  const statuses = f.view ? VIEW_STATUSES[f.view] : null;
-  return leads
-    .map((p) => ({ ...p, trades: p.trades.filter((t) => trades.includes(t.trade)) }))
+  const nextFive = f.preset === "next5";
+  const statuses = nextFive ? VIEW_STATUSES.inbox : f.view ? VIEW_STATUSES[f.view] : null;
+  const now = new Date();
+  const matches = leads
+    .map((p) => ({
+      ...p,
+      trades: p.trades.filter((t) => trades.includes(t.trade) && (!nextFive || !f.trade || t.trade === f.trade)),
+    }))
     .filter((p) => p.trades.length > 0)
     .filter((p) => !statuses || statuses.includes(p.status))
     .filter((p) => !f.stage || p.stage === f.stage)
     .filter((p) => !f.trade || p.trades.some((t) => t.trade === f.trade))
     .filter((p) => !f.city || p.jurisdiction === f.city)
     .filter((p) => p.priority >= (f.minPriority ?? 0))
+    .filter((p) => f.minAreaSqft === undefined || (p.area_sqft !== null && p.area_sqft >= f.minAreaSqft))
     .filter(
       (p) =>
         !q ||
@@ -67,7 +75,13 @@ export function filterSampleLeads(
           .toLowerCase()
           .includes(q)
     )
-    .sort((a, b) => b.priority - a.priority);
+    .filter((p) => !nextFive || isNextFiveCandidate(p, now))
+    .sort((a, b) =>
+      (nextFive ? (recordAge(a.signal_date, now) ?? 0) - (recordAge(b.signal_date, now) ?? 0) : 0)
+      || b.priority - a.priority
+      || (nextFive ? (b.value_usd ?? -Infinity) - (a.value_usd ?? -Infinity) || a.project_id.localeCompare(b.project_id) : 0)
+    );
+  return nextFive ? matches.slice(0, NEXT_FIVE_LIMIT) : matches;
 }
 
 export class SampleGateway implements LeadsGateway {
@@ -106,6 +120,7 @@ export class SampleGateway implements LeadsGateway {
 
   async getLeads(f: LeadFilters = {}): Promise<LeadPage> {
     const all = filterSampleLeads(this.leads(), this.trades, f);
+    if (f.preset === "next5") return { projects: all, total: all.length };
     const offset = f.offset ?? 0;
     return { projects: all.slice(offset, offset + (f.limit ?? 25)), total: all.length };
   }

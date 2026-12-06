@@ -19,8 +19,8 @@ const STEPS = [
     body: "Create a login, then tell us your company and the trades you bid on: HVAC, electrical or plumbing.",
   },
   {
-    title: "We watch the public records daily",
-    body: "City building permits and Texas TDLR project registrations across Dallas–Fort Worth, matched by address every morning.",
+    title: "We match public project records",
+    body: "We match building permits and Texas project registrations by address and check for separate trade permits where the records are available.",
   },
   {
     title: "Know which jobs to check first",
@@ -31,13 +31,13 @@ const STEPS = [
 const BENEFITS = [
   {
     icon: Clock,
-    title: "Get there before the competition",
-    body: "See jobs when the building permit or state registration is filed, before a trade permit exists. Each lead shows how long that trade's permit usually takes in its city, measured from real filings.",
+    title: "Know when to reach out",
+    body: "See what was filed, how old it is, and what to check next. Where we have enough local data, historical permit timing helps you decide which calls to make first.",
   },
   {
     icon: FileSearch,
-    title: "Proof on every lead",
-    body: "Every job links to the city or TDLR record it came from. No guesswork, no recycled lists.",
+    title: "See the records behind the lead",
+    body: "See which public records we found, with source links where available. If the records don't tell us whether your trade is still needed, we say so.",
   },
   {
     icon: MapPinned,
@@ -47,11 +47,11 @@ const BENEFITS = [
 ];
 
 const PLAN_FEATURES = [
-  "Every open commercial job for your trades in every city we cover",
+  "Commercial leads for your trades across the cities we cover",
   "New DFW cities included at no extra cost as we add them",
-  "Daily updates from city permits and state registrations",
+  "Building permits and Texas project registrations",
   "Outreach guidance, map and lead inbox",
-  "Evidence links to the public record on every lead",
+  "Public-record evidence with source links where available",
   "Your whole team on one company account",
 ];
 
@@ -74,7 +74,7 @@ const faq = (coverage: PublicCity[]) => {
   },
   {
     q: "How fresh are the leads?",
-    a: "We check the sources every day. Each lead shows the filing date and how many days have passed, so you know how urgent it is.",
+    a: "Timing varies by source. Each lead shows the public-record date separately from when it reached your feed, so an older filing doesn't look like a new project.",
   },
   {
     q: "Which trades and areas do you cover?",
@@ -123,8 +123,8 @@ function Reassurance({ center = true }: { center?: boolean }) {
 
 function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCity[] }) {
   const items = [
-    { value: stats.openJobs.toLocaleString(), label: "open DFW jobs right now" },
-    { value: stats.newThisWeek.toLocaleString(), label: "new in the last 7 days" },
+    { value: stats.openJobs.toLocaleString(), label: "tracked DFW commercial projects" },
+    { value: stats.newThisWeek.toLocaleString(), label: "projects with a filing in the last 7 days" },
     { value: compactUsd(stats.statedValueUsd), label: "in stated project value" },
   ];
   return (
@@ -150,7 +150,7 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
                   {c.name}
                   {!c.verifies_trade_permits && <span aria-hidden>*</span>}
                 </span>
-                <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} open</span>
+                <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} tracked</span>
               </li>
             ))}
           </ul>
@@ -164,8 +164,8 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
       )}
       <p className="mt-4 text-center text-xs text-slate-500">
         HVAC {stats.hvacJobs.toLocaleString()} · Electrical {stats.electricalJobs.toLocaleString()} · Plumbing{" "}
-        {stats.plumbingJobs.toLocaleString()} open jobs · Updated daily from public records
-        {stats.dataAsOf && `, last on ${formatDate(stats.dataAsOf)}`}
+        {stats.plumbingJobs.toLocaleString()} tracked projects by trade
+        {stats.dataAsOf && ` · Latest import: ${formatDate(stats.dataAsOf)}`}
       </p>
     </section>
   );
@@ -183,11 +183,11 @@ export default async function HomePage() {
           <Zap aria-hidden className="h-4 w-4" /> For Dallas–Fort Worth HVAC, electrical and plumbing contractors
         </p>
         <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-          Find commercial jobs that still need your trade
+          Know which DFW commercial jobs are worth calling about
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
-          We match DFW city building permits with state project registrations and flag every job where no HVAC,
-          electrical or plumbing permit is filed yet, so you can bid before your competitors know it exists.
+          See what was filed, how recent it is, and whether to call, research, or verify first. Built for commercial
+          HVAC, electrical, and plumbing contractors.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <TrialCta />
@@ -295,11 +295,11 @@ export default async function HomePage() {
 
       {/* Closing CTA */}
       <section className="my-8 rounded-2xl bg-primary-700 px-6 py-10 text-center text-white sm:px-10">
-        <h2 className="text-2xl font-bold sm:text-3xl">Your next job is already on file</h2>
+        <h2 className="text-2xl font-bold sm:text-3xl">Find your next call</h2>
         <p className="mx-auto mt-2 max-w-xl text-primary-100">
           {stats && stats.openJobs > 0
-            ? `${stats.openJobs.toLocaleString()} DFW commercial jobs are open for HVAC, electrical or plumbing right now.`
-            : "DFW commercial jobs are open for HVAC, electrical and plumbing right now."}
+            ? `Explore ${stats.openJobs.toLocaleString()} tracked DFW commercial projects and see which ones fit your trade.`
+            : "Explore DFW commercial projects and see which ones fit your trade."}
         </p>
         <div className="mt-6 flex justify-center">
           <TrialCta tone="light" />

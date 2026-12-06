@@ -98,6 +98,12 @@ export const EvidenceSchema = z.object({
   source_url: z.string(),
 });
 
+const SavedTradeFilingSchema = EvidenceSchema.pick({
+  filing_id: true,
+  permit_number: true,
+  source_url: true,
+}).extend({ trade: z.enum(TRADES), filed_date: z.string() });
+
 export const TimingSchema = z.object({ median: z.number(), p75: z.number() });
 
 export const LeadProjectSchema = z.object({
@@ -121,6 +127,7 @@ export const LeadProjectSchema = z.object({
   longitude: z.number().nullable(),
   trades: z.array(TradeLeadSchema).min(1),
   evidence: z.array(EvidenceSchema),
+  saved_trade_filings: z.array(SavedTradeFilingSchema).optional(),
   /** Measured days to each trade's permit in this city; absent where too few jobs exist yet. */
   timing: z.record(z.enum(TRADES), TimingSchema).optional(),
 });
@@ -205,12 +212,14 @@ export const ServiceAreaSchema = z.object({
 });
 
 export const LeadFiltersSchema = z.object({
+  preset: z.literal("next5").optional(),
   view: z.enum(LEAD_VIEWS).optional(),
   q: z.string().trim().max(100).optional(),
   stage: z.enum(LEAD_STAGES).optional(),
   trade: z.enum(TRADES).optional(),
   city: z.string().trim().min(1).max(80).optional(),
   minPriority: z.coerce.number().int().min(0).max(100).optional(),
+  minAreaSqft: z.coerce.number().int().min(1).max(10_000_000).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });

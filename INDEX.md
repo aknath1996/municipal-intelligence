@@ -2,7 +2,7 @@
 
 **Repository:** [github.com/aknath1996/municipal-intelligence](https://github.com/aknath1996/municipal-intelligence)  
 **Last Updated:** December 5, 2026  
-**Status:** Dallas Metro backend pivot in progress — not production-ready
+**Status:** Eight-city DFW lead feed deployed; see the [MinLane product roadmap](./docs/PRODUCT_ROADMAP.md) for upcoming work.
 
 > **Current starting point:** Backend code and configuration live under
 > [`backend/`](./backend/). Read [`backend/README.md`](./backend/README.md)

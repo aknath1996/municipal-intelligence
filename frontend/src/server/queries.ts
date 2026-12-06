@@ -1,5 +1,7 @@
 import "server-only";
 import { PoolClient } from "pg";
+import { NEXT_FIVE_CITIES, NEXT_FIVE_LIMIT, NEXT_FIVE_RECORD_DAYS } from "@/lib/next-five";
+import { ALERT_THRESHOLD, DFW_TIME_ZONE } from "@/lib/priority";
 import {
   Account,
   CoverageCity,
@@ -181,11 +183,13 @@ export async function saveVerifiedLicense(
 }
 
 export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters): Promise<LeadPage> {
-  const limit = f.limit ?? 25;
-  const offset = f.offset ?? 0;
+  const nextFive = f.preset === "next5";
+  const limit = nextFive ? NEXT_FIVE_LIMIT : f.limit ?? 25;
+  const offset = nextFive ? 0 : f.offset ?? 0;
   // Inbox (and the default) show only still-open jobs; worked jobs keep their history.
-  const statuses = f.view ? [...VIEW_STATUSES[f.view]] : null;
-  const openOnly = !f.view || f.view === "inbox";
+  const view = nextFive ? "inbox" : f.view;
+  const statuses = view ? [...VIEW_STATUSES[view]] : null;
+  const openOnly = !view || view === "inbox";
   const { rows } = await db.query<ProjectRow & { total: string }>(
     `WITH lead_rows AS (
         SELECT l.lead_id, l.project_id, l.trade, l.priority_score, l.lead_stage,
@@ -209,7 +213,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
           FROM lead_rows
          GROUP BY project_id
      )
-     SELECT g.project_id, g.priority, g.stage, g.trades, g.first_seen, s.status,
+     SELECT g.project_id, g.priority, g.stage, g.trades, g.first_seen, s.status, s.updated_at AS status_updated_at,
             p.canonical_address, p.jurisdiction, p.zip_code, p.latest_valuation_usd,
             p.latest_area_sqft, p.contractor_raw, p.building_permit_filed_date,
             p.latitude, p.longitude,
@@ -217,6 +221,14 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
        FROM grouped g
        JOIN projects p ON p.project_id = g.project_id
        LEFT JOIN tenant_project_status s ON s.tenant_id = $1::uuid AND s.project_id = g.project_id
+       LEFT JOIN LATERAL (
+         SELECT timezone('UTC', CASE WHEN g.stage = 'EARLY_TDLR_REGISTRATION'
+           THEN max(f.filed_date) FILTER (WHERE f.source = 'TDLR_TABS')
+           ELSE coalesce(p.building_permit_filed_date, max(f.filed_date) FILTER (WHERE f.is_building_permit))
+         END)::date AS record_date
+         FROM permits_and_filings f
+         WHERE $11::text[] IS NOT NULL AND f.project_id = g.project_id
+       ) signal ON true
       WHERE g.priority >= $4
         AND ($8::text[] IS NULL OR coalesce(s.status, 'NEW') = ANY($8::text[]))
         AND ($5::text IS NULL
@@ -225,19 +237,30 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
                          WHERE f.project_id = p.project_id
                            AND (f.project_name ILIKE $5 OR f.external_permit_number ILIKE $5)))
         AND ($10::text IS NULL OR p.jurisdiction = $10)
-      ORDER BY g.priority DESC, p.latest_valuation_usd DESC NULLS LAST, g.project_id
+        AND ($14::int IS NULL OR p.latest_area_sqft >= $14::int)
+        AND ($11::text[] IS NULL OR (
+             p.jurisdiction = ANY($11::text[])
+             AND g.stage IN ('MISSING_TRADE_PERMIT', 'EARLY_TDLR_REGISTRATION')
+             AND signal.record_date > timezone($13, now())::date - $12::int
+             AND signal.record_date <= timezone($13, now())::date))
+      ORDER BY CASE WHEN $11::text[] IS NOT NULL THEN signal.record_date END DESC NULLS LAST,
+               g.priority DESC, p.latest_valuation_usd DESC NULLS LAST, g.project_id
       LIMIT $6 OFFSET $7`,
     [
       tenantId,
       f.stage ?? null,
       f.trade ?? null,
-      f.minPriority ?? 0,
+      nextFive ? Math.max(ALERT_THRESHOLD, f.minPriority ?? 0) : f.minPriority ?? 0,
       f.q ? likePattern(f.q) : null,
       limit,
       offset,
       statuses,
       openOnly,
       f.city ?? null,
+      nextFive ? [...NEXT_FIVE_CITIES] : null,
+      NEXT_FIVE_RECORD_DAYS,
+      DFW_TIME_ZONE,
+      f.minAreaSqft ?? null,
     ]
   );
 
@@ -246,7 +269,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
   const timingByCity = await getTiming(db, [...new Set(rows.map((r) => r.jurisdiction))]);
 
   const { rows: filings } = await db.query<FilingRow>(
-    `SELECT filing_id, project_id, source, external_permit_number, permit_type_raw,
+    `SELECT filing_id, project_id, source, external_permit_number, permit_type_raw, trade,
             is_building_permit, status, filed_date, work_description, project_name, source_url
        FROM permits_and_filings
       WHERE project_id = ANY($1::text[])`,
@@ -263,7 +286,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       const timing = timingByCity.get(r.jurisdiction);
       return timing ? { ...project, timing } : project;
     }),
-    total: Number(rows[0].total),
+    total: nextFive ? rows.length : Number(rows[0].total),
   };
 }
 

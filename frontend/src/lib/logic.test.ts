@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { ALERT_THRESHOLD, isNew, leadSignalLabel, outreachGuidance, priorityLabel, recordAge } from "./priority";
 import { filterSampleLeads, SampleGateway } from "./api-client";
+import { callOpener } from "./next-five";
 import { SAMPLE_LEADS } from "./sample-data";
 import { LeadFiltersSchema, LeadProjectSchema, OnboardingSchema, sourceLabel } from "./validators";
 import { normalizeLicenseNumber, selectLicense } from "../server/license-rules";
@@ -29,6 +30,7 @@ const row = (over: Partial<ProjectRow> = {}): ProjectRow => ({
   priority: 85,
   stage: "MISSING_TRADE_PERMIT",
   status: null,
+  status_updated_at: null,
   first_seen: null,
   latitude: null,
   longitude: null,
@@ -46,6 +48,7 @@ const filing = (over: Partial<FilingRow>): FilingRow => ({
   external_permit_number: "1",
   permit_type_raw: "Commercial Mechanical Permit",
   is_building_permit: false,
+  trade: null,
   status: null,
   filed_date: new Date("2026-11-01T00:00:00Z"),
   work_description: null,
@@ -55,6 +58,20 @@ const filing = (over: Partial<FilingRow>): FilingRow => ({
 });
 
 describe("assembleProject", () => {
+  it("shows the most recent matching trade record dated after the lead was saved", () => {
+    const saved = row({ status: "SAVED", status_updated_at: new Date("2026-12-04T04:00:00Z") });
+    const filings = [
+      filing({ filing_id: "same-day", trade: "PLUMBING", filed_date: new Date("2026-12-03T00:00:00Z") }),
+      filing({ filing_id: "matching", trade: "PLUMBING", filed_date: new Date("2026-12-04T00:00:00Z") }),
+      filing({ filing_id: "newest", trade: "PLUMBING", filed_date: new Date("2026-12-05T00:00:00Z") }),
+      filing({ filing_id: "different-trade", trade: "ELECTRICAL_UPGRADE", filed_date: new Date("2026-12-05T00:00:00Z") }),
+      filing({ filing_id: "future", trade: "COMMERCIAL_HVAC", filed_date: new Date("2026-12-06T00:00:00Z") }),
+      filing({ filing_id: "building", trade: "COMMERCIAL_HVAC", is_building_permit: true, filed_date: new Date("2026-12-05T00:00:00Z") }),
+    ];
+    assert.deepEqual(assembleProject(saved, filings, NOW).saved_trade_filings?.map((f) => f.filing_id), ["newest"]);
+    assert.equal(assembleProject(saved, [filings[0]], NOW).saved_trade_filings, undefined);
+    assert.equal(assembleProject({ ...saved, status: "CONTACTED" }, filings, NOW).saved_trade_filings, undefined);
+  });
   it("prefers the TDLR project name for the headline", () => {
     const lead = assembleProject(row(), [
       filing({ filing_id: "b", is_building_permit: true, permit_type_raw: "Building (BU) Commercial  Finish Out" }),
@@ -278,6 +295,52 @@ describe("inbox workflow (sample gateway)", () => {
 
     await gateway.setStatus(first.project_id, "NEW");
     assert.deepEqual(await gateway.getCounts(), before);
+  });
+
+  describe("My Next 5", () => {
+    it("keeps unknown sizes unless a minimum is selected, and includes the threshold itself", () => {
+      const base = SAMPLE_LEADS[0];
+      const leads = [
+        { ...base, project_id: "exact-size", area_sqft: 10_000 },
+        { ...base, project_id: "unknown-size", area_sqft: null },
+        { ...base, project_id: "too-small", area_sqft: 9_999 },
+      ];
+      const trades = ["PLUMBING"] as const;
+      assert.equal(filterSampleLeads(leads, trades, { preset: "next5" }).length, 3);
+      assert.deepEqual(
+        filterSampleLeads(leads, trades, { preset: "next5", minAreaSqft: 10_000 }).map((lead) => lead.project_id),
+        ["exact-size"]
+      );
+    });
+    it("keeps only strong, unworked pilot-city records and caps the list before pagination", () => {
+      const base = SAMPLE_LEADS[0];
+      const recentDate = new Date(Date.now() - 86_400_000).toISOString();
+      const staleDate = new Date(Date.now() - 10 * 86_400_000).toISOString();
+      const recent = Array.from({ length: 5 }, (_, i) => ({
+        ...base, project_id: `recent${i}`, signal_date: recentDate,
+      }));
+      const results = filterSampleLeads([
+        ...recent,
+        { ...base, project_id: "older", priority: 100 },
+        { ...base, project_id: "late-import", signal_date: staleDate, priority: 100 },
+        { ...base, project_id: "future", signal_date: new Date(Date.now() + 86_400_000).toISOString() },
+        { ...base, project_id: "out-of-pilot", jurisdiction: "Frisco, TX", signal_date: recentDate },
+        { ...base, project_id: "weak", priority: 79, signal_date: recentDate },
+        { ...base, project_id: "worked", status: "SAVED", signal_date: recentDate },
+      ], ["PLUMBING"], { preset: "next5" });
+      assert.deepEqual(results.map((l) => l.project_id), recent.map((l) => l.project_id));
+      assert.ok(results.every((l) => l.trades.length === 1 && l.trades[0].trade === "PLUMBING"));
+    });
+
+    it("removes saved leads from the shortlist without removing them from the full workspace", async () => {
+      const gateway = new SampleGateway();
+      const first = (await gateway.getLeads({ preset: "next5" })).projects[0];
+      assert.ok(first);
+      assert.match(callOpener(first), /Texas project registration.*whether bids are still open/);
+      await gateway.setStatus(first.project_id, "SAVED");
+      assert.ok(!(await gateway.getLeads({ preset: "next5" })).projects.some((p) => p.project_id === first.project_id));
+      assert.ok((await gateway.getLeads({ view: "saved" })).projects.some((p) => p.project_id === first.project_id));
+    });
   });
 
   it("rejects statuses for jobs that are not in the account", async () => {

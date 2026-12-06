@@ -29,7 +29,7 @@ const fieldClass =
   "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
 
 const EMPTY_COPY: Record<LeadView, { title: string; body: string }> = {
-  inbox: { title: "Inbox zero", body: "You have worked every open job. New ones arrive each morning." },
+  inbox: { title: "No matching leads", body: "Try clearing your filters or check back after the next data refresh." },
   saved: { title: "Nothing saved yet", body: "Tap Save on a job in your inbox to keep it here." },
   active: { title: "No jobs in progress", body: "Move a job to Contacted or Bidding to track it here." },
   closed: { title: "No closed jobs yet", body: "Jobs you mark Won or Lost appear here." },
@@ -50,6 +50,8 @@ export function LeadsWorkspace() {
   const setStatus = useSetStatus();
 
   const [view, setView] = useState<LeadView>("inbox");
+  const [shortlist, setShortlist] = useState(false);
+  const [minAreaSqft, setMinAreaSqft] = useState<number>();
   const [mode, setMode] = useState<"list" | "map">("list");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -70,9 +72,12 @@ export function LeadsWorkspace() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const showShortlist = view === "inbox" && shortlist;
   const pages = useLeadPages(
     {
       view,
+      preset: showShortlist ? "next5" : undefined,
+      minAreaSqft: showShortlist ? minAreaSqft : undefined,
       q: debounced || undefined,
       stage: stage || undefined,
       trade: trade || undefined,
@@ -134,6 +139,45 @@ export function LeadsWorkspace() {
           );
         })}
       </div>
+
+      {view === "inbox" && (
+        <section aria-label="Inbox shortlist" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50 px-4 py-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">My Next 5 <span className="font-normal text-slate-600">· Pilot</span></h2>
+            <p className="text-sm text-slate-700">Up to five strong matches in Dallas and Fort Worth, based on the record date, not the import date.</p>
+          </div>
+          <button
+            type="button"
+            aria-pressed={showShortlist}
+            onClick={() => {
+              setShortlist(!shortlist);
+              setSelectedId(null);
+            }}
+            className="rounded-lg border border-primary-600 px-3 py-1.5 text-sm font-medium text-primary-800 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+          >
+            My Next 5 only
+          </button>
+          {showShortlist && (
+            <label className="block basis-full text-xs font-medium text-slate-700">
+              Minimum building size
+              <select
+                value={minAreaSqft ?? ""}
+                onChange={(e) => {
+                  setMinAreaSqft(e.target.value ? Number(e.target.value) : undefined);
+                  setSelectedId(null);
+                }}
+                className={`${fieldClass} mt-1 max-w-56`}
+              >
+                <option value="">Any size (including unknown)</option>
+                <option value={2500}>2,500 sq ft</option>
+                <option value={10000}>10,000 sq ft</option>
+                <option value={25000}>25,000 sq ft</option>
+                <option value={50000}>50,000 sq ft</option>
+              </select>
+            </label>
+          )}
+        </section>
+      )}
 
       <form
         role="search"
@@ -222,13 +266,17 @@ export function LeadsWorkspace() {
       ) : pages.isLoading ? (
         <ListSkeleton />
       ) : leads.length === 0 ? (
-        <EmptyState {...EMPTY_COPY[view]} />
+        showShortlist
+          ? <EmptyState title="No shortlist matches" body="No unworked leads match your filters and the seven-day record window. Turn off My Next 5 to see the full inbox." />
+          : <EmptyState {...EMPTY_COPY[view]} />
       ) : (
         <>
           <p className="text-sm text-slate-600" aria-live="polite">
             {mode === "map"
               ? `${leads.length - unmapped} of ${leads.length} loaded jobs on the map${unmapped ? ` (${unmapped} address${unmapped === 1 ? "" : "es"} could not be placed)` : ""}`
-              : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, highest lead scores first`}
+              : showShortlist
+                ? `${leads.length} of up to 5 matches, newest public records first`
+                : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, highest lead scores first`}
           </p>
 
           {mode === "map" && (
@@ -237,6 +285,7 @@ export function LeadsWorkspace() {
               {selected ? (
                 <LeadCard
                   lead={selected}
+                  showCallOpener={showShortlist}
                   busy={setStatus.isPending}
                   onStatus={(s) => change(selected.project_id, selected.title, selected.status, s)}
                 />
@@ -252,6 +301,7 @@ export function LeadsWorkspace() {
                 <LeadCard
                   key={lead.project_id}
                   lead={lead}
+                  showCallOpener={showShortlist}
                   busy={setStatus.isPending}
                   onStatus={(s) => change(lead.project_id, lead.title, lead.status, s)}
                 />
