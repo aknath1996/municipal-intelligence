@@ -34,6 +34,7 @@ from municipal_intel.adapters.connectors.http import PoliteHttpClient
 from municipal_intel.domain.errors import PortalError
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem
 from municipal_intel.engine.address_normalizer import normalize_address
+from municipal_intel.engine.permit_status import status_from_hold_note
 
 DATASET_URL = "https://www.dallasopendata.com/resource/e7gq-4sah.json"
 DATASET_PAGE_URL = "https://www.dallasopendata.com/Services/Building-Permits/e7gq-4sah"
@@ -242,6 +243,7 @@ class DallasOpenDataConnector:
 
             street_address = _CITY_SUFFIX.sub("", row.get("street_address") or "").strip()
             permit_number = row.get("permit_number", "")
+            work_description = row.get("work_description") or None
 
             filings.append(
                 PermitFiling(
@@ -251,7 +253,7 @@ class DallasOpenDataConnector:
                     permit_type_raw=permit_type_raw,
                     trade=trade,
                     is_building_permit=is_building_permit,
-                    status=None,
+                    status=status_from_hold_note(work_description),
                     filed_date=filed_date,
                     raw_street_address=street_address,
                     normalized_address_key=normalize_address(street_address),
@@ -261,7 +263,7 @@ class DallasOpenDataConnector:
                     valuation_usd=valuation,
                     area_sqft=area,
                     contractor_raw=business_name_only(row.get("contractor")),
-                    work_description=row.get("work_description") or None,
+                    work_description=work_description,
                     source_url=DATASET_PAGE_URL,
                 )
             )

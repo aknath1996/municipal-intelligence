@@ -56,8 +56,10 @@ it does not identify or verify a GC contact.
 
 **Suggested next step:** Filter the full Inbox or My Next 5 by Call first or Research first.
 The filter uses the same record age and local permit timing as the lead cards. Applications
-the city lists as Incomplete Submittal are always "Verify first" and never appear in Call first
-or My Next 5.
+the city lists as Incomplete Submittal, and Dallas permits whose description says not to issue or
+process them, are always "Verify first" and never appear in Call first or My Next 5. When the
+source has no status (City of Dallas, appraisal district), the card says so. Dallas cards are
+titled by the applicant's description with city staff routing notes removed.
 
 **Who to contact:** Shows the organizations named on the lead's own TDLR registration or the
 contractor named on the lead's building permit, with links to the records.

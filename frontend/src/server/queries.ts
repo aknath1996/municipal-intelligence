@@ -1,7 +1,7 @@
 import "server-only";
 import { PoolClient } from "pg";
 import { NEXT_FIVE_CITIES, NEXT_FIVE_LIMIT, NEXT_FIVE_RECORD_DAYS } from "@/lib/next-five";
-import { ALERT_THRESHOLD, DFW_TIME_ZONE, INCOMPLETE_APPLICATION_STATUSES, TRADE_PERMIT_TIMING } from "@/lib/priority";
+import { ALERT_THRESHOLD, DFW_TIME_ZONE, TRADE_PERMIT_TIMING, VERIFY_FIRST_STATUSES } from "@/lib/priority";
 import {
   Account,
   CoverageCity,
@@ -287,7 +287,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       f.minAreaSqft ?? null,
       f.outreach ?? null,
       TRADE_PERMIT_TIMING,
-      [...INCOMPLETE_APPLICATION_STATUSES],
+      VERIFY_FIRST_STATUSES,
     ]
   );
 

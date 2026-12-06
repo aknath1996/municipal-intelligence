@@ -152,6 +152,28 @@ describe("assembleProject", () => {
     assert.equal(guidance.action, "Verify first");
     assert.match(guidance.detail, /"Incomplete Submittal"/);
   });
+  it("titles Dallas jobs by the applicant's description without staff routing or hold notes", () => {
+    const dallas = (description: string) => assembleProject(row({ signal_filing_id: "b" }), [
+      filing({
+        filing_id: "b", is_building_permit: true, permit_type_raw: "Commercial New Construction Permit",
+        filed_date: row().building_permit_filed_date, work_description: description,
+        status: /do not issue/i.test(description) ? "Hold note in city record" : null,
+      }),
+    ]);
+    const held = dallas("DO NOT ISSUE THIS PERMIT - SEE DANIEL - QTEAM MEETING 12.03.26 (ALL DAY)- The scope of this project includes a new office. Two floors.");
+    assert.equal(held.title, "The scope of this project includes a new office");
+    assert.equal(held.scope, "The scope of this project includes a new office. Two floors.");
+    assert.doesNotMatch(`${held.title} ${held.scope}`, /DANIEL|QTEAM|DO NOT/);
+    assert.equal(outreachGuidance(held, 1).action, "Verify first");
+
+    assert.equal(dallas("QTEAM 2250 Connector Drive. A project with 11 apartment buildings.").title,
+      "2250 Connector Drive. A project with 11 apartment buildings");
+    assert.equal(dallas("ZO BC-EXPEDITE Proposed exterior alterations").title, "Proposed exterior alterations");
+    assert.equal(dallas("Standard Review: ATTN: A STAFF MEMBER, new construction of retail").title, "New construction of retail");
+    const long = dallas(`MCR ${"Interior renovation of existing space ".repeat(5)}`);
+    assert.ok(long.title.length <= 101 && long.title.endsWith("…"), long.title);
+    assert.equal(dallas("QTEAM MEETING 3.10.2026").title, "Commercial New Construction");
+  });
   it("uses the TDLR project name for the headline of a registration lead", () => {
     const lead = assembleProject(early, [
       filing({ filing_id: "t", source: "TDLR_TABS", project_name: "Casa Linda Animal Hospital", work_description: "Interior renovation" }),
@@ -448,6 +470,7 @@ describe("inbox workflow (sample gateway)", () => {
         { ...base, project_id: "weak", priority: 79, signal_date: recentDate },
         { ...base, project_id: "worked", status: "SAVED", signal_date: recentDate },
         { ...base, project_id: "incomplete-application", signal_date: recentDate, signal_status: "Incomplete Submittal" },
+        { ...base, project_id: "dallas-hold-note", signal_date: recentDate, signal_status: "Hold note in city record" },
       ], ["PLUMBING"], { preset: "next5" });
       assert.deepEqual(results.map((l) => l.project_id), recent.map((l) => l.project_id));
       assert.ok(results.every((l) => l.trades.length === 1 && l.trades[0].trade === "PLUMBING"));

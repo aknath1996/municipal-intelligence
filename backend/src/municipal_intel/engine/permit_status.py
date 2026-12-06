@@ -9,6 +9,8 @@ Dallas and the appraisal district publish no status, which means "unknown",
 never "closed".
 """
 
+import re
+
 # No work will happen under this record.
 CANCELLED_STATUSES = frozenset({"void", "voided", "withdrawn", "cancelled", "canceled", "denied", "revoked"})
 
@@ -19,8 +21,19 @@ FINISHED_STATUSES = frozenset({
 })
 
 # Applications the city hasn't accepted as complete still raise leads; the
-# frontend (INCOMPLETE_APPLICATION_STATUSES in lib/priority.ts) keeps them out
-# of "Call first" and My Next 5.
+# frontend (VERIFY_FIRST_STATUSES in lib/priority.ts) keeps them out of
+# "Call first" and My Next 5.
+
+# Dallas publishes no status. Its staff sometimes write "DO NOT ISSUE/PROCESS"
+# into the description; connectors record that as this status so the lead is
+# treated like an incomplete application. ("WE DO NOT PROCESS COMPLETE WORK
+# STARTED" is standard residential boilerplate, not a hold.)
+CITY_HOLD_NOTE_STATUS = "Hold note in city record"
+_HOLD_NOTE = re.compile(r"\bdo\s+not\s+(?:issue|process)\b(?!\s+complete\s+work)", re.IGNORECASE)
+
+
+def status_from_hold_note(description: str | None) -> str | None:
+    return CITY_HOLD_NOTE_STATUS if description and _HOLD_NOTE.search(description) else None
 
 
 def _normalized(status: str | None) -> str:

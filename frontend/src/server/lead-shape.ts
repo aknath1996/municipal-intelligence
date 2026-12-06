@@ -49,6 +49,58 @@ export function cleanPermitType(raw: string): string {
   return BUILDING_PREFIXES.reduce((s, re) => s.replace(re, ""), raw).replace(/\s+/g, " ").trim();
 }
 
+// City of Dallas staff prepend routing codes, review-meeting notes and
+// staff-directed hold notes to the applicant's description.
+const DALLAS_NOTES = [
+  /"?\s*\bdo\s+not\s+(?:issue|process)\b.{0,40}?\bsee\s+[a-z]+\b\s*"?/gi,
+  /\battn:?\s+(?:to\s+)?[^,-]*[,-]\s*/gi,
+];
+const DALLAS_ROUTING_PREFIX = new RegExp(
+  "^(?:" + [
+    "[^\\p{L}\\p{N}(]+",
+    "in\\s+person\\b",
+    "q\\s*-?\\s*team(?:\\s+(?:meeting|inhouse|in\\s*house|project|review|qr|migrated))?\\b",
+    "meeting\\b",
+    "cancell?ed\\s+per\\s+applicants?'?\\s+request\\b",
+    "tbd\\b",
+    "(?:zo|bc|bu|mcr|dsst)\\b",
+    "expedited?\\b",
+    "standard\\s+review\\b",
+    "project\\s+name\\b",
+    "\\d{1,2}\\.\\d{1,2}\\.\\d{2,4}\\b",
+    "\\([^)]{0,20}\\)",
+  ].join("|") + ")\\s*",
+  "iu"
+);
+const DALLAS_TITLE_MAX = 100;
+
+/** The applicant's own words from a Dallas permit description, without staff routing notes. */
+export function cleanDallasDescription(raw: string | null): string | null {
+  if (!raw) return null;
+  let text = DALLAS_NOTES.reduce((s, re) => s.replace(re, " "), raw).replace(/\s+/g, " ").trim();
+  for (let previous = ""; previous !== text; ) {
+    previous = text;
+    text = text.replace(DALLAS_ROUTING_PREFIX, "");
+  }
+  return text.length >= 4 ? text.charAt(0).toUpperCase() + text.slice(1) : null;
+}
+
+/** Opening sentence(s), or a word-boundary cut, so a long description can head a card. */
+export function headline(text: string): string {
+  const sentences = text.split(/(?<=[a-z0-9)]\.)\s+/i);
+  let lead = "";
+  // A very short first sentence ("2250 Connector Drive.") says little on its own.
+  for (const sentence of sentences) {
+    const next = `${lead} ${sentence.trim()}`.trim();
+    if (next.length > DALLAS_TITLE_MAX) break;
+    lead = next;
+    if (lead.length >= 30) break;
+  }
+  if (lead.length >= 30 || (lead && lead.length === text.trim().length)) return lead.replace(/\.$/, "");
+  const cut = text.slice(0, DALLAS_TITLE_MAX + 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 60)).replace(/[\s,;:/-]+$/, "")}…`;
+}
+
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const byNewest = (a: FilingRow, b: FilingRow) =>
   (b.filed_date?.getTime() ?? 0) - (a.filed_date?.getTime() ?? 0);
@@ -81,17 +133,23 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
   const registration = early ? (signalRecord?.source === "TDLR_TABS" ? signalRecord : tdlr[0]) : undefined;
 
   // Generic permit types ("Commercial Building Permit", "CP") say little; prefer
-  // the permit's tenant/business name, then its composed description.
+  // the permit's tenant/business name, then its composed description. Dallas
+  // types are only "Commercial Alteration Addition"/"New Construction", so its
+  // cleaned description heads the card.
+  const dallasDescription = mainBuilding?.source === "DALLAS_OPENDATA"
+    ? cleanDallasDescription(mainBuilding.work_description)
+    : null;
   const generic = mainBuilding && mainBuilding.source !== "DALLAS_OPENDATA";
   const buildingTitle = mainBuilding
     ? mainBuilding.project_name ||
+      (dallasDescription && headline(dallasDescription)) ||
       (generic && mainBuilding.work_description) ||
       cleanPermitType(mainBuilding.permit_type_raw)
     : null;
   const title = (registration ? registration.project_name : buildingTitle) || address;
 
-  const description = (registration ?? mainBuilding)?.work_description ?? null;
-  const scope = description === title ? null : description;
+  const description = registration?.work_description ?? dallasDescription ?? mainBuilding?.work_description ?? null;
+  const scope = description === title || (dallasDescription && description === `${title}.`) ? null : description;
 
   const projectParties: NonNullable<LeadProject["project_parties"]> = [];
   if (mainBuilding?.contractor_raw) {

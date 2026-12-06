@@ -52,14 +52,23 @@ interface OutreachGuidance {
 }
 
 /**
- * Applications the city hasn't accepted as complete (exact source statuses,
- * compared case-insensitively). Backend counterpart: engine/permit_status.py.
+ * Source statuses (compared case-insensitively) that keep a lead at "Verify first"
+ * and out of Call first / My Next 5. Backend counterpart: engine/permit_status.py.
  */
-export const INCOMPLETE_APPLICATION_STATUSES = ["incomplete submittal"] as const;
+const VERIFY_FIRST_DETAILS: Record<string, string> = {
+  "incomplete submittal":
+    'The city lists this building permit application as "Incomplete Submittal". Confirm the project is moving before you quote.',
+  "hold note in city record":
+    "The city's permit description says not to issue or process it yet. Confirm the project is moving before you quote.",
+};
+export const VERIFY_FIRST_STATUSES = Object.keys(VERIFY_FIRST_DETAILS);
 
-export function isIncompleteApplication(status: string | null | undefined): boolean {
-  const normalized = (status ?? "").trim().toLowerCase();
-  return INCOMPLETE_APPLICATION_STATUSES.some((s) => s === normalized);
+function verifyFirstDetail(status: string | null | undefined): string | undefined {
+  return VERIFY_FIRST_DETAILS[(status ?? "").trim().toLowerCase()];
+}
+
+export function needsVerification(status: string | null | undefined): boolean {
+  return verifyFirstDetail(status) !== undefined;
 }
 
 function daysSince(iso: string | null, now: Date): number | null {
@@ -82,12 +91,8 @@ export function outreachGuidance(project: LeadProject, age: number | null): Outr
     };
   }
 
-  if (isIncompleteApplication(project.signal_status)) {
-    return {
-      action: "Verify first",
-      detail: `The city lists this building permit application as "${project.signal_status?.trim()}". Confirm the project is moving before you quote.`,
-    };
-  }
+  const statusDetail = verifyFirstDetail(project.signal_status);
+  if (statusDetail) return { action: "Verify first", detail: statusDetail };
 
   const timings = project.trades.flatMap(({ trade }) => {
     const timing = project.timing?.[trade] ?? (project.jurisdiction === "Dallas, TX" ? TRADE_PERMIT_TIMING[trade] : undefined);

@@ -24,6 +24,11 @@ const ACTION_STYLE: Record<ReturnType<typeof outreachGuidance>["action"], string
 };
 
 const WORKFLOW: LeadStatus[] = ["CONTACTED", "BIDDING", "WON", "LOST"];
+// Sources whose records carry no permit status at all.
+const STATUS_NOT_PUBLISHED: Partial<Record<NonNullable<LeadProject["signal_source"]>, string>> = {
+  DALLAS_OPENDATA: "the City of Dallas",
+  APPRAISAL_DISTRICT: "the appraisal district",
+};
 const PARTY_LABELS = {
   permit_contractor: "Contractor on building permit",
   owner: "Owner on registration",
@@ -124,7 +129,11 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
               {signalDate && lead.signal_date ? <time dateTime={lead.signal_date}>{signalDate}</time> : "Not stated"}
               {age !== null && <span className="font-semibold"> ({age === 0 ? "today" : `${age} ${age === 1 ? "day" : "days"} ago`})</span>}
             </span>
-            {lead.signal_status && <span>Status: <span className="font-semibold">{lead.signal_status}</span></span>}
+            {lead.signal_status ? (
+              <span>Status: <span className="font-semibold">{lead.signal_status}</span></span>
+            ) : !registration && lead.signal_source && STATUS_NOT_PUBLISHED[lead.signal_source] ? (
+              <span>Status: not provided by {STATUS_NOT_PUBLISHED[lead.signal_source]}</span>
+            ) : null}
             {addedDate && lead.first_seen && (
               <span>Added to your feed: <time dateTime={lead.first_seen}>{addedDate}</time></span>
             )}

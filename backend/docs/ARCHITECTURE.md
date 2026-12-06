@@ -93,8 +93,14 @@ separate API server. Python stays the daily ingestion worker.
   records are left out of permit timing. `projects.signal_filing_id` stores
   the exact live building permit or registration the leads are based on;
   the card's date, status, contractor, address and ZIP come from that record
-  only. An application the city lists as Incomplete Submittal still appears
-  but is "Verify first" and is excluded from Call first and My Next 5. A TDLR
+  only. An application the city lists as Incomplete Submittal, or a Dallas
+  permit whose description carries a staff "DO NOT ISSUE/PROCESS" note
+  (stored as status "Hold note in city record"; Dallas publishes no status
+  field), still appears but is "Verify first" and is excluded from Call first
+  and My Next 5. Cards say when a source (Dallas, the appraisal district)
+  provides no status. Dallas cards are titled by the applicant's description
+  with staff routing codes (QTEAM, ZO BC, MCR, DSST, meeting dates), hold
+  notes and "ATTN" names removed. A TDLR
   registration that merely shares a city permit's street address is shown in
   its own "Texas registration at this address" box, never as the permit's
   title, scope, companies or schedule: the sources share no identifier.
@@ -113,7 +119,10 @@ separate API server. Python stays the daily ingestion worker.
   Measured 2026-12-05 (median /
   75th percentile, days): Dallas Electrical 17/42, Plumbing 22/47, HVAC
   26/52; Fort Worth Electrical 42/66, Plumbing 46/70, HVAC 72/86 (Fort
-  Worth dates building permits by *file* date, Dallas by *issue* date).
+  Worth dates building permits by *file* date; Dallas publishes an
+  `issued_date`, but 37 of 62 active Dallas leads with a dated Q-Team review
+  meeting (2026-12-06) list that meeting *after* the `issued_date`, so treat
+  it as a record date, not proof of issuance).
   Call first through the median, verify through the 75th percentile, and
   deprioritize after it. Without enough data, verify first; for TDLR
   registrations, research first. None of these implies a bid deadline.

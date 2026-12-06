@@ -259,3 +259,21 @@ def test_contractor_keeps_business_name_only(raw, expected):
 def test_fetched_filing_has_no_contractor_phone_or_address():
     filing = DallasOpenDataConnector(client=_FakeClient([REAL_SAMPLE_ROW])).fetch_permits(since=date.today())[0]
     assert filing.contractor_raw == "VERITAS GENERAL CONTRACTORS LLC"
+
+
+@pytest.mark.parametrize(
+    "description,expected",
+    [
+        ("DO NOT ISSUE THIS PERMIT - SEE DANIEL - QTEAM MEETING 12.03.26 (ALL DAY)- New office", "Hold note in city record"),
+        ("***DO NOT PROCESS PERMIT GO SEE DANIEL *** Q-TEAM - New townhomes", "Hold note in city record"),
+        ("RSVP- ELIGIBLE - WE DO NOT PROCESS COMPLETE WORK STARTED PERMITS", None),
+        ("QTEAM INHOUSE - Interior finish out", None),
+    ],
+)
+def test_city_hold_notes_become_a_status_dallas_otherwise_lacks(description, expected):
+    row = {**REAL_SAMPLE_ROW, "work_description": description}
+
+    filing = DallasOpenDataConnector(client=_FakeClient([row])).fetch_permits(since=date.today())[0]
+
+    assert filing.status == expected
+    assert filing.work_description == description

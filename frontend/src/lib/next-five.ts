@@ -1,4 +1,4 @@
-import { ALERT_THRESHOLD, isIncompleteApplication, recordAge } from "./priority";
+import { ALERT_THRESHOLD, needsVerification, recordAge } from "./priority";
 import { LeadProject, TRADE_LABELS } from "./validators";
 
 export const NEXT_FIVE_LIMIT = 5;
@@ -9,7 +9,7 @@ export function isNextFiveCandidate(lead: LeadProject, now: Date): boolean {
   const age = recordAge(lead.signal_date, now);
   return lead.status === "NEW"
     && lead.stage !== "NEW_COMMERCIAL_PERMIT"
-    && !isIncompleteApplication(lead.signal_status)
+    && !needsVerification(lead.signal_status)
     && NEXT_FIVE_CITIES.some((city) => city === lead.jurisdiction)
     && lead.priority >= ALERT_THRESHOLD
     && age !== null && age < NEXT_FIVE_RECORD_DAYS;
