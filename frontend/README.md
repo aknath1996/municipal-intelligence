@@ -33,21 +33,30 @@ blocked by Application Control on some Windows machines.
 | Route | Purpose |
 |---|---|
 | `/` | Landing page with one fictional sample lead |
-| `/feed` | **My Leads**: edit your company's trades; top open jobs (priority 80+ of 100) |
-| `/permits` | Browse: search address / project name / permit #, filter by stage and trade, load more |
-| `/digest` | Preview of the 7:00 AM email (top 10, 80+). Email sending is not built yet |
+| `/feed` | **My Leads**: one workspace. Company trades; Inbox / Saved / In progress / Closed / Not a fit tabs with counts; search, stage and trade filters; List or Map |
+| `/permits` | Redirects to `/feed` (Browse was merged into My Leads) |
+| `/digest` | Preview of the 7:00 AM email (top 10 Inbox jobs, 80+). Email sending is not built yet |
 | `/sign-in`, `/sign-up` | Clerk |
 
-**Lead card** (one per address): priority badge, headline (TDLR project name, else building
-permit type), address, stage, value, why it matters, trades still open, scope, and on demand the
-public records behind the lead with source links. Missing facts render "Not stated".
+**Lead card** (one per address): priority badge, "New" / status badges, headline (TDLR project
+name, else building permit type), address, value (or building size when the city leaves value
+blank), a **bid-window bar** ("Day 8 · Plumbing permits are usually filed by day 22", measured
+from Dallas data in `src/lib/priority.ts`), trades still open, scope, actions (Save, Move to
+Contacted/Bidding/Won/Lost, Not a fit, Back to inbox, each with Undo), and on demand the public
+records behind the lead with source links. Missing facts render "Not stated".
+
+**Map**: MapLibre GL + OpenFreeMap tiles (free, no key, no cookies). `npm run dev`/`build`
+first copy MapLibre's worker into `public/maplibre/` (`scripts/copy-maplibre-worker.mjs`,
+git-ignored output).
 
 ## API (`src/app/api`, server-only code in `src/server`)
 
 | Endpoint | Returns |
 |---|---|
 | `GET /api/me` | `{ tenant_id, tenant_name, trades, min_priority }` |
-| `GET /api/leads?q=&stage=&trade=&minPriority=&limit=&offset=` | `{ projects: LeadProject[], total }`, highest priority first |
+| `GET /api/leads?view=&q=&stage=&trade=&minPriority=&limit=&offset=` | `{ projects: LeadProject[], total }`, highest priority first. `view`: inbox, saved, active, closed, dismissed |
+| `GET /api/leads/counts` | `{ inbox, saved, active, closed, dismissed }` |
+| `PUT /api/leads/status` `{ project_id, status }` | Sets a job's status for your company (`NEW` returns it to the inbox) |
 | `PUT /api/subscription` `{ trades }` | Updated account; leads are re-linked immediately |
 
 Schemas: `src/lib/validators.ts` (validated on both sides). Errors are `{ code, message }`:
@@ -65,6 +74,8 @@ Schemas: `src/lib/validators.ts` (validated on both sides). Errors are `{ code, 
   the server refuses to start a pool otherwise.
 - Customers are linked by email with
   `municipal-intel upsert-tenant --name "<Company>" --user-id <email>` (backend CLI).
+
+**Our pricing approach (decided 2026-12-05):** one simple plan, 30-day free trial; billing not built yet.
 
 ## Known gaps
 

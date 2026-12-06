@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "./api-client";
-import { LeadFilters, Trade } from "./validators";
+import { LeadFilters, LeadStatus, Trade } from "./validators";
 
 export function useAccount() {
   return useQuery({ queryKey: ["account"], queryFn: () => apiClient.getAccount(), retry: false });
@@ -15,6 +15,10 @@ export function useLeads(filters: LeadFilters = {}, enabled = true) {
     enabled,
     retry: false,
   });
+}
+
+export function useLeadCounts(enabled = true) {
+  return useQuery({ queryKey: ["leads", "counts"], queryFn: () => apiClient.getCounts(), enabled, retry: false });
 }
 
 const PAGE_SIZE = 20;
@@ -42,5 +46,15 @@ export function useUpdateTrades() {
       client.setQueryData(["account"], account);
       return client.invalidateQueries({ queryKey: ["leads"] });
     },
+  });
+}
+
+/** Moves a job between inbox tabs; lists and tab counts refresh afterwards. */
+export function useSetStatus() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, status }: { projectId: string; status: LeadStatus }) =>
+      apiClient.setStatus(projectId, status),
+    onSettled: () => client.invalidateQueries({ queryKey: ["leads"] }),
   });
 }

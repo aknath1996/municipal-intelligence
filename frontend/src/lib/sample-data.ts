@@ -23,6 +23,10 @@ export const SAMPLE_LEADS: LeadProject[] = [
     contractor: null,
     scope: "New two-story outpatient clinic with imaging suite and rooftop mechanical units.",
     signal_date: daysAgo(2),
+    status: "NEW",
+    first_seen: daysAgo(0),
+    latitude: 32.7876,
+    longitude: -96.7994,
     trades: [
       { lead_id: "sample-1:COMMERCIAL_HVAC", trade: "COMMERCIAL_HVAC", priority_score: 96, summary: "" },
       { lead_id: "sample-1:ELECTRICAL_UPGRADE", trade: "ELECTRICAL_UPGRADE", priority_score: 96, summary: "" },
@@ -54,6 +58,10 @@ export const SAMPLE_LEADS: LeadProject[] = [
     contractor: "Example General Contractors LLC",
     scope: "Interior finish out for restaurant tenant.",
     signal_date: daysAgo(8),
+    status: "NEW",
+    first_seen: daysAgo(3),
+    latitude: 32.8687,
+    longitude: -96.7738,
     trades: [
       { lead_id: "sample-2:COMMERCIAL_HVAC", trade: "COMMERCIAL_HVAC", priority_score: 85, summary: "" },
       { lead_id: "sample-2:PLUMBING", trade: "PLUMBING", priority_score: 85, summary: "" },
@@ -94,6 +102,10 @@ export const SAMPLE_LEADS: LeadProject[] = [
     contractor: null,
     scope: "Office suite renovation with new restrooms.",
     signal_date: daysAgo(20),
+    status: "SAVED",
+    first_seen: daysAgo(10),
+    latitude: 32.9126,
+    longitude: -96.7685,
     trades: [{ lead_id: "sample-3:PLUMBING", trade: "PLUMBING", priority_score: 72, summary: "" }],
     evidence: [
       {

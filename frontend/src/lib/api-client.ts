@@ -3,12 +3,17 @@ import { SAMPLE_LEADS } from "./sample-data";
 import {
   Account,
   AccountSchema,
+  LEAD_VIEWS,
+  LeadCounts,
+  LeadCountsSchema,
   LeadFilters,
   LeadPage,
   LeadPageSchema,
   LeadProject,
+  LeadStatus,
   TRADES,
   Trade,
+  VIEW_STATUSES,
 } from "./validators";
 
 export class AppError extends Error {
@@ -30,7 +35,9 @@ export const dataSource: DataSource =
 export interface LeadsGateway {
   getAccount(): Promise<Account>;
   getLeads(filters?: LeadFilters): Promise<LeadPage>;
+  getCounts(): Promise<LeadCounts>;
   updateTrades(trades: Trade[]): Promise<Account>;
+  setStatus(projectId: string, status: LeadStatus): Promise<void>;
 }
 
 export function filterSampleLeads(
@@ -39,9 +46,11 @@ export function filterSampleLeads(
   f: LeadFilters
 ): LeadProject[] {
   const q = f.q?.toLowerCase();
+  const statuses = f.view ? VIEW_STATUSES[f.view] : null;
   return leads
     .map((p) => ({ ...p, trades: p.trades.filter((t) => trades.includes(t.trade)) }))
     .filter((p) => p.trades.length > 0)
+    .filter((p) => !statuses || statuses.includes(p.status))
     .filter((p) => !f.stage || p.stage === f.stage)
     .filter((p) => !f.trade || p.trades.some((t) => t.trade === f.trade))
     .filter((p) => p.priority >= (f.minPriority ?? 0))
@@ -58,21 +67,42 @@ export function filterSampleLeads(
 
 export class SampleGateway implements LeadsGateway {
   private trades: Trade[] = [...TRADES];
+  private statuses = new Map<string, LeadStatus>();
+
+  private leads(): LeadProject[] {
+    return SAMPLE_LEADS.map((l) => ({ ...l, status: this.statuses.get(l.project_id) ?? l.status }));
+  }
 
   async getAccount(): Promise<Account> {
     return { tenant_id: "sample", tenant_name: "Sample Company", trades: this.trades, min_priority: 0 };
   }
 
   async getLeads(f: LeadFilters = {}): Promise<LeadPage> {
-    const all = filterSampleLeads(SAMPLE_LEADS, this.trades, f);
+    const all = filterSampleLeads(this.leads(), this.trades, f);
     const offset = f.offset ?? 0;
     return { projects: all.slice(offset, offset + (f.limit ?? 25)), total: all.length };
+  }
+
+  async getCounts(): Promise<LeadCounts> {
+    const leads = this.leads();
+    const counts = {} as LeadCounts;
+    for (const view of LEAD_VIEWS) {
+      counts[view] = filterSampleLeads(leads, this.trades, { view }).length;
+    }
+    return counts;
   }
 
   async updateTrades(trades: Trade[]): Promise<Account> {
     if (trades.length === 0) throw new AppError("INVALID_INPUT", "Pick at least one trade", 400);
     this.trades = trades;
     return this.getAccount();
+  }
+
+  async setStatus(projectId: string, status: LeadStatus): Promise<void> {
+    if (!SAMPLE_LEADS.some((l) => l.project_id === projectId)) {
+      throw new AppError("NOT_FOUND", "That job is not in your leads.", 404);
+    }
+    this.statuses.set(projectId, status);
   }
 }
 
@@ -119,10 +149,21 @@ class HttpGateway implements LeadsGateway {
     return this.request(`/leads?${params}`, LeadPageSchema);
   }
 
+  getCounts(): Promise<LeadCounts> {
+    return this.request("/leads/counts", LeadCountsSchema);
+  }
+
   updateTrades(trades: Trade[]): Promise<Account> {
     return this.request("/subscription", AccountSchema, {
       method: "PUT",
       body: JSON.stringify({ trades }),
+    });
+  }
+
+  async setStatus(projectId: string, status: LeadStatus): Promise<void> {
+    await this.request("/leads/status", z.object({ status: z.string() }), {
+      method: "PUT",
+      body: JSON.stringify({ project_id: projectId, status }),
     });
   }
 }

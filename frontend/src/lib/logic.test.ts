@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ALERT_THRESHOLD, priorityLabel, whyItMatters } from "./priority";
+import { ALERT_THRESHOLD, bidWindow, isNew, priorityLabel, whyItMatters } from "./priority";
 import { filterSampleLeads, SampleGateway } from "./api-client";
 import { SAMPLE_LEADS } from "./sample-data";
 import { LeadFiltersSchema, LeadProjectSchema } from "./validators";
@@ -27,6 +27,10 @@ const row = (over: Partial<ProjectRow> = {}): ProjectRow => ({
   building_permit_filed_date: new Date("2026-11-27T00:00:00Z"),
   priority: 85,
   stage: "MISSING_TRADE_PERMIT",
+  status: null,
+  first_seen: null,
+  latitude: null,
+  longitude: null,
   trades: [
     { lead_id: "x:PLUMBING", trade: "PLUMBING", priority_score: 85, summary: "" },
     { lead_id: "x:COMMERCIAL_HVAC", trade: "COMMERCIAL_HVAC", priority_score: 85, summary: "" },
@@ -148,5 +152,63 @@ describe("sample data", () => {
 
   it("requires at least one trade when saving", async () => {
     await assert.rejects(() => new SampleGateway().updateTrades([]), { code: "INVALID_INPUT" });
+  });
+});
+
+describe("bid window", () => {
+  const lead = (stage: "MISSING_TRADE_PERMIT" | "EARLY_TDLR_REGISTRATION", daysAgo: number) =>
+    assembleProject(
+      row({
+        stage,
+        building_permit_filed_date: stage === "MISSING_TRADE_PERMIT" ? new Date(NOW.getTime() - daysAgo * 86_400_000) : null,
+      }),
+      stage === "EARLY_TDLR_REGISTRATION"
+        ? [filing({ filing_id: "t", source: "TDLR_TABS", filed_date: new Date(NOW.getTime() - daysAgo * 86_400_000) })]
+        : []
+    );
+
+  it("uses the soonest open trade's measured timing (HVAC 26d, Plumbing 22d here)", () => {
+    const open = bidWindow(lead("MISSING_TRADE_PERMIT", 10), NOW);
+    assert.equal(open.tone, "open");
+    assert.match(open.detail, /Plumbing permits are usually filed by day 22/);
+    assert.equal(bidWindow(lead("MISSING_TRADE_PERMIT", 30), NOW).tone, "closing");
+    const late = bidWindow(lead("MISSING_TRADE_PERMIT", 60), NOW);
+    assert.equal(late.tone, "late");
+    assert.equal(late.progress, 1);
+  });
+
+  it("marks state registrations as the earliest stage without a bar", () => {
+    const early = bidWindow(lead("EARLY_TDLR_REGISTRATION", 3), NOW);
+    assert.equal(early.tone, "early");
+    assert.equal(early.progress, null);
+    assert.equal(early.headline, "Day 3 · earliest stage");
+  });
+
+  it("flags jobs as new only while untouched and for 3 days", () => {
+    const fresh = assembleProject(row({ first_seen: new Date(NOW.getTime() - 86_400_000) }), []);
+    assert.equal(isNew(fresh, NOW), true);
+    assert.equal(isNew({ ...fresh, status: "SAVED" }, NOW), false);
+    assert.equal(isNew({ ...fresh, first_seen: new Date(NOW.getTime() - 5 * 86_400_000).toISOString() }, NOW), false);
+  });
+});
+
+describe("inbox workflow (sample gateway)", () => {
+  it("moves a job between tabs and keeps counts consistent", async () => {
+    const gateway = new SampleGateway();
+    const before = await gateway.getCounts();
+    const first = (await gateway.getLeads({ view: "inbox" })).projects[0];
+
+    await gateway.setStatus(first.project_id, "BIDDING");
+    const after = await gateway.getCounts();
+    assert.equal(after.inbox, before.inbox - 1);
+    assert.equal(after.active, before.active + 1);
+    assert.ok((await gateway.getLeads({ view: "active" })).projects.some((p) => p.project_id === first.project_id));
+
+    await gateway.setStatus(first.project_id, "NEW");
+    assert.deepEqual(await gateway.getCounts(), before);
+  });
+
+  it("rejects statuses for jobs that are not in the account", async () => {
+    await assert.rejects(() => new SampleGateway().setStatus("nope", "SAVED"), { code: "NOT_FOUND" });
   });
 });

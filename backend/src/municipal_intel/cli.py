@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 
 from municipal_intel.adapters.connectors.dallas_opendata import DallasOpenDataConnector
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
+from municipal_intel.adapters.geocoding.census import CensusGeocoder
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, TradeVertical
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
@@ -98,6 +99,18 @@ def run_metro(
 
     repo.save_join_results(projects, all_filings, trade_leads)
     assigned = repo.assign_leads_to_tenants()
+
+    pending = repo.projects_needing_geocode()
+    if pending:
+        geocoder = CensusGeocoder()
+        try:
+            matched = repo.save_geocodes(geocoder.geocode(pending))
+            typer.echo(f"  geocoded {matched} of {len(pending)} new job addresses for the map")
+        except MunicipalIntelError as exc:
+            # Leads are already saved; only map pins are missing until the next run.
+            typer.echo(f"  warning: geocoding skipped: {exc}", err=True)
+        finally:
+            geocoder.close()
 
     early = sum(1 for lead in trade_leads if lead.lead_stage == LeadStage.EARLY_TDLR_REGISTRATION)
     typer.echo(

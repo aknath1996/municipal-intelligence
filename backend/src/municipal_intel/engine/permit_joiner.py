@@ -42,14 +42,23 @@ def _project_id_for(normalized_address_key: str, jurisdiction: str) -> str:
     return f"{jurisdiction.lower().replace(' ', '_').replace(',', '')}:{normalized_address_key}"
 
 
-def _priority_score(valuation_usd: float | None, days_since_building_permit: int) -> int:
+# Ranking-only stand-in for missing valuations (Dallas leaves `value` blank on
+# most base permits but reports area). Never displayed as a project value.
+RANKING_USD_PER_SQFT = 100.0
+
+
+def _priority_score(
+    valuation_usd: float | None, days_since_building_permit: int, area_sqft: float | None = None
+) -> int:
     """
     Deterministic 1-100 score. Never an LLM guess: larger, fresher jobs
-    score higher. Documented so it is explainable to a subscriber.
+    score higher. Documented so it is explainable to a subscriber. When the
+    value is unknown, size ranks the job as if it cost RANKING_USD_PER_SQFT.
     """
+    size_usd = valuation_usd or ((area_sqft or 0) * RANKING_USD_PER_SQFT)
     valuation_component = 0
-    if valuation_usd and valuation_usd > 0:
-        valuation_component = min(60, int(math.log10(max(valuation_usd, 1.0)) * 10))
+    if size_usd > 0:
+        valuation_component = min(60, int(math.log10(max(size_usd, 1.0)) * 10))
 
     if days_since_building_permit <= 10:
         freshness_component = 30
@@ -75,6 +84,15 @@ def _trades_filed_since(filings: list[PermitFiling], since: datetime) -> set[str
     }
 
 
+def _size_prefix(project: Project) -> str:
+    """'$250,000 ' when the value is known, else '12,000 sq ft ', else ''."""
+    if project.latest_valuation_usd:
+        return f"${project.latest_valuation_usd:,.0f} "
+    if project.latest_area_sqft:
+        return f"{project.latest_area_sqft:,.0f} sq ft "
+    return ""
+
+
 def _early_registration_leads(
     project: Project,
     group: list[PermitFiling],
@@ -89,14 +107,14 @@ def _early_registration_leads(
         return []
 
     trades_present = _trades_filed_since(group, registered_on)
-    value = f"${project.latest_valuation_usd:,.0f} " if project.latest_valuation_usd else ""
+    value = _size_prefix(project)
     return [
         TradeLead(
             lead_id=f"{project.project_id}:{trade}",
             project_id=project.project_id,
             trade=trade,
             lead_stage=LeadStage.EARLY_TDLR_REGISTRATION,
-            priority_score=_priority_score(project.latest_valuation_usd, days_since),
+            priority_score=_priority_score(project.latest_valuation_usd, days_since, project.latest_area_sqft),
             missing_permit_types=[trade],
             days_since_building_permit=None,
             estimated_scope_summary=(
@@ -212,14 +230,14 @@ def join_permits_into_projects(
                 lead_id=f"{project_id}:{trade}",
                 project_id=project_id,
                 trade=trade,
-                priority_score=_priority_score(project.latest_valuation_usd, days_since),
+                priority_score=_priority_score(project.latest_valuation_usd, days_since, project.latest_area_sqft),
                 missing_permit_types=[trade],
                 days_since_building_permit=days_since,
                 estimated_scope_summary=(
-                    f"${project.latest_valuation_usd:,.0f} " if project.latest_valuation_usd else ""
-                )
-                + f"{latest_building_permit.permit_type_raw} at {project.canonical_address}; "
-                f"building permit filed {days_since} days ago with no {trade} permit on file.",
+                    _size_prefix(project)
+                    + f"{latest_building_permit.permit_type_raw} at {project.canonical_address}; "
+                    f"building permit filed {days_since} days ago with no {trade} permit on file."
+                ),
                 source_filing_ids=[f.filing_id for f in group_sorted],
             )
             trade_leads.append(lead)

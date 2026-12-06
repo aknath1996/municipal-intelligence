@@ -243,3 +243,22 @@ def test_stale_tdlr_registration_raises_no_leads():
     )
 
     assert leads == []
+
+
+def test_missing_value_ranks_by_size_and_summary_states_size():
+    sized = _filing(
+        "1", "Commercial Alteration Addition Permit", is_building_permit=True, days_ago=10,
+        valuation_usd=None,
+    ).model_copy(update={"area_sqft": 12_000})
+    unsized = _filing(
+        "2", "Commercial Alteration Addition Permit", is_building_permit=True, days_ago=10,
+        valuation_usd=None, address="999 Other St",
+    )
+
+    _, leads = join_permits_into_projects([sized, unsized], as_of=NOW)
+    by_address = {lead.project_id.split(":")[1]: lead for lead in leads}
+
+    sized_lead = next(lead for key, lead in by_address.items() if key.startswith("2900"))
+    unsized_lead = next(lead for key, lead in by_address.items() if key.startswith("999"))
+    assert sized_lead.priority_score > unsized_lead.priority_score
+    assert sized_lead.estimated_scope_summary.startswith("12,000 sq ft Commercial Alteration")

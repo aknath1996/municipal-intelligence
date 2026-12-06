@@ -21,6 +21,10 @@ permit_sources:
     zip_codes: null
     # Applied to building permits only; trade rows are retained for matching.
     min_valuation_usd: 100000
+    options:
+      # Dallas leaves `value` blank on ~99% of base permits (361/364 in Nov
+      # 2026) but reports area; without a value, keep jobs >= 2,500 sq ft.
+      min_area_sqft_when_value_missing: 2500
     lookback_days: 180
     page_size: 5000
 

@@ -1,10 +1,6 @@
-import { AppShell } from "@/components/layout/app-shell";
-import { Browse } from "@/components/business/browse";
+import { redirect } from "next/navigation";
 
+// Browse was merged into My Leads (search, filters and tabs live there now).
 export default function PermitsPage() {
-  return (
-    <AppShell title="Browse all leads" subtitle="Search every open job for your trades by address, project name or permit number.">
-      <Browse />
-    </AppShell>
-  );
+  redirect("/feed");
 }

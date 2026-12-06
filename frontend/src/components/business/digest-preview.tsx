@@ -11,7 +11,7 @@ const DIGEST_LIMIT = 10;
 
 export function DigestPreview() {
   const account = useAccount();
-  const leads = useLeads({ minPriority: ALERT_THRESHOLD, limit: DIGEST_LIMIT }, account.isSuccess);
+  const leads = useLeads({ view: "inbox", minPriority: ALERT_THRESHOLD, limit: DIGEST_LIMIT }, account.isSuccess);
 
   const error = account.error ?? leads.error;
   if (error) return <ErrorState error={error} onRetry={() => (account.error ? account.refetch() : leads.refetch())} />;

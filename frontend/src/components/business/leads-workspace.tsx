@@ -1,0 +1,333 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { List, Map as MapIcon, Search, Undo2 } from "lucide-react";
+import { useAccount, useLeadCounts, useLeadPages, useSetStatus, useUpdateTrades } from "@/lib/hooks";
+import {
+  LEAD_STAGES,
+  LEAD_VIEWS,
+  LeadStage,
+  LeadStatus,
+  LeadView,
+  STAGE_LABELS,
+  STATUS_LABELS,
+  TRADE_LABELS,
+  TRADES,
+  Trade,
+  VIEW_LABELS,
+} from "@/lib/validators";
+import { LeadCard } from "./lead-card";
+import { LeadMap } from "./lead-map";
+import { TradePicker } from "./trade-picker";
+import { EmptyState, ErrorState, ListSkeleton } from "./states";
+
+const fieldClass =
+  "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
+
+const EMPTY_COPY: Record<LeadView, { title: string; body: string }> = {
+  inbox: { title: "Inbox zero", body: "You have worked every open job. New ones arrive each morning." },
+  saved: { title: "Nothing saved yet", body: "Tap Save on a job in your inbox to keep it here." },
+  active: { title: "No jobs in progress", body: "Move a job to Contacted or Bidding to track it here." },
+  closed: { title: "No closed jobs yet", body: "Jobs you mark Won or Lost appear here." },
+  dismissed: { title: "Nothing dismissed", body: "Jobs you mark Not a fit are kept here." },
+};
+
+interface Toast {
+  projectId: string;
+  previous: LeadStatus;
+  next: LeadStatus;
+  title: string;
+}
+
+export function LeadsWorkspace() {
+  const account = useAccount();
+  const ready = account.isSuccess;
+  const counts = useLeadCounts(ready);
+  const setStatus = useSetStatus();
+
+  const [view, setView] = useState<LeadView>("inbox");
+  const [mode, setMode] = useState<"list" | "map">("list");
+  const [query, setQuery] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [stage, setStage] = useState<LeadStage | "">("");
+  const [trade, setTrade] = useState<Trade | "">("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(query.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const pages = useLeadPages(
+    { view, q: debounced || undefined, stage: stage || undefined, trade: trade || undefined },
+    ready
+  );
+  const leads = useMemo(() => pages.data?.pages.flatMap((p) => p.projects) ?? [], [pages.data]);
+  const total = pages.data?.pages[0]?.total ?? 0;
+
+  if (account.error) return <ErrorState error={account.error} onRetry={() => account.refetch()} />;
+  if (!account.data) return <ListSkeleton />;
+
+  const change = (projectId: string, title: string, previous: LeadStatus, next: LeadStatus) =>
+    setStatus.mutate(
+      { projectId, status: next },
+      { onSuccess: () => setToast({ projectId, previous, next, title }) }
+    );
+
+  const selected = leads.find((l) => l.project_id === selectedId) ?? null;
+  const unmapped = leads.filter((l) => l.latitude === null).length;
+
+  return (
+    <div className="space-y-5">
+      <TradesBar trades={account.data.trades} tenantName={account.data.tenant_name} />
+
+      <div role="tablist" aria-label="Lead status" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+        {LEAD_VIEWS.map((v) => {
+          const active = v === view;
+          return (
+            <button
+              key={v}
+              role="tab"
+              type="button"
+              aria-selected={active}
+              onClick={() => {
+                setView(v);
+                setSelectedId(null);
+              }}
+              className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 ${
+                active ? "border-primary-600 text-primary-800" : "border-transparent text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {VIEW_LABELS[v]}
+              {counts.data && (
+                <span
+                  className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
+                    active ? "bg-primary-100 text-primary-800" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {counts.data[v]}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <form
+        role="search"
+        onSubmit={(e) => e.preventDefault()}
+        className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end"
+      >
+        <div>
+          <label htmlFor="q" className="mb-1 block text-xs font-medium text-slate-600">
+            Search
+          </label>
+          <div className="relative">
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              id="q"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Address, project name or permit #"
+              className={`${fieldClass} pl-9`}
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="stage" className="mb-1 block text-xs font-medium text-slate-600">
+            Stage
+          </label>
+          <select id="stage" value={stage} onChange={(e) => setStage(e.target.value as LeadStage | "")} className={fieldClass}>
+            <option value="">All stages</option>
+            {LEAD_STAGES.map((s) => (
+              <option key={s} value={s}>
+                {STAGE_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="trade" className="mb-1 block text-xs font-medium text-slate-600">
+            Trade
+          </label>
+          <select id="trade" value={trade} onChange={(e) => setTrade(e.target.value as Trade | "")} className={fieldClass}>
+            <option value="">All my trades</option>
+            {TRADES.filter((t) => account.data.trades.includes(t)).map((t) => (
+              <option key={t} value={t}>
+                {TRADE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex rounded-lg border border-slate-300 bg-white p-0.5" role="group" aria-label="Display">
+          {(["list", "map"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => setMode(m)}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 ${
+                mode === m ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {m === "list" ? <List aria-hidden className="h-4 w-4" /> : <MapIcon aria-hidden className="h-4 w-4" />}
+              {m === "list" ? "List" : "Map"}
+            </button>
+          ))}
+        </div>
+      </form>
+
+      {pages.error ? (
+        <ErrorState error={pages.error} onRetry={() => pages.refetch()} />
+      ) : pages.isLoading ? (
+        <ListSkeleton />
+      ) : leads.length === 0 ? (
+        <EmptyState {...EMPTY_COPY[view]} />
+      ) : (
+        <>
+          <p className="text-sm text-slate-600" aria-live="polite">
+            {mode === "map"
+              ? `${leads.length - unmapped} of ${leads.length} loaded jobs on the map${unmapped ? ` (${unmapped} address${unmapped === 1 ? "" : "es"} could not be placed)` : ""}`
+              : `Showing ${leads.length} of ${total} job${total === 1 ? "" : "s"}, most urgent and valuable first`}
+          </p>
+
+          {mode === "map" && (
+            <div className="space-y-4">
+              <LeadMap leads={leads} selectedId={selectedId} onSelect={setSelectedId} />
+              {selected ? (
+                <LeadCard
+                  lead={selected}
+                  busy={setStatus.isPending}
+                  onStatus={(s) => change(selected.project_id, selected.title, selected.status, s)}
+                />
+              ) : (
+                <p className="text-sm text-slate-500">Select a pin to see the job.</p>
+              )}
+            </div>
+          )}
+
+          {mode === "list" && (
+            <div className="space-y-4">
+              {leads.map((lead) => (
+                <LeadCard
+                  key={lead.project_id}
+                  lead={lead}
+                  busy={setStatus.isPending}
+                  onStatus={(s) => change(lead.project_id, lead.title, lead.status, s)}
+                />
+              ))}
+            </div>
+          )}
+
+          {pages.hasNextPage && (
+            <button
+              type="button"
+              onClick={() => pages.fetchNextPage()}
+              disabled={pages.isFetchingNextPage}
+              className="w-full rounded-lg border border-slate-300 bg-white py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              {pages.isFetchingNextPage ? "Loading…" : mode === "map" ? "Load more jobs onto the map" : "Load more"}
+            </button>
+          )}
+        </>
+      )}
+
+      {setStatus.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {setStatus.error instanceof Error ? setStatus.error.message : "Could not update that job."}
+        </p>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          <span className="truncate">
+            {toast.next === "NEW" ? "Moved back to Inbox" : `Marked ${STATUS_LABELS[toast.next]}`}: {toast.title}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setStatus.mutate({ projectId: toast.projectId, status: toast.previous });
+              setToast(null);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary-200 hover:text-white"
+          >
+            <Undo2 aria-hidden className="h-4 w-4" /> Undo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TradesBar({ trades, tenantName }: { trades: Trade[]; tenantName: string }) {
+  const save = useUpdateTrades();
+  const [draft, setDraft] = useState<Trade[] | null>(null);
+  const editing = draft !== null || trades.length === 0;
+  const picked = draft ?? trades;
+
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <span className="text-sm text-slate-600">{tenantName} · leads for</span>
+        <ul className="flex flex-wrap gap-1.5">
+          {trades.map((t) => (
+            <li key={t} className="rounded-full bg-primary-100 px-2.5 py-0.5 text-xs font-medium text-primary-800">
+              {TRADE_LABELS[t]}
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          onClick={() => setDraft(trades)}
+          className="ml-auto rounded text-sm font-medium text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+        >
+          Edit trades
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <TradePicker selected={picked} onChange={setDraft} disabled={save.isPending} />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-slate-500">Saved to your company account; your daily digest uses the same trades.</p>
+        <div className="flex gap-2">
+          {trades.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setDraft(null)}
+              className="rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => save.mutate(picked, { onSuccess: () => setDraft(null) })}
+            disabled={picked.length === 0 || save.isPending}
+            className="rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+          >
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+      {save.error && (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          {save.error instanceof Error ? save.error.message : "Could not save your trades."}
+        </p>
+      )}
+    </section>
+  );
+}

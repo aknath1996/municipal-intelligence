@@ -214,3 +214,27 @@ def test_fetch_permits_does_not_query_future_dates():
 
     assert connector.fetch_permits(since=date.today() + timedelta(days=1)) == []
     assert client.calls == []
+
+def test_building_permit_without_value_uses_area_threshold():
+    big = {**REAL_SAMPLE_ROW, "permit_number": "big", "value": None, "area": "12000"}
+    small = {**REAL_SAMPLE_ROW, "permit_number": "small", "value": None, "area": "800"}
+    with_area_rule = DallasOpenDataConnector(
+        client=_FakeClient([big, small]), min_area_sqft_when_value_missing=2500
+    )
+    without_area_rule = DallasOpenDataConnector(client=_FakeClient([big, small]))
+
+    kept = with_area_rule.fetch_permits(since=date.today(), min_valuation_usd=100_000)
+
+    assert [f.external_permit_number for f in kept] == ["big"]
+    assert kept[0].valuation_usd is None and kept[0].area_sqft == 12000
+    assert without_area_rule.fetch_permits(since=date.today(), min_valuation_usd=100_000) == []
+
+
+def test_city_suffix_is_stripped_from_street_address():
+    row = {**REAL_SAMPLE_ROW, "street_address": "125 N ADAMS AVE, Dallas, TX"}
+    connector = DallasOpenDataConnector(client=_FakeClient([row]))
+
+    filing = connector.fetch_permits(since=date.today())[0]
+
+    assert filing.raw_street_address == "125 N ADAMS AVE"
+    assert filing.normalized_address_key == "125 n adams ave"

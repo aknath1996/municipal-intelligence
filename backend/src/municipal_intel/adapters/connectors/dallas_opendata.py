@@ -23,6 +23,7 @@ paginate each result set, and still verify the parsed dates in Python.
 """
 
 import os
+import re
 from calendar import monthrange
 from datetime import date, datetime, timezone
 from typing import Optional
@@ -36,6 +37,9 @@ from municipal_intel.engine.address_normalizer import normalize_address
 
 DATASET_URL = "https://www.dallasopendata.com/resource/e7gq-4sah.json"
 DATASET_PAGE_URL = "https://www.dallasopendata.com/Services/Building-Permits/e7gq-4sah"
+
+# A few rows carry the city in street_address ("125 N ADAMS AVE, Dallas, TX").
+_CITY_SUFFIX = re.compile(r",?\s*DALLAS\s*,?\s*TX\b.*$", re.IGNORECASE)
 
 # Verified exact permit_type strings (2026-12-05) that represent the base
 # commercial building/structural permit a trade job hangs off of.
@@ -122,6 +126,7 @@ class DallasOpenDataConnector:
         client: Optional[httpx.Client] = None,
         page_size: int = 5000,
         app_token: Optional[str] = None,
+        min_area_sqft_when_value_missing: Optional[float] = None,
     ):
         if page_size < 1:
             raise ValueError("page_size must be greater than zero")
@@ -131,6 +136,19 @@ class DallasOpenDataConnector:
         # Socrata throttles token-less requests from a shared per-IP pool; a free app
         # token gives us our own quota. Sent only as a header over HTTPS, never logged.
         self.app_token = app_token if app_token is not None else os.environ.get("SOCRATA_APP_TOKEN")
+        # Dallas leaves `value` blank on ~99% of base building permits (verified
+        # 2026-12-05: 361 of 364 in Nov 2026) but fills `area`, so size stands in.
+        self.min_area_sqft_when_value_missing = min_area_sqft_when_value_missing
+
+    def _meets_size_threshold(
+        self, valuation: Optional[float], area: Optional[float], min_valuation_usd: Optional[float]
+    ) -> bool:
+        if min_valuation_usd is None:
+            return True
+        if valuation:
+            return valuation >= min_valuation_usd
+        min_area = self.min_area_sqft_when_value_missing
+        return min_area is not None and area is not None and area >= min_area
 
     def close(self) -> None:
         if self._owns_client:
@@ -204,16 +222,13 @@ class DallasOpenDataConnector:
                 continue
 
             valuation = _parse_float(row.get("value"))
+            area = _parse_float(row.get("area"))
             permit_type_raw = row.get("permit_type", "")
             trade, is_building_permit = classify_permit_type(permit_type_raw)
-            if (
-                min_valuation_usd is not None
-                and is_building_permit
-                and (valuation is None or valuation < min_valuation_usd)
-            ):
+            if is_building_permit and not self._meets_size_threshold(valuation, area, min_valuation_usd):
                 continue
 
-            street_address = row.get("street_address", "")
+            street_address = _CITY_SUFFIX.sub("", row.get("street_address") or "").strip()
             permit_number = row.get("permit_number", "")
 
             filings.append(
@@ -232,7 +247,7 @@ class DallasOpenDataConnector:
                     state="TX",
                     zip_code=zip_code,
                     valuation_usd=valuation,
-                    area_sqft=_parse_float(row.get("area")),
+                    area_sqft=area,
                     contractor_raw=row.get("contractor") or None,
                     work_description=row.get("work_description") or None,
                     source_url=DATASET_PAGE_URL,

@@ -1,6 +1,16 @@
 import "server-only";
 import { PoolClient } from "pg";
-import { Account, LeadFilters, LeadPage, Trade, TRADES } from "@/lib/validators";
+import {
+  Account,
+  LEAD_VIEWS,
+  LeadCounts,
+  LeadFilters,
+  LeadPage,
+  LeadStatus,
+  Trade,
+  TRADES,
+  VIEW_STATUSES,
+} from "@/lib/validators";
 import { ApiError } from "./identity";
 import { assembleProject, FilingRow, likePattern, ProjectRow } from "./lead-shape";
 
@@ -43,14 +53,17 @@ export async function getAccount(db: PoolClient): Promise<Account> {
 export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters): Promise<LeadPage> {
   const limit = f.limit ?? 25;
   const offset = f.offset ?? 0;
+  // Inbox (and the default) show only still-open jobs; worked jobs keep their history.
+  const statuses = f.view ? [...VIEW_STATUSES[f.view]] : null;
+  const openOnly = !f.view || f.view === "inbox";
   const { rows } = await db.query<ProjectRow & { total: string }>(
     `WITH lead_rows AS (
         SELECT l.lead_id, l.project_id, l.trade, l.priority_score, l.lead_stage,
-               l.estimated_scope_summary
+               l.estimated_scope_summary, tl.created_at AS linked_at
           FROM trade_leads l
           JOIN tenant_trade_leads tl ON tl.lead_id = l.lead_id
          WHERE tl.tenant_id = $1::uuid
-           AND l.is_active
+           AND (l.is_active OR NOT $9::boolean)
            AND ($2::text IS NULL OR l.lead_stage = $2)
            AND ($3::text IS NULL OR l.trade = $3)
      ),
@@ -58,6 +71,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
         SELECT project_id,
                max(priority_score)::int AS priority,
                min(lead_stage) AS stage,
+               min(linked_at) AS first_seen,
                json_agg(json_build_object(
                    'lead_id', lead_id, 'trade', trade,
                    'priority_score', priority_score, 'summary', estimated_scope_summary
@@ -65,13 +79,16 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
           FROM lead_rows
          GROUP BY project_id
      )
-     SELECT g.project_id, g.priority, g.stage, g.trades,
+     SELECT g.project_id, g.priority, g.stage, g.trades, g.first_seen, s.status,
             p.canonical_address, p.jurisdiction, p.zip_code, p.latest_valuation_usd,
             p.latest_area_sqft, p.contractor_raw, p.building_permit_filed_date,
+            p.latitude, p.longitude,
             count(*) OVER () AS total
        FROM grouped g
        JOIN projects p ON p.project_id = g.project_id
+       LEFT JOIN tenant_project_status s ON s.tenant_id = $1::uuid AND s.project_id = g.project_id
       WHERE g.priority >= $4
+        AND ($8::text[] IS NULL OR coalesce(s.status, 'NEW') = ANY($8::text[]))
         AND ($5::text IS NULL
              OR p.canonical_address ILIKE $5
              OR EXISTS (SELECT 1 FROM permits_and_filings f
@@ -87,6 +104,8 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       f.q ? likePattern(f.q) : null,
       limit,
       offset,
+      statuses,
+      openOnly,
     ]
   );
 
@@ -112,4 +131,45 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
 
 export async function updateTrades(db: PoolClient, tenantId: string, trades: Trade[]): Promise<void> {
   await db.query("SELECT municipal_update_my_subscription($1::uuid, $2::text[])", [tenantId, trades]);
+}
+
+/** Number of jobs in each inbox tab (inbox counts only still-open jobs). */
+export async function getCounts(db: PoolClient, tenantId: string): Promise<LeadCounts> {
+  const { rows } = await db.query<{ status: LeadStatus; n: string }>(
+    `WITH jobs AS (
+        SELECT l.project_id, bool_or(l.is_active) AS open
+          FROM trade_leads l
+          JOIN tenant_trade_leads tl ON tl.lead_id = l.lead_id
+         WHERE tl.tenant_id = $1::uuid
+         GROUP BY l.project_id
+     )
+     SELECT coalesce(s.status, 'NEW') AS status, count(*) AS n
+       FROM jobs j
+       LEFT JOIN tenant_project_status s ON s.tenant_id = $1::uuid AND s.project_id = j.project_id
+      WHERE j.open OR s.status IS NOT NULL
+      GROUP BY 1`,
+    [tenantId]
+  );
+  const byStatus = new Map(rows.map((r) => [r.status, Number(r.n)]));
+  const counts = {} as LeadCounts;
+  for (const view of LEAD_VIEWS) {
+    counts[view] = VIEW_STATUSES[view].reduce((n, s) => n + (byStatus.get(s) ?? 0), 0);
+  }
+  return counts;
+}
+
+export async function setStatus(
+  db: PoolClient,
+  tenantId: string,
+  projectId: string,
+  status: LeadStatus
+): Promise<void> {
+  try {
+    await db.query("SELECT municipal_set_project_status($1::uuid, $2, $3)", [tenantId, projectId, status]);
+  } catch (err) {
+    if ((err as { code?: string }).code === "42501") {
+      throw new ApiError(404, "NOT_FOUND", "That job is not in your leads.");
+    }
+    throw err;
+  }
 }

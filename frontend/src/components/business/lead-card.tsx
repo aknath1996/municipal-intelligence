@@ -1,23 +1,44 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ChevronDown, ExternalLink, FileText, MapPin } from "lucide-react";
+import { Ban, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, MapPin } from "lucide-react";
 import {
   LeadProject,
+  LeadStatus,
   SOURCE_LABELS,
   STAGE_DESCRIPTIONS,
   STAGE_LABELS,
+  STATUS_LABELS,
   TRADE_LABELS,
 } from "@/lib/validators";
-import { whyItMatters } from "@/lib/priority";
+import { bidWindow, isNew, whyItMatters, WindowTone } from "@/lib/priority";
 import { formatCompactUsd, formatDate } from "@/lib/format";
 import { PriorityBadge } from "./priority-badge";
 
-export function LeadCard({ lead }: { lead: LeadProject }) {
+const WINDOW_STYLE: Record<WindowTone, { box: string; bar: string; text: string }> = {
+  early: { box: "bg-violet-50 border-violet-200", bar: "bg-violet-500", text: "text-violet-900" },
+  open: { box: "bg-emerald-50 border-emerald-200", bar: "bg-emerald-500", text: "text-emerald-900" },
+  closing: { box: "bg-amber-50 border-amber-200", bar: "bg-amber-500", text: "text-amber-950" },
+  late: { box: "bg-rose-50 border-rose-200", bar: "bg-rose-500", text: "text-rose-900" },
+};
+
+const WORKFLOW: LeadStatus[] = ["CONTACTED", "BIDDING", "WON", "LOST"];
+
+interface LeadCardProps {
+  lead: LeadProject;
+  onStatus?: (status: LeadStatus) => void;
+  busy?: boolean;
+}
+
+export function LeadCard({ lead, onStatus, busy }: LeadCardProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const statusId = useId();
+  const timing = bidWindow(lead);
+  const style = WINDOW_STYLE[timing.tone];
   const value = formatCompactUsd(lead.value_usd);
-  const reasons = whyItMatters(lead);
+  const size = lead.area_sqft ? `${Math.round(lead.area_sqft).toLocaleString()} sq ft` : null;
+  const saved = lead.status === "SAVED";
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -26,7 +47,19 @@ export function LeadCard({ lead }: { lead: LeadProject }) {
         <div className="flex items-start gap-4">
           <PriorityBadge score={lead.priority} />
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">{lead.title}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">{lead.title}</h3>
+              {isNew(lead) && (
+                <span className="rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+                  New
+                </span>
+              )}
+              {lead.status !== "NEW" && (
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+                  {STATUS_LABELS[lead.status]}
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 flex items-center gap-1 text-sm text-slate-600">
               <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">
@@ -36,19 +69,33 @@ export function LeadCard({ lead }: { lead: LeadProject }) {
             </p>
             <p className="mt-0.5 text-xs font-medium text-slate-500">{STAGE_LABELS[lead.stage]}</p>
           </div>
-          {value && (
+          {(value || size) && (
             <div className="shrink-0 text-right">
-              <p className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value}</p>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Project value</p>
+              <p className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value ?? size}</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">{value ? "Project value" : "Building size"}</p>
             </div>
           )}
         </div>
 
-        {/* Level 2: why it matters */}
-        <p className="text-sm text-slate-700">
-          <span className="font-medium text-slate-900">Why it matters: </span>
-          {reasons.join(" · ")}
-        </p>
+        {/* Level 2: how urgent, and for which trades */}
+        <div className={`rounded-lg border px-3 py-2 ${style.box}`}>
+          <div className={`flex flex-wrap items-baseline justify-between gap-x-3 text-sm ${style.text}`}>
+            <span className="font-semibold">{timing.headline}</span>
+            <span>{timing.detail}</span>
+          </div>
+          {timing.progress !== null && (
+            <div
+              className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/70"
+              role="progressbar"
+              aria-label="Bid window used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(timing.progress * 100)}
+            >
+              <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${Math.max(4, timing.progress * 100)}%` }} />
+            </div>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-slate-500">Open for:</span>
@@ -62,6 +109,7 @@ export function LeadCard({ lead }: { lead: LeadProject }) {
               </li>
             ))}
           </ul>
+          <span className="ml-1 text-xs text-slate-500">· {whyItMatters(lead).join(" · ")}</span>
         </div>
 
         {lead.scope && (
@@ -74,27 +122,85 @@ export function LeadCard({ lead }: { lead: LeadProject }) {
           </p>
         )}
 
-        {/* Level 3: evidence on demand */}
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-1 rounded text-sm font-medium text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-        >
-          {open ? "Hide evidence" : "Show evidence & details"}
-          <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
-        </button>
+        {/* Actions: work the lead like an inbox */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          {onStatus && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={saved}
+                onClick={() => onStatus(saved ? "NEW" : "SAVED")}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60 ${
+                  saved ? "border-primary-600 bg-primary-50 text-primary-800" : "border-slate-300 text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {saved ? <BookmarkCheck aria-hidden className="h-4 w-4" /> : <Bookmark aria-hidden className="h-4 w-4" />}
+                {saved ? "Saved" : "Save"}
+              </button>
 
+              <label htmlFor={statusId} className="sr-only">
+                Set status for {lead.title}
+              </label>
+              <select
+                id={statusId}
+                disabled={busy}
+                value={WORKFLOW.includes(lead.status) ? lead.status : ""}
+                onChange={(e) => e.target.value && onStatus(e.target.value as LeadStatus)}
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
+              >
+                <option value="">Move to…</option>
+                {WORKFLOW.map((s) => (
+                  <option key={s} value={s}>
+                    {STATUS_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+
+              {lead.status === "NEW" ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onStatus("NOT_A_FIT")}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
+                >
+                  <Ban aria-hidden className="h-4 w-4" /> Not a fit
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onStatus("NEW")}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
+                >
+                  <Inbox aria-hidden className="h-4 w-4" /> Back to inbox
+                </button>
+              )}
+            </>
+          )}
+
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((v) => !v)}
+            className="ml-auto flex items-center gap-1 rounded text-sm font-medium text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+          >
+            {open ? "Hide evidence" : "Evidence & details"}
+            <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+          </button>
+        </div>
+
+        {/* Level 3: evidence on demand */}
         {open && (
           <div id={panelId} className="space-y-4 border-t border-slate-200 pt-4">
             <p className="text-sm text-slate-700">{STAGE_DESCRIPTIONS[lead.stage]}</p>
 
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
-              <Fact label="Building size" value={lead.area_sqft ? `${Math.round(lead.area_sqft).toLocaleString()} sq ft` : null} />
+              <Fact label="Project value" value={value} />
+              <Fact label="Building size" value={size} />
               <Fact label="Contractor on file" value={lead.contractor} />
               <Fact label="Signal date" value={formatDate(lead.signal_date)} />
-              <Fact label="ZIP" value={lead.zip_code} />
             </dl>
 
             <section aria-label="Public records">

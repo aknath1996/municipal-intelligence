@@ -61,6 +61,9 @@ class ProjectTable(Base):
     jurisdiction: Mapped[str] = mapped_column(String, index=True)
     metro_quadrant: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     zip_code: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    geocoded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     latest_valuation_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
     latest_area_sqft: Mapped[float | None] = mapped_column(Float, nullable=True)

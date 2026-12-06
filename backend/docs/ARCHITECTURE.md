@@ -51,26 +51,42 @@ separate API server. Python stays the daily ingestion worker.
 
 | Route | Purpose | Data |
 |---|---|---|
-| `/feed` (My Leads) | Edit trades; top jobs scoring 80+ | `GET /api/me`, `GET /api/leads?minPriority=80`, `PUT /api/subscription` |
-| `/permits` (Browse) | Search address / project name / permit #, filter stage + trade, paged | `GET /api/leads?q=&stage=&trade=&limit=&offset=` |
-| `/digest` | Preview of the 7:00 AM email (top 10, 80+) | `GET /api/leads` |
+| `/feed` (My Leads) | One workspace: trades, inbox tabs (Inbox / Saved / In progress / Closed / Not a fit), search + stage + trade filters, **List or Map** | `GET /api/me`, `GET /api/leads?view=&q=&stage=&trade=&limit=&offset=`, `GET /api/leads/counts`, `PUT /api/leads/status`, `PUT /api/subscription` |
+| `/permits` | Redirects to `/feed` (Browse was merged into My Leads) | — |
+| `/digest` | Preview of the 7:00 AM email: top 10 untouched (Inbox) jobs scoring 80+ | `GET /api/leads?view=inbox&minPriority=80` |
 | `/` | Marketing page with a fictional sample lead | static |
 
-- **One card per address.** `/api/leads` groups a project's active trade
-  leads; the card shows priority (backend 1–100), headline (TDLR project
-  name, else the building permit type), value, size, scope, the trades
-  still open, and the public records (permit/registration numbers, dates,
-  source links) as evidence.
+- **One card per address.** `/api/leads` groups a project's trade leads;
+  the card shows priority (backend 1–100), headline (TDLR project name,
+  else the building permit type), value (or building size when Dallas
+  leaves value blank), scope, the trades still open, and the public records
+  (permit/registration numbers, dates, source links) as evidence.
+- **Work leads like an inbox.** Each job has a per-company status
+  (`tenant_project_status`, migration 0004): Save, Not a fit, Contacted,
+  Bidding, Won, Lost, or back to Inbox; every change offers Undo. The Inbox
+  shows only still-open jobs; worked jobs keep their history even after a
+  trade permit is filed. A "New" badge marks untouched jobs for 3 days after
+  they first reach the company.
+- **Bid-window timer.** Missing-permit cards show "Day N since building
+  permit" and how long the soonest open trade usually takes, measured from
+  Dallas data on 2026-12-05 (`frontend/src/lib/priority.ts`): Electrical
+  median 17 days (75% by 42), Plumbing 22 (47), HVAC 26 (52). Green until
+  the median, amber until the 75th percentile, red after. Early TDLR jobs
+  show "earliest stage".
+- **Map.** MapLibre GL with OpenFreeMap tiles (free, no key, no cookies;
+  OpenStreetMap attribution shown). Coordinates come from the pipeline's
+  US Census geocoding step. MapLibre's worker is copied to
+  `public/maplibre/` before every dev/build (`scripts/copy-maplibre-worker.mjs`).
 - **Identity.** Route handlers call Clerk server-side and use the user's
   *verified* primary email (lowercased) as `app.current_user_id`, inside a
   transaction on the `municipal_app` role. Membership is created with
   `municipal-intel upsert-tenant --user-id <email>`. Identity is never read
   from the request.
 - **Writes.** `municipal_app` has no table write grants. Changing trades
-  calls `municipal_update_my_subscription()` (migration 0003), a
-  `SECURITY DEFINER` function that re-checks membership, accepts only
-  HVAC/Electrical/Plumbing, updates the subscription and re-links leads
-  immediately.
+  calls `municipal_update_my_subscription()` (migration 0003); changing a
+  job's status calls `municipal_set_project_status()` (migration 0004).
+  Both are `SECURITY DEFINER` functions that re-check membership; the
+  status function also requires the job to be assigned to that company.
 - **Fail closed.** No sign-in → 401; signed in but not a member → 403
   `NO_TENANT`; Clerk not configured → 503. Pages `/feed`, `/permits`,
   `/digest` require sign-in when `NEXT_PUBLIC_DATA_SOURCE=api`.
@@ -83,6 +99,10 @@ separate API server. Python stays the daily ingestion worker.
 1. **Fetch** — each `permit_sources` entry in the config runs its connector:
    - Dallas OpenData: commercial permits for the last 180 days, queried one
      month at a time (the `issued_date` column is text), paged 5,000 rows.
+     Base building permits must be ≥ $100K; Dallas leaves `value` blank on
+     ~99% of them (361 of 364 in Nov 2026), so without a value they must be
+     ≥ 2,500 sq ft (`area`). For ranking only, size stands in for value at
+     $100/sq ft; that estimate is never displayed.
    - TDLR TABS: City of Dallas registrations for the last 90 days, ≥ $100K;
      detail pages are fetched only for registrations not already stored.
 2. **Normalize** — `normalize_address()` turns every street address into a
@@ -101,6 +121,11 @@ separate API server. Python stays the daily ingestion worker.
 5. **Deliver** — `assign_leads_to_tenants()` links active leads to each
    tenant whose subscription (trades, optional ZIPs, min priority) matches,
    and unlinks leads that stop matching.
+6. **Geocode** — job addresses with active leads that were never geocoded
+   are sent to the US Census batch geocoder (free, no key, 1,000 per
+   request through `PoliteHttpClient`); matched and unmatched attempts are
+   both recorded so nothing is retried daily. A geocoding failure only
+   warns: leads are already saved.
 
 ## Data Sources
 
@@ -108,6 +133,7 @@ separate API server. Python stays the daily ingestion worker.
 |---|---|---|---|---|
 | Dallas OpenData — Building Permits (`e7gq-4sah`) | Socrata SODA JSON API (official public API) | ~8 requests (month windows × pages) | Optional free app token (`SOCRATA_APP_TOKEN`) | City of Dallas only, not other Dallas County cities |
 | TDLR TABS project registrations | Public search JSON endpoint used by TDLR's own search page + public HTML detail pages | ~4 search pages + detail pages for *new* registrations only (typically < 10/day) | None | No official API; endpoint verified 2026-12-05 and may change without notice |
+| US Census Geocoder (`geocoding.geo.census.gov`) | Official public batch API | 1 request per 1,000 *new* job addresses (typically 1/day) | None | Coordinates for the map only |
 
 ## External Source Access Policy
 
@@ -159,7 +185,8 @@ must use**.
   migration explicitly grants access.
 - Migrations: `migrations/0001_initial_schema_and_rls.sql`,
   `migrations/0002_tenant_subscriptions_and_lead_stage.sql`,
-  `migrations/0003_ui_subscription_and_project_name.sql`; isolation is
+  `migrations/0003_ui_subscription_and_project_name.sql`,
+  `migrations/0004_lead_status_and_geocoding.sql`; isolation is
   verified by `migrations/verify_rls.sql` (rolled back after the check).
 - All connections use `sslmode=require`.
 
@@ -195,9 +222,9 @@ Clerk **Development** instance keys (`pk_test_`/`sk_test_`) in
 | See exactly what a customer sees (via RLS) | `municipal-intel tenant-leads --tenant-id ... --user-id ...` |
 | Internal view of all leads | `municipal-intel leads --min-priority 50` |
 
-Last verified run (2026-12-05): ~20 outbound requests in ~30s → 8,709
-filings, 3,159 projects, 729 active leads (71 missing-trade-permit, 658
-early-stage TDLR).
+Last verified run (2026-12-05, after the Dallas size fix): 9,462 filings,
+3,330 projects, 1,566 active leads on 613 jobs (1,123 missing-trade-permit
+on 462 jobs, 443 early-stage TDLR); 516 of 613 jobs geocoded; ~72s.
 
 ---
 

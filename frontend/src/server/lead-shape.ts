@@ -1,4 +1,4 @@
-import { Evidence, LeadProject, LeadStage, Trade, TRADES } from "@/lib/validators";
+import { Evidence, LeadProject, LeadStage, LeadStatus, Trade, TRADES } from "@/lib/validators";
 
 /** Row returned by the grouped lead query in queries.ts. */
 export interface ProjectRow {
@@ -12,6 +12,10 @@ export interface ProjectRow {
   building_permit_filed_date: Date | null;
   priority: number;
   stage: LeadStage;
+  status: LeadStatus | null;
+  first_seen: Date | null;
+  latitude: number | null;
+  longitude: number | null;
   trades: { lead_id: string; trade: string; priority_score: number; summary: string }[];
 }
 
@@ -97,6 +101,10 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[]): LeadProj
     contractor: row.contractor_raw,
     scope,
     signal_date: iso(signal),
+    status: row.status ?? "NEW",
+    first_seen: iso(row.first_seen),
+    latitude: row.latitude,
+    longitude: row.longitude,
     trades,
     evidence,
   };

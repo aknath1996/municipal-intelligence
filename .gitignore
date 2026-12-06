@@ -29,6 +29,7 @@ wheels/
 frontend/node_modules/
 frontend/.next/
 frontend/.test-build/
+frontend/public/maplibre/
 frontend/*.tsbuildinfo
 frontend/.turbo/
 frontend/dist/

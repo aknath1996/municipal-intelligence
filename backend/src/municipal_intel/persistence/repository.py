@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from municipal_intel.adapters.geocoding.census import AddressInput
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem, Project, TradeLead
 from municipal_intel.persistence.tables import (
     PermitFilingTable,
@@ -283,6 +284,44 @@ class MetroRepository:
 
             session.commit()
             return assigned
+
+    def projects_needing_geocode(self, limit: int = 5000) -> list[AddressInput]:
+        """Projects with active leads that have never been sent to the geocoder."""
+        with self._session_factory() as session:
+            rows = (
+                session.query(ProjectTable)
+                .join(TradeLeadTable, TradeLeadTable.project_id == ProjectTable.project_id)
+                .filter(TradeLeadTable.is_active.is_(True), ProjectTable.geocoded_at.is_(None))
+                .distinct()
+                .limit(limit)
+                .all()
+            )
+            return [
+                AddressInput(
+                    key=row.project_id,
+                    street=row.normalized_address_key,
+                    city=row.jurisdiction.split(",")[0].strip(),
+                    state="TX",
+                    zip_code=row.zip_code,
+                )
+                for row in rows
+            ]
+
+    def save_geocodes(self, results: dict[str, Optional[tuple[float, float]]]) -> int:
+        """Store coordinates; unmatched addresses are marked attempted so they are not retried daily."""
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            for project_id, coords in results.items():
+                session.query(ProjectTable).filter(ProjectTable.project_id == project_id).update(
+                    {
+                        ProjectTable.latitude: coords[0] if coords else None,
+                        ProjectTable.longitude: coords[1] if coords else None,
+                        ProjectTable.geocoded_at: now,
+                    },
+                    synchronize_session=False,
+                )
+            session.commit()
+        return sum(1 for coords in results.values() if coords)
 
     def tdlr_detail_cache(self) -> dict[str, dict]:
         """Previously ingested TDLR registration details, keyed by TABS project number."""
