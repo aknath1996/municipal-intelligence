@@ -124,3 +124,27 @@ def test_subscriptions_assign_matching_leads_and_unlink_ones_that_stop_matching(
         "ELECTRICAL_UPGRADE", "PLUMBING",
     ]
     engine.dispose()
+
+
+def test_signal_record_is_saved_and_cancelled_permits_are_left_out_of_timing():
+    engine = create_db_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    repository = MetroRepository(create_session_factory(engine))
+    now = datetime.now(timezone.utc)
+    building = _filing("building").model_copy(update={"filed_date": now - timedelta(days=40)})
+    voided = _filing("voided-hvac", trade="COMMERCIAL_HVAC").model_copy(
+        update={"filed_date": now - timedelta(days=38), "status": " VOID "}
+    )
+    issued = _filing("issued-hvac", trade="COMMERCIAL_HVAC").model_copy(
+        update={"filed_date": now - timedelta(days=10), "status": "Issued"}
+    )
+    filings = [building, voided, issued]
+    projects, leads = join_permits_into_projects(filings, as_of=now)
+    repository.save_join_results(projects, filings, leads)
+
+    timing = repository.recompute_trade_timing(min_samples=1)
+
+    assert timing[("Dallas, TX", "COMMERCIAL_HVAC")] == (30.0, 30.0, 1)
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT signal_filing_id FROM projects")).scalar_one() == "building"
+    engine.dispose()

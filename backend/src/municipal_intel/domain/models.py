@@ -257,6 +257,7 @@ class Project(BaseModel):
     contractor_raw: Optional[str] = None
 
     building_permit_filed_date: Optional[datetime] = None
+    signal_filing_id: Optional[str] = Field(default=None, description="The live building permit or TDLR registration the leads are based on")
     filing_ids: list[str] = Field(default_factory=list, description="All PermitFiling.filing_id rows joined into this project")
 
     created_at: datetime = Field(default_factory=datetime.utcnow)

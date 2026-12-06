@@ -9,13 +9,14 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import insert, text
+from sqlalchemy import func, insert, or_, text
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from municipal_intel.adapters.geocoding.census import AddressInput
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem, Project, TradeLead
+from municipal_intel.engine.permit_status import CANCELLED_STATUSES
 from municipal_intel.persistence.tables import (
     CoverageAreaTable,
     PermitFilingTable,
@@ -148,6 +149,7 @@ class MetroRepository:
                         "latest_area_sqft": project.latest_area_sqft,
                         "contractor_raw": project.contractor_raw,
                         "building_permit_filed_date": project.building_permit_filed_date,
+                        "signal_filing_id": project.signal_filing_id,
                         "created_at": project.created_at,
                         "updated_at": project.updated_at,
                     }
@@ -368,7 +370,14 @@ class MetroRepository:
                     PermitFilingTable.filed_date,
                 )
                 .join(ProjectTable, ProjectTable.project_id == PermitFilingTable.project_id)
-                .filter(PermitFilingTable.filed_date.is_not(None))
+                .filter(
+                    PermitFilingTable.filed_date.is_not(None),
+                    # A voided permit and its refiling would otherwise stretch the measured gap.
+                    or_(
+                        PermitFilingTable.status.is_(None),
+                        func.lower(func.trim(PermitFilingTable.status)).not_in(CANCELLED_STATUSES),
+                    ),
+                )
                 .all()
             )
             timings = compute_trade_timing(rows, min_samples)

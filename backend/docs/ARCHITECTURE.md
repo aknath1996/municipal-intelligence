@@ -80,10 +80,24 @@ separate API server. Python stays the daily ingestion worker.
   verifiable.
 
 - **One card per address.** `/api/leads` groups a project's trade leads;
-  the card shows priority (backend 1–100), headline (TDLR project name,
-  else the building permit type), value (or building size when Dallas
-  leaves value blank), scope, the trades still open, and the public records
-  (permit/registration numbers, dates, source links) as evidence.
+  the card shows priority (backend 1–100), headline (the TDLR project name
+  for registration leads, else the lead's own building permit title), value
+  (or building size when Dallas leaves value blank), scope, the trades still
+  open, and the public records (permit/registration numbers, statuses, dates,
+  source links) as evidence.
+- **Record status and identity (migration 0011).** `engine/permit_status.py`
+  decides which records can signal work: void, withdrawn, cancelled, denied
+  or revoked records never count, and finaled/expired building permits and
+  TDLR registrations marked Inspection Completed or Project Closed raise no leads. A cancelled
+  trade permit doesn't count as that trade being on file, and cancelled
+  records are left out of permit timing. `projects.signal_filing_id` stores
+  the exact live building permit or registration the leads are based on;
+  the card's date, status, contractor, address and ZIP come from that record
+  only. An application the city lists as Incomplete Submittal still appears
+  but is "Verify first" and is excluded from Call first and My Next 5. A TDLR
+  registration that merely shares a city permit's street address is shown in
+  its own "Texas registration at this address" box, never as the permit's
+  title, scope, companies or schedule: the sources share no identifier.
 - **Work leads like an inbox.** Each job has a per-company status
   (`tenant_project_status`, migration 0004): Save, Not a fit, Contacted,
   Bidding, Won, Lost, or back to Inbox; every change offers Undo. The Inbox
@@ -363,6 +377,11 @@ Apply `migrations/0010_tdlr_planned_schedule.sql` before deploying planned
 construction dates. The next metro run refreshes registrations within the
 configured lookback that have not been checked for dates. An empty schedule
 means the detail page was checked but did not provide usable dates.
+
+Apply `migrations/0011_project_signal_filing.sql`, then run the metro ingestion
+before deploying the frontend that reads `projects.signal_filing_id`. Until a
+project is re-ingested the column is NULL and the card falls back to matching
+the building permit date.
 | Task | Command |
 |---|---|
 | Daily ingestion + lead assignment | `municipal-intel run-metro tx_dallas_metro` |

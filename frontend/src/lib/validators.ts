@@ -127,10 +127,28 @@ export const LeadProjectSchema = z.object({
     completion_date: z.string().date().optional(),
     source_url: z.string(),
   }).optional(),
+  /**
+   * A Texas registration that only shares the street address with a city-permit lead.
+   * Nothing links the two records, so its details are shown separately and never as the lead's own.
+   */
+  address_registration: z.object({
+    permit_number: z.string(),
+    filed_date: z.string().nullable(),
+    status: z.string().nullable(),
+    project_name: z.string().nullable(),
+    scope: z.string().nullable(),
+    owner: z.string().optional(),
+    design_firm: z.string().optional(),
+    start_date: z.string().date().optional(),
+    completion_date: z.string().date().optional(),
+    source_url: z.string(),
+  }).optional(),
   scope: z.string().nullable(),
   signal_date: z.string().nullable(),
   signal_source: EvidenceSchema.shape.source.nullable(),
   signal_source_url: z.string().nullable(),
+  /** Status the source lists for the record behind the lead (null when the source has none). */
+  signal_status: z.string().nullable(),
   status: z.enum(LEAD_STATUSES),
   first_seen: z.string().nullable(),
   latitude: z.number().nullable(),

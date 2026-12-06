@@ -1,7 +1,7 @@
 import "server-only";
 import { PoolClient } from "pg";
 import { NEXT_FIVE_CITIES, NEXT_FIVE_LIMIT, NEXT_FIVE_RECORD_DAYS } from "@/lib/next-five";
-import { ALERT_THRESHOLD, DFW_TIME_ZONE, TRADE_PERMIT_TIMING } from "@/lib/priority";
+import { ALERT_THRESHOLD, DFW_TIME_ZONE, INCOMPLETE_APPLICATION_STATUSES, TRADE_PERMIT_TIMING } from "@/lib/priority";
 import {
   Account,
   CoverageCity,
@@ -216,14 +216,17 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
      )
      SELECT g.project_id, g.priority, g.stage, g.trades, g.first_seen, s.status, s.updated_at AS status_updated_at,
             p.canonical_address, p.jurisdiction, p.zip_code, p.latest_valuation_usd,
-            p.latest_area_sqft, p.contractor_raw, p.building_permit_filed_date,
+            p.latest_area_sqft, p.contractor_raw, p.building_permit_filed_date, p.signal_filing_id,
             p.latitude, p.longitude,
             count(*) OVER () AS total
        FROM grouped g
        JOIN projects p ON p.project_id = g.project_id
        LEFT JOIN tenant_project_status s ON s.tenant_id = $1::uuid AND s.project_id = g.project_id
+       LEFT JOIN permits_and_filings sf ON sf.filing_id = p.signal_filing_id
        LEFT JOIN LATERAL (
-         SELECT timezone('UTC', CASE WHEN g.stage = 'EARLY_TDLR_REGISTRATION'
+         SELECT timezone('UTC', CASE
+           WHEN sf.filing_id IS NOT NULL THEN sf.filed_date
+           WHEN g.stage = 'EARLY_TDLR_REGISTRATION'
            THEN max(f.filed_date) FILTER (WHERE f.source = 'TDLR_TABS')
            ELSE coalesce(p.building_permit_filed_date, max(f.filed_date) FILTER (WHERE f.is_building_permit))
          END)::date AS record_date
@@ -254,12 +257,14 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
         AND CASE $15::text
           WHEN 'research' THEN g.stage = 'EARLY_TDLR_REGISTRATION'
           WHEN 'call' THEN g.stage = 'MISSING_TRADE_PERMIT' AND outreach.has_all_timings
+            AND NOT (lower(btrim(coalesce(sf.status, ''))) = ANY($17::text[]))
             AND timezone($13, now())::date - signal.record_date BETWEEN 0 AND outreach.earliest_median
           ELSE true
         END
         AND ($11::text[] IS NULL OR (
              p.jurisdiction = ANY($11::text[])
              AND g.stage IN ('MISSING_TRADE_PERMIT', 'EARLY_TDLR_REGISTRATION')
+             AND NOT (lower(btrim(coalesce(sf.status, ''))) = ANY($17::text[]))
              AND signal.record_date > timezone($13, now())::date - $12::int
              AND signal.record_date <= timezone($13, now())::date))
       ORDER BY CASE WHEN $11::text[] IS NOT NULL THEN signal.record_date END DESC NULLS LAST,
@@ -282,6 +287,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
       f.minAreaSqft ?? null,
       f.outreach ?? null,
       TRADE_PERMIT_TIMING,
+      [...INCOMPLETE_APPLICATION_STATUSES],
     ]
   );
 

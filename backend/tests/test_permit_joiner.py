@@ -309,3 +309,71 @@ def test_city_without_trade_permits_raises_weaker_unknown_status_leads():
     assert {lead.lead_id for lead in unverified} == {lead.lead_id for lead in verified}
     assert max(lead.priority_score for lead in unverified) < min(lead.priority_score for lead in verified)
     assert all("unknown" in lead.estimated_scope_summary for lead in unverified)
+
+def _with_status(filing: PermitFiling, status: str, source: PermitSourceSystem = PermitSourceSystem.CITY_OPEN_DATA) -> PermitFiling:
+    return filing.model_copy(update={"status": status, "source": source})
+
+
+def test_closed_building_permits_never_raise_leads():
+    for status in ("Void", "Withdrawn", "Finaled"):
+        building = _with_status(_filing("pb", "Commercial Building Permit", is_building_permit=True, days_ago=10), status)
+
+        projects, leads = join_permits_into_projects([building], as_of=NOW)
+
+        assert leads == [], status
+        assert projects[0].signal_filing_id == "pb"
+
+
+def test_lead_is_based_on_the_live_permit_not_a_newer_void_one():
+    """9401 Hemphill: a voided $150K permit and a later live application at one address."""
+    live = _with_status(
+        _filing("live", "Commercial Building Permit", is_building_permit=True, days_ago=20, valuation_usd=328_125),
+        "Incomplete Submittal",
+    ).model_copy(update={"zip_code": "76134", "contractor_raw": "Live Builder LLC"})
+    void = _with_status(
+        _filing("void", "Commercial Building Permit", is_building_permit=True, days_ago=10, valuation_usd=150_000),
+        "Void",
+    ).model_copy(update={"contractor_raw": "Void Builder LLC"})
+    registration = _tdlr("tabs", days_ago=5).model_copy(update={"zip_code": "76140", "contractor_raw": None})
+    trade = _filing("pe", "Electrical", trade="ELECTRICAL_UPGRADE", days_ago=1).model_copy(
+        update={"contractor_raw": "Example Electric LLC", "zip_code": "76134"}
+    )
+
+    projects, leads = join_permits_into_projects([live, void, registration, trade], as_of=NOW)
+
+    project = projects[0]
+    assert project.signal_filing_id == "live"
+    assert project.building_permit_filed_date == live.filed_date
+    assert project.latest_valuation_usd == 328_125
+    assert project.zip_code == "76134"
+    assert project.contractor_raw == "Live Builder LLC"
+    assert {lead.trade for lead in leads} == {"COMMERCIAL_HVAC", "PLUMBING"}
+    assert {lead.days_since_building_permit for lead in leads} == {20}
+
+
+def test_cancelled_trade_permit_does_not_count_as_a_trade_on_file():
+    building = _filing("pb", "Commercial Building Permit", is_building_permit=True, days_ago=10)
+    void_trade = _with_status(_filing("pm", "Mechanical", trade="COMMERCIAL_HVAC", days_ago=5), "Void")
+    finaled_trade = _with_status(_filing("pp", "Plumbing", trade="PLUMBING", days_ago=5), "Finaled")
+
+    _, leads = join_permits_into_projects([building, void_trade, finaled_trade], as_of=NOW)
+
+    assert {lead.trade for lead in leads} == {"COMMERCIAL_HVAC", "ELECTRICAL_UPGRADE"}
+
+
+def test_completed_registration_raises_no_early_leads():
+    from municipal_intel.adapters.connectors.tdlr_tabs import _STATUS_LABELS
+
+    for status in (_STATUS_LABELS[3001], _STATUS_LABELS[3007]):
+        finished = _tdlr("tabs", days_ago=5).model_copy(update={"status": status})
+
+        projects, leads = join_permits_into_projects([finished], as_of=NOW)
+
+        assert leads == [], status
+        assert projects[0].signal_filing_id is None
+
+    live = _tdlr("live", days_ago=20).model_copy(update={"status": "Project Registered"})
+    closed = _tdlr("closed", days_ago=2).model_copy(update={"status": "Project Closed"})
+    projects, leads = join_permits_into_projects([live, closed], as_of=NOW)
+    assert projects[0].signal_filing_id == "live"
+    assert leads and "registered with TDLR 20 days ago" in leads[0].estimated_scope_summary

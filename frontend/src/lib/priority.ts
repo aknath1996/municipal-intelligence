@@ -51,6 +51,17 @@ interface OutreachGuidance {
   detail: string;
 }
 
+/**
+ * Applications the city hasn't accepted as complete (exact source statuses,
+ * compared case-insensitively). Backend counterpart: engine/permit_status.py.
+ */
+export const INCOMPLETE_APPLICATION_STATUSES = ["incomplete submittal"] as const;
+
+export function isIncompleteApplication(status: string | null | undefined): boolean {
+  const normalized = (status ?? "").trim().toLowerCase();
+  return INCOMPLETE_APPLICATION_STATUSES.some((s) => s === normalized);
+}
+
 function daysSince(iso: string | null, now: Date): number | null {
   if (!iso) return null;
   return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000));
@@ -68,6 +79,13 @@ export function outreachGuidance(project: LeadProject, age: number | null): Outr
     return {
       action: "Verify first",
       detail: "Ask the project team if they still need your trade before spending time on a quote.",
+    };
+  }
+
+  if (isIncompleteApplication(project.signal_status)) {
+    return {
+      action: "Verify first",
+      detail: `The city lists this building permit application as "${project.signal_status?.trim()}". Confirm the project is moving before you quote.`,
     };
   }
 

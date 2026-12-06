@@ -11,6 +11,7 @@ export interface ProjectRow {
   latest_area_sqft: number | null;
   contractor_raw: string | null;
   building_permit_filed_date: Date | null;
+  signal_filing_id: string | null;
   priority: number;
   stage: LeadStage;
   status: LeadStatus | null;
@@ -62,42 +63,40 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
   const address = cleanAddress(row.canonical_address, row.jurisdiction);
   const tdlr = sorted.filter((f) => f.source === "TDLR_TABS");
   const building = sorted.filter((f) => f.is_building_permit);
-  const namedTdlr = tdlr.find((f) => f.project_name);
+  const early = row.stage === "EARLY_TDLR_REGISTRATION";
 
-  // Generic permit types ("Commercial Building Permit", "CP") say little; prefer
-  // the permit's tenant/business name, then its composed description.
-  const generic = building[0] && building[0].source !== "DALLAS_OPENDATA";
-  const buildingTitle = building[0]
-    ? building[0].project_name ||
-      (generic && building[0].work_description) ||
-      cleanPermitType(building[0].permit_type_raw)
-    : null;
-  const title = namedTdlr?.project_name ?? buildingTitle ?? address;
-
-  const description =
-    tdlr.find((f) => f.work_description)?.work_description ??
-    building.find((f) => f.work_description)?.work_description ??
-    null;
-  const scope = description === title ? null : description;
-
+  // The exact record the pipeline based the leads on; older rows fall back to date matching.
   const buildingDate = row.building_permit_filed_date;
-  const signalRecord = row.stage === "EARLY_TDLR_REGISTRATION"
+  const recorded = row.signal_filing_id ? sorted.find((f) => f.filing_id === row.signal_filing_id) : undefined;
+  const signalRecord = recorded ?? (early
     ? tdlr[0]
     : buildingDate
       ? building.find((f) => f.filed_date?.getTime() === buildingDate.getTime())
-      : building[0];
-  const signal = row.stage === "EARLY_TDLR_REGISTRATION"
+      : building[0]);
+  const signal = early
     ? signalRecord?.filed_date ?? null
     : buildingDate ?? signalRecord?.filed_date ?? null;
+  const mainBuilding = signalRecord?.is_building_permit ? signalRecord : undefined;
+  // A registration describes this lead only when it is the lead's own record.
+  const registration = early ? (signalRecord?.source === "TDLR_TABS" ? signalRecord : tdlr[0]) : undefined;
+
+  // Generic permit types ("Commercial Building Permit", "CP") say little; prefer
+  // the permit's tenant/business name, then its composed description.
+  const generic = mainBuilding && mainBuilding.source !== "DALLAS_OPENDATA";
+  const buildingTitle = mainBuilding
+    ? mainBuilding.project_name ||
+      (generic && mainBuilding.work_description) ||
+      cleanPermitType(mainBuilding.permit_type_raw)
+    : null;
+  const title = (registration ? registration.project_name : buildingTitle) || address;
+
+  const description = (registration ?? mainBuilding)?.work_description ?? null;
+  const scope = description === title ? null : description;
 
   const projectParties: NonNullable<LeadProject["project_parties"]> = [];
-  const mainBuilding = buildingDate
-    ? building.find((f) => f.filed_date?.getTime() === buildingDate.getTime())
-    : building[0];
   if (mainBuilding?.contractor_raw) {
     projectParties.push({ role: "permit_contractor", name: mainBuilding.contractor_raw, source_url: mainBuilding.source_url });
   }
-  const registration = tdlr[0];
   const schedule = registration?.tdlr_schedule;
   if (registration?.tdlr_parties) {
     for (const role of ["owner", "design_firm"] as const) {
@@ -105,6 +104,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
       if (name) projectParties.push({ role, name, source_url: registration.source_url });
     }
   }
+  const sameAddress = early ? undefined : tdlr[0];
 
   const evidence: Evidence[] = sorted.slice(0, MAX_EVIDENCE_PER_PROJECT).map((f) => ({
     filing_id: f.filing_id,
@@ -149,15 +149,30 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     priority: row.priority,
     value_usd: row.latest_valuation_usd,
     area_sqft: row.latest_area_sqft,
-    contractor: row.contractor_raw,
+    contractor: mainBuilding?.contractor_raw ?? null,
     ...(projectParties.length > 0 ? { project_parties: projectParties } : {}),
     ...(registration && (schedule?.start_date || schedule?.completion_date)
       ? { planned_schedule: { ...schedule, source_url: registration.source_url } }
       : {}),
+    ...(sameAddress ? {
+      address_registration: {
+        permit_number: sameAddress.external_permit_number,
+        filed_date: iso(sameAddress.filed_date),
+        status: sameAddress.status,
+        project_name: sameAddress.project_name,
+        scope: sameAddress.work_description,
+        ...(sameAddress.tdlr_parties?.owner ? { owner: sameAddress.tdlr_parties.owner } : {}),
+        ...(sameAddress.tdlr_parties?.design_firm ? { design_firm: sameAddress.tdlr_parties.design_firm } : {}),
+        ...(sameAddress.tdlr_schedule?.start_date ? { start_date: sameAddress.tdlr_schedule.start_date } : {}),
+        ...(sameAddress.tdlr_schedule?.completion_date ? { completion_date: sameAddress.tdlr_schedule.completion_date } : {}),
+        source_url: sameAddress.source_url,
+      },
+    } : {}),
     scope,
     signal_date: iso(signal),
     signal_source: signalRecord?.source ?? null,
     signal_source_url: signalRecord?.source_url || null,
+    signal_status: signalRecord?.status ?? null,
     status: row.status ?? "NEW",
     first_seen: iso(row.first_seen),
     latitude: row.latitude,

@@ -27,6 +27,7 @@ const row = (over: Partial<ProjectRow> = {}): ProjectRow => ({
   latest_area_sqft: 2_000,
   contractor_raw: null,
   building_permit_filed_date: new Date("2026-11-27T00:00:00Z"),
+  signal_filing_id: null,
   priority: 85,
   stage: "MISSING_TRADE_PERMIT",
   status: null,
@@ -61,21 +62,23 @@ const filing = (over: Partial<FilingRow>): FilingRow => ({
 });
 
 describe("assembleProject", () => {
-  it("keeps planned dates separate from the permit date and ties them to their registration", () => {
+  const early = row({ stage: "EARLY_TDLR_REGISTRATION", building_permit_filed_date: null });
+
+  it("keeps planned dates separate from the registration date and ties them to their registration", () => {
     const registration = filing({
       source: "TDLR_TABS",
       tdlr_schedule: { start_date: "2026-12-01", completion_date: "2029-05-31" },
       source_url: "https://example.com/registration",
     });
-    const lead = assembleProject(row(), [registration]);
+    const lead = assembleProject(early, [registration]);
     assert.deepEqual(lead.planned_schedule, {
       start_date: "2026-12-01",
       completion_date: "2029-05-31",
       source_url: registration.source_url,
     });
-    assert.equal(lead.signal_date, row().building_permit_filed_date?.toISOString());
+    assert.equal(lead.signal_date, registration.filed_date?.toISOString());
     assert.equal(LeadProjectSchema.safeParse(lead).success, true);
-    assert.equal(assembleProject(row(), [{ ...registration, tdlr_schedule: {} }]).planned_schedule, undefined);
+    assert.equal(assembleProject(early, [{ ...registration, tdlr_schedule: {} }]).planned_schedule, undefined);
   });
   it("ties each company role to its source and doesn't treat a trade contractor as the builder", () => {
     const registration = filing({
@@ -88,14 +91,74 @@ describe("assembleProject", () => {
       contractor_raw: "Example Builders LLC", source_url: "https://example.com/building",
     });
     const trade = filing({ filing_id: "trade", contractor_raw: "Example Electrical LLC" });
-    const lead = assembleProject(row(), [trade, building, registration]);
-    assert.deepEqual(lead.project_parties, [
-      { role: "permit_contractor", name: "Example Builders LLC", source_url: building.source_url },
+    assert.deepEqual(assembleProject(early, [registration]).project_parties, [
       { role: "owner", name: "Example Health Resources", source_url: registration.source_url },
       { role: "design_firm", name: "Example Design Inc.", source_url: registration.source_url },
     ]);
+    const lead = assembleProject(row(), [trade, building]);
+    assert.deepEqual(lead.project_parties, [
+      { role: "permit_contractor", name: "Example Builders LLC", source_url: building.source_url },
+    ]);
+    assert.equal(lead.contractor, "Example Builders LLC");
     assert.equal(LeadProjectSchema.safeParse(lead).success, true);
-    assert.equal(assembleProject(row(), [trade]).project_parties, undefined);
+    const tradeOnly = assembleProject(row({ contractor_raw: "Example Electrical LLC" }), [trade]);
+    assert.equal(tradeOnly.project_parties, undefined);
+    assert.equal(tradeOnly.contractor, null);
+  });
+  it("never presents a same-address registration as the city permit's project (9401 Hemphill)", () => {
+    const fortWorth = row({
+      jurisdiction: "Fort Worth, TX",
+      building_permit_filed_date: new Date("2026-11-30T00:00:00Z"),
+      signal_filing_id: "live",
+    });
+    const live = filing({
+      filing_id: "live", source: "CITY_OPEN_DATA", is_building_permit: true, external_permit_number: "PB26-15661",
+      permit_type_raw: "Commercial Building Permit", status: "Incomplete Submittal",
+      filed_date: new Date("2026-11-30T00:00:00Z"), work_description: "Remodel · Storage · Warehouse",
+      source_url: "https://data.fortworthtexas.gov/",
+    });
+    const voided = { ...live, filing_id: "void", external_permit_number: "PB26-14579", status: "Void", contractor_raw: "Void Builder LLC" };
+    const registration = filing({
+      filing_id: "tabs", source: "TDLR_TABS", external_permit_number: "TABS2027004574", status: "Project Registered",
+      filed_date: new Date("2026-10-28T00:00:00Z"), project_name: "TI FWS B10",
+      work_description: "Install 15 new dock pits and levelers",
+      tdlr_parties: { owner: "Example Owner LLC", design_firm: "Example Design LP" },
+      tdlr_schedule: { start_date: "2026-10-30", completion_date: "2027-06-01" },
+      source_url: "https://www.tdlr.texas.gov/TABS/Search/Project/TABS2027004574",
+    });
+    const lead = assembleProject(fortWorth, [registration, { ...voided, filed_date: live.filed_date }, live]);
+
+    assert.equal(lead.title, "Remodel · Storage · Warehouse");
+    assert.equal(lead.scope, null);
+    assert.equal(lead.signal_status, "Incomplete Submittal");
+    assert.equal(lead.contractor, null);
+    assert.equal(lead.project_parties, undefined);
+    assert.equal(lead.planned_schedule, undefined);
+    assert.deepEqual(lead.address_registration, {
+      permit_number: "TABS2027004574",
+      filed_date: "2026-10-28T00:00:00.000Z",
+      status: "Project Registered",
+      project_name: "TI FWS B10",
+      scope: "Install 15 new dock pits and levelers",
+      owner: "Example Owner LLC",
+      design_firm: "Example Design LP",
+      start_date: "2026-10-30",
+      completion_date: "2027-06-01",
+      source_url: registration.source_url,
+    });
+    assert.equal(LeadProjectSchema.safeParse(lead).success, true);
+
+    const guidance = outreachGuidance({ ...lead, timing: { COMMERCIAL_HVAC: { median: 72, p75: 86 }, PLUMBING: { median: 46, p75: 70 } } }, 6);
+    assert.equal(guidance.action, "Verify first");
+    assert.match(guidance.detail, /"Incomplete Submittal"/);
+  });
+  it("uses the TDLR project name for the headline of a registration lead", () => {
+    const lead = assembleProject(early, [
+      filing({ filing_id: "t", source: "TDLR_TABS", project_name: "Casa Linda Animal Hospital", work_description: "Interior renovation" }),
+    ]);
+    assert.equal(lead.title, "Casa Linda Animal Hospital");
+    assert.equal(lead.scope, "Interior renovation");
+    assert.equal(lead.address_registration, undefined);
   });
   it("shows the most recent matching trade record dated after the lead was saved", () => {
     const saved = row({ status: "SAVED", status_updated_at: new Date("2026-12-04T04:00:00Z") });
@@ -111,25 +174,26 @@ describe("assembleProject", () => {
     assert.equal(assembleProject(saved, [filings[0]], NOW).saved_trade_filings, undefined);
     assert.equal(assembleProject({ ...saved, status: "CONTACTED" }, filings, NOW).saved_trade_filings, undefined);
   });
-  it("prefers the TDLR project name for the headline", () => {
+  it("prefers the building permit's own title and keeps a same-address registration separate", () => {
     const lead = assembleProject(row(), [
-      filing({ filing_id: "b", is_building_permit: true, permit_type_raw: "Building (BU) Commercial  Finish Out" }),
+      filing({ filing_id: "b", is_building_permit: true, permit_type_raw: "Building (BU) Commercial  Finish Out", filed_date: row().building_permit_filed_date }),
       filing({ filing_id: "t", source: "TDLR_TABS", project_name: "Casa Linda Animal Hospital", work_description: "Interior renovation" }),
     ]);
-    assert.equal(lead.title, "Casa Linda Animal Hospital");
-    assert.equal(lead.scope, "Interior renovation");
+    assert.equal(lead.title, "Commercial Finish Out");
+    assert.equal(lead.scope, null);
+    assert.equal(lead.address_registration?.project_name, "Casa Linda Animal Hospital");
   });
 
   it("falls back to the cleaned building permit type, then the address", () => {
     const withPermit = assembleProject(row(), [
-      filing({ filing_id: "b", is_building_permit: true, permit_type_raw: "Building (BU) Commercial  Finish Out" }),
+      filing({ filing_id: "b", is_building_permit: true, permit_type_raw: "Building (BU) Commercial  Finish Out", filed_date: row().building_permit_filed_date }),
     ]);
     assert.equal(withPermit.title, "Commercial Finish Out");
     assert.equal(assembleProject(row(), []).title, "100 MAIN ST");
   });
 
   it("titles city open-data jobs by their description and labels the city's record", () => {
-    const fw = assembleProject(row({ jurisdiction: "Fort Worth, TX" }), [
+    const fw = assembleProject(row({ jurisdiction: "Fort Worth, TX", signal_filing_id: "b" }), [
       filing({
         filing_id: "b",
         source: "CITY_OPEN_DATA",
@@ -383,6 +447,7 @@ describe("inbox workflow (sample gateway)", () => {
         { ...base, project_id: "out-of-pilot", jurisdiction: "Frisco, TX", signal_date: recentDate },
         { ...base, project_id: "weak", priority: 79, signal_date: recentDate },
         { ...base, project_id: "worked", status: "SAVED", signal_date: recentDate },
+        { ...base, project_id: "incomplete-application", signal_date: recentDate, signal_status: "Incomplete Submittal" },
       ], ["PLUMBING"], { preset: "next5" });
       assert.deepEqual(results.map((l) => l.project_id), recent.map((l) => l.project_id));
       assert.ok(results.every((l) => l.trades.length === 1 && l.trades[0].trade === "PLUMBING"));

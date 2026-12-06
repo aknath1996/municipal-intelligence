@@ -53,6 +53,7 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
   const hasUpdates = updates.length > 0;
   const parties = lead.project_parties ?? [];
   const schedule = lead.planned_schedule;
+  const sameAddress = lead.address_registration;
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
@@ -123,6 +124,7 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
               {signalDate && lead.signal_date ? <time dateTime={lead.signal_date}>{signalDate}</time> : "Not stated"}
               {age !== null && <span className="font-semibold"> ({age === 0 ? "today" : `${age} ${age === 1 ? "day" : "days"} ago`})</span>}
             </span>
+            {lead.signal_status && <span>Status: <span className="font-semibold">{lead.signal_status}</span></span>}
             {addedDate && lead.first_seen && (
               <span>Added to your feed: <time dateTime={lead.first_seen}>{addedDate}</time></span>
             )}
@@ -185,6 +187,38 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
                 ))}
               </ul>
             )}
+          </section>
+        )}
+
+        {sameAddress && (
+          <section aria-label="Texas registration at this address" className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm">
+            <p className="font-semibold text-slate-900">Texas registration at this address</p>
+            <p className="text-xs text-slate-600">
+              Filed separately from the city permit. Nothing in either record links them, so it may be a different project at this address.
+            </p>
+            <p className="mt-1 text-slate-800">
+              {[sameAddress.project_name, sameAddress.scope].filter(Boolean).join(": ") || "No project name stated"}
+            </p>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+              <span>
+                <span className="font-mono">{sameAddress.permit_number}</span>
+                {sameAddress.filed_date && <> · Registered <time dateTime={sameAddress.filed_date}>{formatDate(sameAddress.filed_date)}</time></>}
+                {sameAddress.status && ` · ${sameAddress.status}`}
+              </span>
+              {sameAddress.owner && <span>Owner: {sameAddress.owner}</span>}
+              {sameAddress.design_firm && <span>Design firm: {sameAddress.design_firm}</span>}
+              {(sameAddress.start_date || sameAddress.completion_date) && (
+                <span>
+                  Planned (estimates, not bid deadlines):
+                  {sameAddress.start_date && <> start <time dateTime={sameAddress.start_date}>{formatDate(sameAddress.start_date)}</time></>}
+                  {sameAddress.start_date && sameAddress.completion_date && ","}
+                  {sameAddress.completion_date && <> completion <time dateTime={sameAddress.completion_date}>{formatDate(sameAddress.completion_date)}</time></>}
+                </span>
+              )}
+              <a href={sameAddress.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
+                View registration<span className="sr-only"> {sameAddress.permit_number} (opens in new tab)</span>
+              </a>
+            </div>
           </section>
         )}
 
@@ -303,7 +337,7 @@ export function LeadCard({ lead, onStatus, busy, showCallOpener }: LeadCardProps
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
               <Fact label="Project value" value={value} />
               <Fact label="Building size" value={size} />
-              <Fact label="Contractor on file" value={lead.contractor} />
+              <Fact label="Contractor on building permit" value={lead.contractor} />
             </dl>
 
             <section aria-label="Public records">

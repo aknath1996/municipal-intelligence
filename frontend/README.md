@@ -41,8 +41,9 @@ blocked by Application Control on some Windows machines.
 | `/sign-in`, `/sign-up` | Clerk (sign-up redirects to `/onboarding`) |
 
 **Lead card** (one per address): priority badge, "New" / status badges, headline (TDLR project
-name, else building permit type), address, value (or building size when the city leaves value
-blank), and a **lead signal** with record age, feed-added date, and source when available. Cards
+name for registration leads, else the lead's own building permit), address, value (or building
+size when the city leaves value blank), and a **lead signal** with record age, the source's status
+for that record, feed-added date, and source when available. Cards
 show relevant trades and an outreach recommendation, not confirmed bid openings. Historical
 permit timing informs that recommendation where measured. Cards also show scope, inbox actions with Undo,
 and the full list of supporting public records on demand. Missing dates render "Not stated".
@@ -54,16 +55,23 @@ size to omit smaller or unstated sizes. The optional call opener is editable and
 it does not identify or verify a GC contact.
 
 **Suggested next step:** Filter the full Inbox or My Next 5 by Call first or Research first.
-The filter uses the same record age and local permit timing as the lead cards.
+The filter uses the same record age and local permit timing as the lead cards. Applications
+the city lists as Incomplete Submittal are always "Verify first" and never appear in Call first
+or My Next 5.
 
-**Who to contact:** Shows the organizations named on a TDLR registration or the
-contractor named on the matching building permit, with links to the records.
+**Who to contact:** Shows the organizations named on the lead's own TDLR registration or the
+contractor named on the lead's building permit, with links to the records.
 These are starting points, not verified bid contacts. Personal contact details
 and unverified phone numbers are not imported by this feature.
 
-**Planned construction:** When the latest Texas registration lists a start or
+**Planned construction:** When a registration lead's Texas registration lists a start or
 completion date, the card shows it separately from filing and feed dates.
 These are reported estimates, not bid deadlines or confirmed milestones.
+
+**Texas registration at this address:** On a city-permit lead, a registration that only shares
+the street address is shown in its own box (name, scope, status, companies, planned dates,
+source) with a note that nothing links the two records. Its details never fill the permit's
+title, scope, contacts or schedule.
 
 **Saved leads:** An in-app notice highlights the latest matching trade permit dated after the
 day the lead was saved, with a source link when available. Same-day records have no reliable

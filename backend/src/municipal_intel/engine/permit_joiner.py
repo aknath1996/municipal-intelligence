@@ -23,6 +23,7 @@ from municipal_intel.domain.models import (
     TradeLead,
     TradeVertical,
 )
+from municipal_intel.engine.permit_status import is_cancelled, is_closed
 
 # Trade verticals checked for a missing permit against each building permit.
 WATCHED_TRADES: tuple[str, ...] = (
@@ -77,10 +78,14 @@ def _as_utc(value: datetime) -> datetime:
 
 
 def _trades_filed_since(filings: list[PermitFiling], since: datetime) -> set[str]:
+    """Trades with a permit on or after `since`. Cancelled trade permits don't count."""
     return {
         f.trade
         for f in filings
-        if f.trade is not None and f.filed_date is not None and _as_utc(f.filed_date) >= since
+        if f.trade is not None
+        and f.filed_date is not None
+        and _as_utc(f.filed_date) >= since
+        and not is_cancelled(f.status)
     }
 
 
@@ -207,8 +212,20 @@ def join_permits_into_projects(
             f for f in group_sorted
             if f.source == PermitSourceSystem.TDLR_TABS and f.filed_date is not None
         ]
+        # Void, withdrawn or finaled records can't signal upcoming work.
+        live_building = [f for f in building_filings if f.filed_date is not None and not is_closed(f.status)]
+        live_tdlr = [f for f in tdlr_filings if not is_closed(f.status)]
+        if live_building:
+            signal: PermitFiling | None = live_building[-1]
+        elif building_filings:
+            signal = None
+        else:
+            signal = live_tdlr[-1] if live_tdlr else None
+        # The record shown as the lead's basis; a closed one only for jobs that no longer raise leads.
+        basis = signal or (building_filings[-1] if building_filings else None)
+
         # TDLR registrations fill in size/value only until a city building permit exists.
-        valuation_filings = building_filings or tdlr_filings
+        valuation_filings = live_building or building_filings or live_tdlr or tdlr_filings
         latest_valuation = next(
             (f.valuation_usd for f in reversed(valuation_filings) if f.valuation_usd is not None),
             None,
@@ -218,32 +235,38 @@ def join_permits_into_projects(
             None,
         )
 
+        # Address, ZIP and contractor come from the lead's own record, never from
+        # another filing that merely shares the street address.
         project = Project(
             project_id=project_id,
-            canonical_address=max(group_sorted, key=lambda f: len(f.raw_street_address)).raw_street_address,
+            canonical_address=(
+                basis.raw_street_address
+                if basis is not None
+                else max(group_sorted, key=lambda f: len(f.raw_street_address)).raw_street_address
+            ),
             normalized_address_key=key,
             jurisdiction=jurisdiction,
-            zip_code=next((f.zip_code for f in reversed(group_sorted) if f.zip_code), None),
+            zip_code=(basis.zip_code if basis is not None else None)
+            or next((f.zip_code for f in reversed(group_sorted) if f.zip_code), None),
             latest_valuation_usd=latest_valuation,
             latest_area_sqft=latest_area,
-            contractor_raw=next((f.contractor_raw for f in reversed(group_sorted) if f.contractor_raw), None),
-            building_permit_filed_date=building_filings[-1].filed_date if building_filings else None,
+            contractor_raw=basis.contractor_raw if basis is not None and basis.is_building_permit else None,
+            building_permit_filed_date=basis.filed_date if basis is not None and basis.is_building_permit else None,
+            signal_filing_id=basis.filing_id if basis is not None else None,
             filing_ids=[f.filing_id for f in group_sorted],
         )
         projects.append(project)
 
-        if not building_filings:
-            if tdlr_filings:
-                trade_leads.extend(
-                    _early_registration_leads(
-                        project, group_sorted, tdlr_filings[-1], now, max_days_since_building_permit
-                    )
-                )
+        if signal is None:
             continue
 
-        latest_building_permit = building_filings[-1]
-        if latest_building_permit.filed_date is None:
+        if not signal.is_building_permit:
+            trade_leads.extend(
+                _early_registration_leads(project, group_sorted, signal, now, max_days_since_building_permit)
+            )
             continue
+
+        latest_building_permit = signal
 
         filed_date = latest_building_permit.filed_date
         if filed_date.tzinfo is None:
@@ -259,15 +282,7 @@ def join_permits_into_projects(
             )
             continue
 
-        trades_present = set()
-        for filing in group_sorted:
-            if filing.trade is None or filing.filed_date is None:
-                continue
-            trade_filed_date = filing.filed_date
-            if trade_filed_date.tzinfo is None:
-                trade_filed_date = trade_filed_date.replace(tzinfo=timezone.utc)
-            if trade_filed_date >= filed_date:
-                trades_present.add(filing.trade)
+        trades_present = _trades_filed_since(group_sorted, filed_date)
 
         for trade in WATCHED_TRADES:
             if trade in trades_present:
