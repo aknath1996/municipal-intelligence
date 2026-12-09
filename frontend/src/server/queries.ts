@@ -274,9 +274,15 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
         AND ($8::text[] IS NULL OR coalesce(s.status, 'NEW') = ANY($8::text[]))
         AND ($5::text IS NULL
              OR p.canonical_address ILIKE $5
+             OR p.contractor_raw ILIKE $5
              OR EXISTS (SELECT 1 FROM permits_and_filings f
+                          LEFT JOIN permit_hydration h ON h.filing_id = f.filing_id
                          WHERE f.project_id = p.project_id
-                           AND (f.project_name ILIKE $5 OR f.external_permit_number ILIKE $5)))
+                           AND (f.project_name ILIKE $5
+                                OR f.external_permit_number ILIKE $5
+                                OR f.contractor_raw ILIKE $5
+                                OR h.licensed_contractor_name ILIKE $5
+                                OR h.applicant_company ILIKE $5)))
         AND ($10::text IS NULL OR p.jurisdiction = $10)
         AND ($14::int IS NULL OR p.latest_area_sqft >= $14::int)
         AND ($17::text IS NULL OR p.size_band = $17::text)

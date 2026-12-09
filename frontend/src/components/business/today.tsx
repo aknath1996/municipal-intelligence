@@ -445,8 +445,8 @@ function TodayItem({
         </div>
       </div>
       {open && (
-        <div className="border-t border-slate-100 p-2 sm:p-3">
-          <LeadCard lead={lead} company={company} />
+        <div className="border-t border-slate-100 bg-slate-50/50">
+          <LeadCard lead={lead} company={company} compactDetails />
         </div>
       )}
     </li>

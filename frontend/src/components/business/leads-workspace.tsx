@@ -191,7 +191,7 @@ export function LeadsWorkspace() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Address, project name or permit #"
+              placeholder="Address, GC / company, project or permit #"
               className={`${fieldClass} pl-9`}
             />
           </div>

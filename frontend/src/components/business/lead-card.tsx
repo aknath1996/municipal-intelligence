@@ -16,7 +16,6 @@ import {
 import { DFW_TIME_ZONE, isNew, leadSignalLabel, outreachGuidance, recordAge } from "@/lib/priority";
 import { formatCompactUsd, formatDate } from "@/lib/format";
 import { callOpener, OpenerCompany } from "@/lib/next-five";
-import { PriorityBadge } from "./priority-badge";
 
 const ACTION_STYLE: Record<ReturnType<typeof outreachGuidance>["action"], string> = {
   "Call first": "border-emerald-200 bg-emerald-50 text-emerald-950",
@@ -51,6 +50,8 @@ interface LeadCardProps {
   busy?: boolean;
   /** The signed-in company, for the call opener. */
   company?: OpenerCompany;
+  /** Render incremental details only (when expanded inside a Today row). */
+  compactDetails?: boolean;
 }
 
 /** Web searches for a company named on the record; nothing is looked up or stored by MinLane. */
@@ -78,7 +79,7 @@ function CompanySearchLinks({ name, jurisdiction }: { name: string; jurisdiction
   );
 }
 
-export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
+export function LeadCard({ lead, onStatus, busy, company, compactDetails = false }: LeadCardProps) {
   const [open, setOpen] = useState(false);
   const hydrate = useHydrateLead();
   const panelId = useId();
@@ -94,162 +95,99 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
   const updates = lead.saved_trade_filings ?? [];
   const hasUpdates = updates.length > 0;
   const parties = lead.project_parties ?? [];
+  const hasDirectPhone = parties.some((p) => Boolean(p.phone));
   const permitLookup = lead.city_permit_lookup;
   const schedule = lead.planned_schedule;
   const sameAddress = lead.address_registration;
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
-      <div className="space-y-3 p-4 sm:p-5">
-        {/* Level 1: decide in three seconds */}
-        <div className="flex items-start gap-4">
-          <PriorityBadge score={lead.priority} />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">{lead.title}</h3>
-              {isNew(lead) && (
-                <span className="rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
-                  New to feed
-                </span>
-              )}
-              {lead.status !== "NEW" && (
-                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
-                  {STATUS_LABELS[lead.status]}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 flex items-center gap-1 text-sm text-slate-600">
-              <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">
-                {lead.address}, {lead.jurisdiction}
-                {lead.zip_code && ` ${lead.zip_code}`}
-              </span>
-            </p>
-          </div>
-          {(value || size) && (
-            <div className="shrink-0 text-right">
-              <p className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value ?? size}</p>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">{value ? "Project value" : "Building size"}</p>
-            </div>
-          )}
-        </div>
-
-        {hasUpdates ? (
-          <section aria-label="Saved lead update" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-            <p><strong>Recheck first:</strong> We found matching trade permit records dated after you saved this lead. Ask whether quotes are still being accepted.</p>
-            <ul className="mt-1 space-y-1">
-              {updates.map((update) => (
-                <li key={update.filing_id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-                  <span>{TRADE_LABELS[update.trade]} · <time dateTime={update.filed_date}>{formatDate(update.filed_date)}</time></span>
-                  {update.source_url && (
-                    <a href={update.source_url} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
-                      Permit {update.permit_number} <span className="sr-only">(opens in new tab)</span>
-                    </a>
+    <article
+      className={
+        compactDetails
+          ? "bg-transparent"
+          : "rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md"
+      }
+    >
+      <div className={compactDetails ? "divide-y divide-slate-200/80 px-4 py-2 sm:px-5" : "divide-y divide-slate-100 p-4 sm:p-5"}>
+        {/* Level 1: decide in three seconds (omitted when expanded inside Today) */}
+        {!compactDetails && (
+          <div className="space-y-3 pb-3.5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">{lead.title}</h3>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                    Score {lead.priority}
+                  </span>
+                  {isNew(lead) && (
+                    <span className="rounded-full bg-primary-600 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+                      New
+                    </span>
                   )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : (
-          <div className={`rounded-lg border px-3 py-2 text-sm ${ACTION_STYLE[guidance.action]}`}>
-            <p><strong>{guidance.action}:</strong> {guidance.detail}</p>
-          </div>
-        )}
-
-        <section aria-label="Lead signal" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-          <p className="text-sm font-semibold text-slate-900">
-            {hasUpdates && !registration ? STAGE_LABELS.NEW_COMMERCIAL_PERMIT : leadSignalLabel(lead)}
-          </p>
-          {!hasUpdates && <p className="mt-0.5 text-sm text-slate-700">{STAGE_DESCRIPTIONS[lead.stage]}</p>}
-          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-slate-600">
-            <span>
-              {registration ? "Registration date" : "Building permit date"}:{" "}
-              {signalDate && lead.signal_date ? <time dateTime={lead.signal_date}>{signalDate}</time> : "Not stated"}
-              {age !== null && <span className="font-semibold"> ({age === 0 ? "today" : `${age} ${age === 1 ? "day" : "days"} ago`})</span>}
-            </span>
-            {lead.signal_status ? (
-              <span>Status: <span className="font-semibold">{lead.signal_status}</span></span>
-            ) : !registration && lead.signal_source && STATUS_NOT_PUBLISHED[lead.signal_source] ? (
-              <span>Status: not provided by {STATUS_NOT_PUBLISHED[lead.signal_source]}</span>
-            ) : null}
-            {addedDate && lead.first_seen && (
-              <span>Added to your feed: <time dateTime={lead.first_seen}>{addedDate}</time></span>
-            )}
-            {lead.signal_source_url && (
-              <a
-                href={lead.signal_source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-              >
-                {registration ? "View registration source" : "View building permit source"}
-                <ExternalLink aria-hidden className="h-3 w-3" />
-                <span className="sr-only"> (opens in new tab)</span>
-              </a>
-            )}
-          </div>
-          {lead.signal_source === "APPRAISAL_DISTRICT" && (
-            <p className="mt-1.5 text-xs text-slate-600">Appraisal district records can appear weeks after the city permit date.</p>
-          )}
-          {lead.size_band === "MEGA" && (
-            <p className="mt-1.5 text-xs text-slate-600">
-              Very large project ($25M and up, or the size listed suggests it). Trade contractors on projects this size are
-              often chosen early, so it ranks lower. Confirm before investing time.
-            </p>
-          )}
-          {lead.other_building_permits > 0 && (
-            <p className="mt-1.5 text-xs text-slate-600">
-              {lead.other_building_permits === 1 ? "1 other active building permit is" : `${lead.other_building_permits} other active building permits are`}{" "}
-              on file at this address. Trade permits here may belong to another job at the same address.
-            </p>
-          )}
-          {lead.trades.filter((t) => t.same_parcel_permit).map(({ trade, same_parcel_permit: p }) => p && (
-            <p key={trade} className="mt-1.5 text-xs text-slate-600">
-              {TRADE_LABELS[trade]} permit {p.permit_number} was filed on the same parcel at {p.address} (
-              <time dateTime={p.filed_date}>{formatDate(p.filed_date)}</time>). It may cover this job.{" "}
-              <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
-                Source<span className="sr-only"> for {p.permit_number} (opens in new tab)</span>
-              </a>
-            </p>
-          ))}
-        </section>
-
-        {schedule && (
-          <section aria-label="Planned construction schedule" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-            <p className="font-semibold text-slate-900">Planned construction</p>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700">
-              {schedule.start_date && (
-                <span>Start: <time dateTime={schedule.start_date}>{formatDate(schedule.start_date)}</time></span>
-              )}
-              {schedule.completion_date && (
-                <span>Completion: <time dateTime={schedule.completion_date}>{formatDate(schedule.completion_date)}</time></span>
+                  {lead.status !== "NEW" && (
+                    <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">
+                      {STATUS_LABELS[lead.status]}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 flex items-center gap-1 text-sm text-slate-600">
+                  <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    {lead.address}, {lead.jurisdiction}
+                    {lead.zip_code && ` ${lead.zip_code}`}
+                  </span>
+                </p>
+              </div>
+              {(value || size) && (
+                <div className="shrink-0 text-right">
+                  <p className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value ?? size}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-slate-500">{value ? "Project value" : "Building size"}</p>
+                </div>
               )}
             </div>
-            <p className="mt-1 text-xs text-slate-600">
-              Estimates from the Texas project registration, not bid deadlines.{" "}
-              {schedule.source_url && (
-                <a href={schedule.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
-                  View schedule source<span className="sr-only"> (opens in new tab)</span>
-                </a>
-              )}
-            </p>
-          </section>
+
+            {hasUpdates ? (
+              <section aria-label="Saved lead update" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                <p><strong>Recheck first:</strong> We found matching trade permit records dated after you saved this lead. Ask whether quotes are still being accepted.</p>
+                <ul className="mt-1 space-y-1">
+                  {updates.map((update) => (
+                    <li key={update.filing_id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                      <span>{TRADE_LABELS[update.trade]} · <time dateTime={update.filed_date}>{formatDate(update.filed_date)}</time></span>
+                      {update.source_url && (
+                        <a href={update.source_url} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+                          Permit {update.permit_number} <span className="sr-only">(opens in new tab)</span>
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : (
+              <div className={`rounded-lg border px-3 py-2 text-sm ${ACTION_STYLE[guidance.action]}`}>
+                <p><strong>{guidance.action}:</strong> {guidance.detail}</p>
+              </div>
+            )}
+          </div>
         )}
 
-        <section aria-label="Who to contact" className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+        <section aria-label="Who to contact" className="py-3 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <p className="font-semibold text-slate-900">Contact path</p>
             <span className="text-xs text-slate-500">
               {registration ? "Pre-permit (TDLR registration)" : "City building permit"}
             </span>
           </div>
-          <p className="text-slate-600">
-            {parties.length > 0
-              ? "Work top to bottom. No verified direct phone/email yet — use the links below to reach the company."
-              : registration
+          {parties.length === 0 ? (
+            <p className="mt-0.5 text-slate-600">
+              {registration
                 ? "No design firm or owner is named on this registration."
-                : "Our permit data does not name a contractor yet."}
-          </p>
+                : "No contractor or applicant company named yet."}
+            </p>
+          ) : !hasDirectPhone ? (
+            <p className="mt-0.5 text-xs text-slate-500">
+              Work top to bottom — use Google or LinkedIn below to pull a direct office number.
+            </p>
+          ) : null}
           {parties.length > 0 ? (
             <ol className="mt-1.5 space-y-1.5">
               {parties.map(({ role, name, license, phone, website, source_url }, idx) => (
@@ -279,7 +217,7 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
                       {PARTY_LABELS[role]}
                       {license && <> · Lic <span className="font-mono">{license}</span></>}
                     </span>
-                    {source_url && (
+                    {source_url && source_url !== lead.signal_source_url && (
                       <a href={source_url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-primary-700 underline underline-offset-2">
                         View record<span className="sr-only"> for {name} (opens in new tab)</span>
                       </a>
@@ -301,11 +239,11 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
               >
                 Search this address<span className="sr-only"> on Google (opens in new tab)</span>
               </a>
-              {(sameAddress?.owner || sameAddress?.design_firm) && " · The Texas registration at this address below names companies that may be involved."}
+              {(sameAddress?.owner || sameAddress?.design_firm) && " · See separate Texas registration below."}
             </p>
           )}
           {lead.signal_source_url?.includes("CapDetail.aspx") ? (
-            <p className="mt-1.5 text-xs text-slate-600">
+            <p className="mt-2 text-xs text-slate-600">
               <a
                 href={lead.signal_source_url}
                 target="_blank"
@@ -318,7 +256,7 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
               </a>
             </p>
           ) : permitLookup ? (
-            <div className="mt-1.5 space-y-1 text-xs text-slate-600">
+            <div className="mt-2 space-y-1 text-xs text-slate-600">
               <div className="flex flex-wrap items-center gap-2">
                 {dataSource === "api" && (
                   <button
@@ -355,8 +293,83 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
           ) : null}
         </section>
 
+        <section aria-label="Lead signal" className="py-3">
+          <p className="text-sm font-semibold text-slate-900">
+            {hasUpdates && !registration ? STAGE_LABELS.NEW_COMMERCIAL_PERMIT : leadSignalLabel(lead)}
+          </p>
+          {!hasUpdates && <p className="mt-0.5 text-xs text-slate-600">{STAGE_DESCRIPTIONS[lead.stage]}</p>}
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-slate-600">
+            <span>
+              {registration ? "Registration date" : "Building permit date"}:{" "}
+              {signalDate && lead.signal_date ? <time dateTime={lead.signal_date}>{signalDate}</time> : "Not stated"}
+              {age !== null && <span className="font-semibold"> ({age === 0 ? "today" : `${age} ${age === 1 ? "day" : "days"} ago`})</span>}
+            </span>
+            {lead.signal_status ? (
+              <span>Status: <span className="font-semibold">{lead.signal_status}</span></span>
+            ) : !registration && lead.signal_source && STATUS_NOT_PUBLISHED[lead.signal_source] ? (
+              <span>Status: not provided by {STATUS_NOT_PUBLISHED[lead.signal_source]}</span>
+            ) : null}
+            {addedDate && lead.first_seen && (
+              <span>Added: <time dateTime={lead.first_seen}>{addedDate}</time></span>
+            )}
+            {lead.signal_source_url && !lead.signal_source_url.includes("CapDetail.aspx") && (
+              <a
+                href={lead.signal_source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded font-medium text-primary-700 underline underline-offset-2 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+              >
+                {registration ? "View registration" : "View permit source"}
+                <ExternalLink aria-hidden className="h-3 w-3" />
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+            )}
+          </div>
+          {lead.signal_source === "APPRAISAL_DISTRICT" && (
+            <p className="mt-1.5 text-xs text-slate-600">Appraisal district records can appear weeks after the city permit date.</p>
+          )}
+          {lead.size_band === "MEGA" && (
+            <p className="mt-1.5 text-xs text-slate-600">
+              Very large project ($25M and up, or the size listed suggests it). Trade contractors on projects this size are
+              often chosen early, so it ranks lower. Confirm before investing time.
+            </p>
+          )}
+          {lead.other_building_permits > 0 && (
+            <p className="mt-1.5 text-xs text-slate-600">
+              {lead.other_building_permits === 1 ? "1 other active building permit is" : `${lead.other_building_permits} other active building permits are`}{" "}
+              on file at this address. Trade permits here may belong to another job at the same address.
+            </p>
+          )}
+          {lead.trades.filter((t) => t.same_parcel_permit).map(({ trade, same_parcel_permit: p }) => p && (
+            <p key={trade} className="mt-1.5 text-xs text-slate-600">
+              {TRADE_LABELS[trade]} permit {p.permit_number} was filed on the same parcel at {p.address} (
+              <time dateTime={p.filed_date}>{formatDate(p.filed_date)}</time>). It may cover this job.{" "}
+              <a href={p.source_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
+                Source<span className="sr-only"> for {p.permit_number} (opens in new tab)</span>
+              </a>
+            </p>
+          ))}
+        </section>
+
+        {schedule && (
+          <section aria-label="Planned construction schedule" className="py-3 text-sm">
+            <p className="font-semibold text-slate-900">Planned construction</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700">
+              {schedule.start_date && (
+                <span>Start: <time dateTime={schedule.start_date}>{formatDate(schedule.start_date)}</time></span>
+              )}
+              {schedule.completion_date && (
+                <span>Completion: <time dateTime={schedule.completion_date}>{formatDate(schedule.completion_date)}</time></span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Estimates from the Texas project registration, not bid deadlines.
+            </p>
+          </section>
+        )}
+
         {sameAddress && (
-          <section aria-label="Texas registration at this address" className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm">
+          <section aria-label="Texas registration at this address" className="py-3 text-sm">
             <p className="font-semibold text-slate-900">Texas registration at this address</p>
             <p className="text-xs text-slate-600">
               Filed separately from the city permit. Nothing in either record links them, so it may be a different project at this address.
