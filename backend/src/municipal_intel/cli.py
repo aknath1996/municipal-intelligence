@@ -34,6 +34,12 @@ from municipal_intel.adapters.hydrators.energov import ENERGOV_AGENCIES, EnerGov
 from municipal_intel.adapters.hydrators.etrakit import ETRAKIT_AGENCIES, ETrakitHydrator
 from municipal_intel.adapters.hydrators.google_places import lookup_google_place_business
 from municipal_intel.adapters.hydrators.tdlr_licenses import lookup_tdlr_business
+from municipal_intel.adapters.notifications.daily_digest import (
+    DEFAULT_FROM,
+    DigestLead,
+    render_digest_email,
+    send_via_resend,
+)
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
@@ -477,6 +483,120 @@ def enrich_contractors(
                     f"  [places] {company_name} -> phone={hit.business_phone or '-'} | web={hit.business_website or '-'}"
                 )
     typer.echo(f"Google Places enrichment complete: {places_matched}/{len(places_pending)} matched.")
+
+
+@app.command("send-digest")
+def send_digest(
+    dry_run: bool = typer.Option(False, help="Render and print digest summary without sending emails"),
+    max_call: int = typer.Option(5, help="Max Call-today leads per email"),
+    max_early: int = typer.Option(3, help="Max Early-TDLR leads per email"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Send the 7:00 AM Daily Digest email (matching Today) to every active or
+    trialing tenant member via Resend. Deduplicates by (tenant, email, DFW date).
+    """
+    import os
+    from zoneinfo import ZoneInfo
+    from sqlalchemy import text as sa_text
+
+    load_dotenv(BACKEND_ROOT / ".env")
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    from_addr = os.getenv("DIGEST_FROM_EMAIL", DEFAULT_FROM).strip() or DEFAULT_FROM
+    if not dry_run and not api_key:
+        typer.echo("RESEND_API_KEY not set — skipping live digest delivery (use --dry-run to preview).")
+        return
+
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+    today_dfw = datetime.now(ZoneInfo("America/Chicago")).date()
+    sent_count = 0
+    skipped_already = 0
+    skipped_empty = 0
+
+    with engine.connect() as conn:
+        recipients = conn.execute(sa_text("SELECT tenant_id, tenant_name, recipient_email FROM municipal_digest_recipients()")).all()
+        if not recipients:
+            typer.echo("No eligible active/trialing tenant recipients found.")
+            return
+
+        by_tenant: dict[UUID, list[tuple[str, str]]] = {}
+        for tid, tname, email in recipients:
+            by_tenant.setdefault(tid, []).append((tname, email))
+
+        for tid, members in by_tenant.items():
+            tname = members[0][0]
+            rows = conn.execute(
+                sa_text(
+                    "SELECT bucket, project_id, title, address, jurisdiction, value_usd, area_sqft, "
+                    "priority, trades, contact_name, contact_role, contact_phone, record_url "
+                    "FROM municipal_tenant_digest_leads(:tid, :mc, :me)"
+                ),
+                {"tid": str(tid), "mc": max_call, "me": max_early},
+            ).all()
+            leads = [
+                DigestLead(
+                    bucket=r[0],
+                    project_id=r[1],
+                    title=r[2] or r[3],
+                    address=r[3],
+                    jurisdiction=r[4],
+                    value_usd=r[5],
+                    area_sqft=r[6],
+                    priority=r[7],
+                    trades=list(r[8] or []),
+                    contact_name=r[9],
+                    contact_role=r[10],
+                    contact_phone=r[11],
+                    record_url=r[12],
+                )
+                for r in rows
+            ]
+            if not leads:
+                skipped_empty += len(members)
+                continue
+
+            subject, html_body, text_body = render_digest_email(tname, leads, today_dfw)
+            for _, email in members:
+                already = conn.execute(
+                    sa_text(
+                        "SELECT 1 FROM digest_deliveries "
+                        "WHERE tenant_id = :tid AND recipient_email = :email AND sent_date = :d"
+                    ),
+                    {"tid": str(tid), "email": email, "d": today_dfw},
+                ).first()
+                if already and not dry_run:
+                    skipped_already += 1
+                    continue
+                if dry_run:
+                    typer.echo(f"[dry-run] tenant={tname} | leads={len(leads)} | subject={subject}")
+                    for item in leads:
+                        typer.echo(f"    [{item.bucket}] {item.title[:60]} ({item.jurisdiction}) | who={item.contact_name or '-'}")
+                    sent_count += 1
+                    continue
+
+                provider_id = send_via_resend(
+                    api_key=api_key,
+                    to_email=email,
+                    subject=subject,
+                    html_body=html_body,
+                    text_body=text_body,
+                    from_addr=from_addr,
+                )
+                conn.execute(
+                    sa_text(
+                        "INSERT INTO digest_deliveries (tenant_id, recipient_email, sent_date, lead_count, provider_id) "
+                        "VALUES (:tid, :email, :d, :cnt, :pid) ON CONFLICT DO NOTHING"
+                    ),
+                    {"tid": str(tid), "email": email, "d": today_dfw, "cnt": len(leads), "pid": provider_id},
+                )
+                conn.commit()
+                sent_count += 1
+                typer.echo(f"  [sent] tenant={tname} | leads={len(leads)} | id={provider_id}")
+
+    typer.echo(
+        f"Digest complete ({'dry-run' if dry_run else 'live'}): "
+        f"{sent_count} sent, {skipped_already} already sent today, {skipped_empty} quiet."
+    )
 
 
 @app.command("run-metro")

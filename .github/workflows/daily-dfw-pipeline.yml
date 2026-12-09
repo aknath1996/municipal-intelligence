@@ -74,3 +74,11 @@ jobs:
         env:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
         run: municipal-intel build-leads tx_dallas_metro
+
+      - name: Step 6 - Send 7:00 AM Daily Digest email (Resend)
+        env:
+          INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          DIGEST_FROM_EMAIL: ${{ secrets.DIGEST_FROM_EMAIL }}
+        continue-on-error: true
+        run: municipal-intel send-digest
