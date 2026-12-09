@@ -26,6 +26,10 @@ from municipal_intel.adapters.connectors.socrata_permits import SocrataPermitCon
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
 from municipal_intel.adapters.geocoding.census import CensusGeocoder
 from municipal_intel.adapters.hydrators.accela import ACCELA_AGENCIES, AccelaHydrator
+from municipal_intel.adapters.hydrators.dallas_reports import (
+    fetch_dallas_active_report_xlsx,
+    parse_dallas_report_xlsx,
+)
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
@@ -362,6 +366,39 @@ def hydrate_permits(
         sleep_for = max(pause_seconds, 300) if hit_429 else pause_seconds
         typer.echo(f"Sleeping {sleep_for}s before next polite batch...")
         time.sleep(sleep_for)
+
+
+@app.command("sync-dallas-report")
+def sync_dallas_report(
+    config_name: str = _CONFIG_ARG,
+    file: Path | None = typer.Option(None, help="Optional local DallasNow .xlsx file; omit to download Building Active live"),
+    rebuild: bool = typer.Option(True, help="Run build-leads after importing the report"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Bulk-hydrate Dallas commercial building permits from DallasNow's official
+    Building Active Excel report (status, Applicant Business Name, real
+    Valuation, Parcel Number, and direct CapDetail URLs in one HTTP call).
+    """
+    config = _load_metro_config(config_name)
+    repo = _repo(database_url)
+    if file is not None:
+        xlsx_bytes = file.read_bytes()
+        typer.echo(f"Loaded local DallasNow report: {file} ({len(xlsx_bytes):,} bytes)")
+    else:
+        typer.echo("Downloading DallasNow Building Active report (reportID=8278, ALL districts)...")
+        xlsx_bytes = fetch_dallas_active_report_xlsx()
+        typer.echo(f"Downloaded {len(xlsx_bytes):,} bytes")
+
+    rows = parse_dallas_report_xlsx(xlsx_bytes)
+    typer.echo(f"Parsed {len(rows)} commercial building rows from DallasNow report")
+    matched, with_app, val_filled = repo.apply_dallas_report_rows(rows)
+    typer.echo(
+        f"Applied to Neon: {matched} matched stored Dallas permits "
+        f"({with_app} with Applicant Business Name, {val_filled} valuations backfilled)."
+    )
+    if rebuild and matched > 0:
+        _build(config, repo)
 
 
 @app.command("run-metro")

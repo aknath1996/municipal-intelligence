@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from municipal_intel.adapters.geocoding.census import AddressInput
 from municipal_intel.adapters.hydrators.accela import AccelaHydrationResult, normalize_company_name
+from municipal_intel.adapters.hydrators.dallas_reports import DallasReportRow
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem, Project, TradeLead
 from municipal_intel.engine.permit_status import CANCELLED_STATUSES
 from municipal_intel.persistence.tables import (
@@ -448,6 +449,66 @@ class MetroRepository:
                 )
             )
             session.commit()
+
+    def apply_dallas_report_rows(self, rows: list[DallasReportRow]) -> tuple[int, int, int]:
+        """
+        Bulk-hydrate stored Dallas building permits from a DallasNow Excel report.
+        Updates permit_hydration (status, applicant company, direct record URL) and
+        backfills missing valuation_usd / parcel_key on permits_and_filings.
+        Returns (matched_filings, with_applicant, valuations_backfilled).
+        """
+        if not rows:
+            return 0, 0, 0
+        by_num = {r.permit_number: r for r in rows}
+        now = datetime.now(timezone.utc)
+        matched = 0
+        with_app = 0
+        val_filled = 0
+        with self._session_factory() as session:
+            filings = (
+                session.query(PermitFilingTable)
+                .filter(
+                    PermitFilingTable.source == PermitSourceSystem.DALLAS_OPENDATA.value,
+                    PermitFilingTable.external_permit_number.in_(list(by_num.keys())),
+                )
+                .all()
+            )
+            existing_hyd = {
+                h.filing_id: h
+                for h in session.query(PermitHydrationTable)
+                .filter(PermitHydrationTable.filing_id.in_([f.filing_id for f in filings]))
+                .all()
+            }
+            for f in filings:
+                r = by_num.get(f.external_permit_number)
+                if r is None:
+                    continue
+                matched += 1
+                if r.applicant_company:
+                    with_app += 1
+                if f.valuation_usd is None and r.valuation_usd is not None:
+                    f.valuation_usd = r.valuation_usd
+                    val_filled += 1
+                if f.parcel_key is None and r.parcel_key is not None:
+                    f.parcel_key = r.parcel_key
+                prev = existing_hyd.get(f.filing_id)
+                session.merge(
+                    PermitHydrationTable(
+                        filing_id=f.filing_id,
+                        portal_family="DALLASNOW_REPORT",
+                        portal_record_url=r.portal_record_url or (prev.portal_record_url if prev else None),
+                        portal_status=r.portal_status or (prev.portal_status if prev else None),
+                        licensed_contractor_name=prev.licensed_contractor_name if prev else None,
+                        licensed_contractor_role=prev.licensed_contractor_role if prev else None,
+                        licensed_contractor_license=prev.licensed_contractor_license if prev else None,
+                        applicant_company=r.applicant_company or (prev.applicant_company if prev else None),
+                        contractor_id=prev.contractor_id if prev else None,
+                        hydrated_at=now,
+                        last_error=None,
+                    )
+                )
+            session.commit()
+        return matched, with_app, val_filled
 
     def tracked_project_ids(self) -> set[str]:
         """
