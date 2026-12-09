@@ -25,7 +25,7 @@ CANCELLED_STATUSES = frozenset({
 # The work under this record is finished, or the permit lapsed.
 FINISHED_STATUSES = frozenset({
     "finaled", "final", "completed", "expired", "closed",
-    "closed - complete", "closed - expired",  # DallasNow Accela labels
+    "closed - complete", "closed - expired", "permit expired", "pending co",  # DallasNow Accela labels
     "inspection completed", "project closed",  # TDLR TABS labels
 })
 
@@ -33,13 +33,14 @@ FINISHED_STATUSES = frozenset({
 LIVE_STATUSES = frozenset({
     "issued", "approved", "approved for issue", "plan review", "awaiting client reply", "pending",
     "inspection phase", "in review", "ready to issue", "awaiting payment",  # DallasNow Accela labels
+    "payment due", "revisions required", "additional info required", "document received",
     # TDLR TABS labels
     "project registered", "review pending", "review complete", "preliminary review pending",
     "preliminary plan review", "inspection scheduled", "inspection process",
 })
 
-# The city hasn't accepted the application as complete.
-INCOMPLETE_STATUSES = frozenset({"incomplete submittal"})
+# The city hasn't accepted the application as complete, or it is at risk of lapsing.
+INCOMPLETE_STATUSES = frozenset({"incomplete submittal", "application about to expire"})
 
 # Dallas publishes no status. Its staff sometimes write "DO NOT ISSUE/PROCESS"
 # into the description; connectors record that as this status. ("WE DO NOT

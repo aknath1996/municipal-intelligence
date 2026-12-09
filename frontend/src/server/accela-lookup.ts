@@ -25,14 +25,16 @@ const CLOSED_STATUSES = new Set([
   "void", "voided", "withdrawn", "cancelled", "canceled", "denied", "revoked",
   "closed - denied", "closed - withdrawn", "closed - cancelled", "closed - canceled",
   "finaled", "final", "completed", "expired", "closed", "closed - complete", "closed - expired",
+  "permit expired", "pending co",
 ]);
 
 const LIVE_STATUSES = new Set([
   "issued", "approved", "approved for issue", "plan review", "awaiting client reply", "pending",
   "inspection phase", "in review", "ready to issue", "awaiting payment",
+  "payment due", "revisions required", "additional info required", "document received",
 ]);
 
-const INCOMPLETE_STATUSES = new Set(["incomplete submittal"]);
+const INCOMPLETE_STATUSES = new Set(["incomplete submittal", "application about to expire"]);
 
 const COMPANY_HINT = /\b(?:LLC|L\.L\.C|LP|L\.P|INC|CORP|CO\.|COMPANY|CONSTRUCTION|BUILDERS|CONTRACTORS|CONTRACTING|GROUP|SERVICES|PARTNERS|ENTERPRISES|DEVELOPMENT|COMMERCIAL|DESIGN|ARCHITECTS|ENGINEERING|PROPERTIES|HOMES|MECHANICAL|ELECTRIC|ELECTRICAL|PLUMBING|HVAC|SOLUTIONS|SYSTEMS|HOLDINGS|MANAGEMENT|ASSOCIATES|STUDIO|LTD)\b/i;
 const STREET_OR_ZIP = /^(?:\d+\s+\S|.*,\s*[A-Z]{2},?\s*\d{5}|\d{6,}\b)/;

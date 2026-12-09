@@ -387,9 +387,12 @@ def test_lead_records_need_checking_by_status():
         return projects[0].signal_check, len(leads)
 
     assert lead_project("Issued") == (None, 3)
+    assert lead_project("Payment Due") == (None, 3)
     assert lead_project(None) == ("MISSING_STATUS", 3)
     assert lead_project("Closed - Denied") == ("CLOSED", 0)
+    assert lead_project("Pending CO") == ("CLOSED", 0)
     assert lead_project("Incomplete Submittal") == ("INCOMPLETE", 3)
+    assert lead_project("Application About to Expire") == ("INCOMPLETE", 3)
     assert lead_project("Hold note in city record") == ("CITY_HOLD", 3)
     # Unknown statuses fail closed: the lead stays, but must be verified first.
     assert lead_project("Expired - Inactive") == ("UNRECOGNIZED_STATUS", 3)
