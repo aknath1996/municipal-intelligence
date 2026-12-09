@@ -339,9 +339,18 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
             coalesce(f.contractor_raw, h.licensed_contractor_name) AS contractor_raw,
             h.licensed_contractor_license AS hydrated_license,
             h.applicant_company AS hydrated_applicant,
+            c_gc.business_phone AS hydrated_contractor_phone,
+            c_app.business_phone AS hydrated_applicant_phone,
             f.tdlr_parties, f.tdlr_schedule
        FROM permits_and_filings f
        LEFT JOIN permit_hydration h ON h.filing_id = f.filing_id
+       LEFT JOIN contractors c_gc ON c_gc.contractor_id = h.contractor_id
+       LEFT JOIN LATERAL (
+         SELECT business_phone FROM contractors
+          WHERE normalized_name = btrim(regexp_replace(lower(h.applicant_company), '[^a-z0-9]+', ' ', 'g'))
+            AND business_phone IS NOT NULL
+          LIMIT 1
+       ) c_app ON h.applicant_company IS NOT NULL
       WHERE f.project_id = ANY($1::text[])`,
     [rows.map((r) => r.project_id)]
   );

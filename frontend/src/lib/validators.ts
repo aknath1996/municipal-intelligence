@@ -140,6 +140,7 @@ export const LeadProjectSchema = z.object({
     role: z.enum(["owner", "design_firm", "permit_contractor", "permit_applicant"]),
     name: z.string().min(1),
     license: z.string().optional(),
+    phone: z.string().optional(),
     source_url: z.string(),
   })).optional(),
   planned_schedule: z.object({

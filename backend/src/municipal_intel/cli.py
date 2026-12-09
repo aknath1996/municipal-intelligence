@@ -30,6 +30,7 @@ from municipal_intel.adapters.hydrators.dallas_reports import (
     fetch_dallas_active_report_xlsx,
     parse_dallas_report_xlsx,
 )
+from municipal_intel.adapters.hydrators.tdlr_licenses import lookup_tdlr_business
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
@@ -399,6 +400,41 @@ def sync_dallas_report(
     )
     if rebuild and matched > 0:
         _build(config, repo)
+
+
+@app.command("enrich-contractors")
+def enrich_contractors(
+    limit: int = typer.Option(100, help="Max unenriched contractors/companies to check against TDLR"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Enrich cached contractors and hydrated applicant companies against Texas
+    TDLR All Licenses (data.texas.gov 7358-krk7) for verified business phone
+    numbers and state license metadata (exact normalized company match only).
+    """
+    import httpx
+
+    repo = _repo(database_url)
+    pending = repo.contractors_needing_tdlr_enrichment(limit=limit)
+    if not pending:
+        typer.echo("All cached contractors have already been checked against TDLR.")
+        return
+
+    typer.echo(f"Checking {len(pending)} cached company profile(s) against Texas TDLR...")
+    matched = 0
+    with httpx.Client(timeout=15.0, headers={"User-Agent": "MinLane/1.0 (+https://minlane.com)"}) as client:
+        for cid, company_name in pending:
+            hit = lookup_tdlr_business(company_name, client=client)
+            repo.save_contractor_tdlr_enrichment(
+                cid,
+                business_phone=hit.business_phone if hit else None,
+                tdlr_license_number=hit.license_number if hit else None,
+                tdlr_license_type=hit.license_type if hit else None,
+            )
+            if hit:
+                matched += 1
+                typer.echo(f"  [phone] {company_name} -> {hit.business_phone} ({hit.license_type} #{hit.license_number})")
+    typer.echo(f"TDLR enrichment complete: {matched}/{len(pending)} matched with verified business phone.")
 
 
 @app.command("run-metro")

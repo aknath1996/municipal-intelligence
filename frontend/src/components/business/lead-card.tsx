@@ -252,11 +252,19 @@ export function LeadCard({ lead, onStatus, busy, company }: LeadCardProps) {
           </p>
           {parties.length > 0 ? (
             <ol className="mt-1.5 space-y-1.5">
-              {parties.map(({ role, name, license, source_url }, idx) => (
+              {parties.map(({ role, name, license, phone, source_url }, idx) => (
                 <li key={`${role}-${name}`} className="flex flex-col gap-0.5">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-semibold text-slate-500">{idx + 1}.</span>
                     <span className="font-medium text-slate-900">{name}</span>
+                    {phone && (
+                      <a
+                        href={`tel:${phone.replace(/\D/g, "")}`}
+                        className="text-xs font-semibold text-emerald-700 underline underline-offset-2"
+                      >
+                        {phone}
+                      </a>
+                    )}
                     <span className="text-xs text-slate-600">
                       {PARTY_LABELS[role]}
                       {license && <> · Lic <span className="font-mono">{license}</span></>}

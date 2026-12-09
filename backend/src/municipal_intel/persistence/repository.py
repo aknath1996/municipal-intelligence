@@ -510,6 +510,73 @@ class MetroRepository:
             session.commit()
         return matched, with_app, val_filled
 
+    def contractors_needing_tdlr_enrichment(self, *, limit: int = 100) -> list[tuple[str, str]]:
+        """
+        Ensure hydrated applicant companies also have contractor cache rows,
+        then return [(contractor_id, company_name)] not yet checked against TDLR.
+        """
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            # Promote hydrated applicant companies into the contractors cache if absent.
+            app_names = [
+                row[0]
+                for row in session.query(PermitHydrationTable.applicant_company)
+                .filter(PermitHydrationTable.applicant_company.is_not(None))
+                .distinct()
+                .all()
+            ]
+            existing_norms = {
+                row[0] for row in session.query(ContractorTable.normalized_name).all()
+            }
+            added = False
+            for name in app_names:
+                norm = normalize_company_name(name)
+                if norm and norm not in existing_norms:
+                    existing_norms.add(norm)
+                    session.merge(
+                        ContractorTable(
+                            contractor_id=norm,
+                            company_name=name,
+                            normalized_name=norm,
+                            source="HYDRATED_APPLICANT",
+                            updated_at=now,
+                        )
+                    )
+                    added = True
+            if added:
+                session.commit()
+
+            rows = (
+                session.query(ContractorTable.contractor_id, ContractorTable.company_name)
+                .filter(ContractorTable.tdlr_enriched_at.is_(None))
+                .order_by(ContractorTable.updated_at.desc())
+                .limit(limit)
+                .all()
+            )
+            return [(cid, cname) for cid, cname in rows]
+
+    def save_contractor_tdlr_enrichment(
+        self,
+        contractor_id: str,
+        *,
+        business_phone: Optional[str],
+        tdlr_license_number: Optional[str],
+        tdlr_license_type: Optional[str],
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            row = session.get(ContractorTable, contractor_id)
+            if row is not None:
+                if business_phone:
+                    row.business_phone = business_phone
+                if tdlr_license_number:
+                    row.tdlr_license_number = tdlr_license_number
+                if tdlr_license_type:
+                    row.tdlr_license_type = tdlr_license_type
+                row.tdlr_enriched_at = now
+                row.updated_at = now
+                session.commit()
+
     def tracked_project_ids(self) -> set[str]:
         """
         Projects some company has Saved or is working (Contacted/Bidding).
