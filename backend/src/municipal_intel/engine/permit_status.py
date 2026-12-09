@@ -32,9 +32,9 @@ FINISHED_STATUSES = frozenset({
 
 # The application or registration is moving through the normal process.
 LIVE_STATUSES = frozenset({
-    "issued", "approved", "approved for issue", "plan review", "awaiting client reply", "pending",
+    "issued", "permit issued", "approved", "approved for issue", "plan review", "awaiting client reply", "pending",
     "inspection phase", "in review", "ready to issue", "awaiting payment",  # DallasNow Accela labels
-    "payment due", "revisions required", "additional info required", "document received",
+    "payment due", "revisions required", "additional info required", "document received", "requires resubmittal",
     # TDLR TABS labels
     "project registered", "review pending", "review complete", "preliminary review pending",
     "preliminary plan review", "inspection scheduled", "inspection process",

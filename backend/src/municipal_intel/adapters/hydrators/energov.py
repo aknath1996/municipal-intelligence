@@ -40,6 +40,14 @@ ENERGOV_AGENCIES: dict[str, EnerGovAgency] = {
         tenant_url="SelfService",
         portal_family="ENERGOV_MCKINNEY",
     ),
+    "Allen, TX": EnerGovAgency(
+        base_url="https://cityofallentx-energovweb.tylerhost.net/apps/selfservice",
+        portal_url="https://cityofallentx-energovweb.tylerhost.net/apps/selfservice",
+        tenant_id="1",
+        tenant_name="AllenTXProd",
+        tenant_url="AllenTXProd",
+        portal_family="ENERGOV_ALLEN",
+    ),
 }
 
 _GC_ROLES = ("general contractor", "building contractor", "contractor")
@@ -122,8 +130,15 @@ class EnerGovHydrator:
             "Tyler-TenantUrl": agency.tenant_url,
             "Content-Type": "application/json",
         }
+        keyword = permit_number.strip()
+        # Allen stores Collin CAD 'YY-NNNNNN' reversed as 'NNNNNN-20YY-CB'.
+        if jurisdiction == "Allen, TX":
+            parts = keyword.split("-", 1)
+            if len(parts) == 2 and len(parts[0]) == 2 and parts[0].isdigit():
+                keyword = f"{parts[1]}-20{parts[0]}"
+
         payload = {
-            "Keyword": permit_number.strip(),
+            "Keyword": keyword,
             "ExactMatch": True,
             "SearchModule": 1,
             "FilterModule": 1,
@@ -155,7 +170,16 @@ class EnerGovHydrator:
                     last_error="Permit number not found on EnerGov public search",
                 )
 
-            hit = results[0]
+            # Prefer the exact permit matching our keyword (Allen can return a CO + CB row).
+            hit = next(
+                (
+                    row
+                    for row in results
+                    if keyword.lower() in (row.get("CaseNumber") or "").lower()
+                    and not (row.get("CaseNumber") or "").upper().endswith("-CO")
+                ),
+                results[0],
+            )
             case_id = hit.get("CaseId")
             status = (hit.get("CaseStatus") or "").strip() or None
             record_url = f"{agency.portal_url}#/permit/{case_id}" if case_id else None

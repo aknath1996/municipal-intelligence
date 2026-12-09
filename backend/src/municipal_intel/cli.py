@@ -31,6 +31,7 @@ from municipal_intel.adapters.hydrators.dallas_reports import (
     parse_dallas_report_xlsx,
 )
 from municipal_intel.adapters.hydrators.energov import ENERGOV_AGENCIES, EnerGovHydrator
+from municipal_intel.adapters.hydrators.etrakit import ETRAKIT_AGENCIES, ETrakitHydrator
 from municipal_intel.adapters.hydrators.tdlr_licenses import lookup_tdlr_business
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
@@ -302,14 +303,14 @@ def hydrate_permits(
     """
     config = _load_metro_config(config_name)
     repo = _repo(database_url)
-    all_supported = set(ACCELA_AGENCIES) | set(ENERGOV_AGENCIES)
+    all_supported = set(ACCELA_AGENCIES) | set(ENERGOV_AGENCIES) | set(ETRAKIT_AGENCIES)
     supported_cities = {j.split(",")[0].strip() for j in all_supported}
     configured_cities = {c.split(",")[0].strip() for c in _config_cities(config)}
     target_cities = supported_cities & configured_cities
     if city:
         target_cities = {c for c in target_cities if c.lower() == city.split(",")[0].strip().lower()}
     if not target_cities:
-        typer.echo("No supported Accela/EnerGov cities selected.", err=True)
+        typer.echo("No supported Accela/EnerGov/eTRAKiT cities selected.", err=True)
         raise typer.Exit(code=1)
 
     batch_num = 0
@@ -326,6 +327,7 @@ def hydrate_permits(
         )
         accela = AccelaHydrator(delay_seconds=delay)
         energov = EnerGovHydrator(delay_seconds=min(delay, 2.0))
+        etrakit = ETrakitHydrator(delay_seconds=min(delay, 2.0))
         ok_count = 0
         with_gc = 0
         with_status = 0
@@ -335,6 +337,8 @@ def hydrate_permits(
             for filing_id, jurisdiction, permit_number in queue:
                 if jurisdiction in ENERGOV_AGENCIES:
                     result = energov.hydrate_permit(filing_id, jurisdiction, permit_number)
+                elif jurisdiction in ETRAKIT_AGENCIES:
+                    result = etrakit.hydrate_permit(filing_id, jurisdiction, permit_number)
                 else:
                     result = accela.hydrate_permit(filing_id, jurisdiction, permit_number)
                 repo.save_hydration(result)
@@ -358,6 +362,7 @@ def hydrate_permits(
         finally:
             accela.close()
             energov.close()
+            etrakit.close()
 
         typer.echo(
             f"[batch {batch_num}] Hydrated: {ok_count}/{len(queue)} ok "
