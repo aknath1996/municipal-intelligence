@@ -24,8 +24,9 @@ CANCELLED_STATUSES = frozenset({
 
 # The work under this record is finished, or the permit lapsed.
 FINISHED_STATUSES = frozenset({
-    "finaled", "final", "completed", "expired", "closed",
+    "finaled", "final", "completed", "complete", "expired", "closed",
     "closed - complete", "closed - expired", "permit expired", "pending co",  # DallasNow Accela labels
+    "closed - pass", "closed - founded", "temporary certificate",  # McKinney EnerGov labels
     "inspection completed", "project closed",  # TDLR TABS labels
 })
 
