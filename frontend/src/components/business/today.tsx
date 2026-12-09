@@ -235,6 +235,7 @@ export function TodayWorkspace() {
             id: "early",
             step: 3,
             title: "New early projects",
+            shortTitle: "Early",
             subtitle: "Texas registrations with no city permit yet. Find the GC before bidding opens.",
             empty: { text: "No new early projects right now." },
             items: early.map((lead) => (
@@ -298,6 +299,7 @@ interface TodaySectionConfig {
   id: SectionId;
   step: number;
   title: string;
+  shortTitle?: string;
   subtitle: string;
   empty: { text: string; icon?: boolean };
   items: React.ReactNode[];
@@ -339,7 +341,16 @@ function TodayTabs({
               <span className={`hidden h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold sm:flex ${active ? "bg-slate-900 text-white" : "bg-slate-300 text-slate-700"}`}>
                 {s.step}
               </span>
-              <span className="truncate">{s.title}</span>
+              <span className="truncate">
+                {s.shortTitle ? (
+                  <>
+                    <span className="sm:hidden">{s.shortTitle}</span>
+                    <span className="hidden sm:inline">{s.title}</span>
+                  </>
+                ) : (
+                  s.title
+                )}
+              </span>
               <span
                 className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
                   s.items.length > 0 ? "bg-primary-100 text-primary-800" : "bg-slate-200 text-slate-500"

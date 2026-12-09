@@ -25,7 +25,7 @@ export function SiteHeader() {
           </span>
           <span className="text-lg font-bold text-slate-900">MinLane</span>
         </Link>
-        <nav aria-label="Primary" className="order-3 flex w-full gap-1 sm:order-2 sm:w-auto">
+        <nav aria-label="Primary" className="order-3 -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 sm:order-2 sm:mx-0 sm:w-auto sm:overflow-visible sm:px-0">
           {LINKS.map(({ href, label }) => {
             const active = pathname === href;
             return (
@@ -33,7 +33,7 @@ export function SiteHeader() {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 ${
+                className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:px-3 sm:text-sm ${
                   active ? "bg-primary-50 text-primary-800" : "text-slate-700 hover:bg-slate-100"
                 }`}
               >
