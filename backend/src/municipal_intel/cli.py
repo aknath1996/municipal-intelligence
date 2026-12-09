@@ -32,6 +32,7 @@ from municipal_intel.adapters.hydrators.dallas_reports import (
 )
 from municipal_intel.adapters.hydrators.energov import ENERGOV_AGENCIES, EnerGovHydrator
 from municipal_intel.adapters.hydrators.etrakit import ETRAKIT_AGENCIES, ETrakitHydrator
+from municipal_intel.adapters.hydrators.google_places import lookup_google_place_business
 from municipal_intel.adapters.hydrators.tdlr_licenses import lookup_tdlr_business
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
@@ -416,37 +417,66 @@ def sync_dallas_report(
 
 @app.command("enrich-contractors")
 def enrich_contractors(
-    limit: int = typer.Option(100, help="Max unenriched contractors/companies to check against TDLR"),
+    limit: int = typer.Option(100, help="Max unenriched contractors/companies to check per source"),
     database_url: str | None = _DB_OPTION,
 ) -> None:
     """
-    Enrich cached contractors and hydrated applicant companies against Texas
-    TDLR All Licenses (data.texas.gov 7358-krk7) for verified business phone
-    numbers and state license metadata (exact normalized company match only).
+    Enrich cached contractors and hydrated applicant companies with verified
+    business phone numbers and websites:
+      1. Texas TDLR All Licenses (free, official state open data)
+      2. Google Places API (New), when GOOGLE_PLACES_API_KEY is configured
     """
+    import os
     import httpx
 
     repo = _repo(database_url)
     pending = repo.contractors_needing_tdlr_enrichment(limit=limit)
     if not pending:
         typer.echo("All cached contractors have already been checked against TDLR.")
+    else:
+        typer.echo(f"Checking {len(pending)} cached company profile(s) against Texas TDLR...")
+        matched = 0
+        with httpx.Client(timeout=15.0, headers={"User-Agent": "MinLane/1.0 (+https://minlane.com)"}) as client:
+            for cid, company_name in pending:
+                hit = lookup_tdlr_business(company_name, client=client)
+                repo.save_contractor_tdlr_enrichment(
+                    cid,
+                    business_phone=hit.business_phone if hit else None,
+                    tdlr_license_number=hit.license_number if hit else None,
+                    tdlr_license_type=hit.license_type if hit else None,
+                )
+                if hit:
+                    matched += 1
+                    typer.echo(f"  [tdlr] {company_name} -> {hit.business_phone} ({hit.license_type} #{hit.license_number})")
+        typer.echo(f"TDLR enrichment complete: {matched}/{len(pending)} matched with verified business phone.")
+
+    places_key = os.getenv("GOOGLE_PLACES_API_KEY", "").strip()
+    if not places_key:
+        typer.echo("GOOGLE_PLACES_API_KEY not set — skipping Google Places business phone/website enrichment.")
         return
 
-    typer.echo(f"Checking {len(pending)} cached company profile(s) against Texas TDLR...")
-    matched = 0
-    with httpx.Client(timeout=15.0, headers={"User-Agent": "MinLane/1.0 (+https://minlane.com)"}) as client:
-        for cid, company_name in pending:
-            hit = lookup_tdlr_business(company_name, client=client)
-            repo.save_contractor_tdlr_enrichment(
+    places_pending = repo.contractors_needing_places_enrichment(limit=limit)
+    if not places_pending:
+        typer.echo("All cached contractors are up to date on Google Places (30-day window).")
+        return
+
+    typer.echo(f"Checking {len(places_pending)} cached company profile(s) via Google Places API...")
+    places_matched = 0
+    with httpx.Client(timeout=15.0) as client:
+        for cid, company_name in places_pending:
+            hit = lookup_google_place_business(company_name, places_key, client=client)
+            repo.save_contractor_places_enrichment(
                 cid,
+                place_id=hit.place_id if hit else None,
                 business_phone=hit.business_phone if hit else None,
-                tdlr_license_number=hit.license_number if hit else None,
-                tdlr_license_type=hit.license_type if hit else None,
+                business_website=hit.business_website if hit else None,
             )
             if hit:
-                matched += 1
-                typer.echo(f"  [phone] {company_name} -> {hit.business_phone} ({hit.license_type} #{hit.license_number})")
-    typer.echo(f"TDLR enrichment complete: {matched}/{len(pending)} matched with verified business phone.")
+                places_matched += 1
+                typer.echo(
+                    f"  [places] {company_name} -> phone={hit.business_phone or '-'} | web={hit.business_website or '-'}"
+                )
+    typer.echo(f"Google Places enrichment complete: {places_matched}/{len(places_pending)} matched.")
 
 
 @app.command("run-metro")

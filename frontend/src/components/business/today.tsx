@@ -382,6 +382,14 @@ function TodayItem({
           {party ? (
             <>
               {party.name} <span className="text-slate-500">({PARTY_SHORT[party.role]})</span>
+              {party.phone && (
+                <>
+                  {" · "}
+                  <a href={`tel:${party.phone.replace(/\D/g, "")}`} className="font-semibold text-emerald-700 underline underline-offset-2">
+                    {party.phone}
+                  </a>
+                </>
+              )}
             </>
           ) : (
             "No company named on the record"

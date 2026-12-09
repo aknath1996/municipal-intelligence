@@ -48,7 +48,9 @@ export interface FilingRow {
   hydrated_license?: string | null;
   hydrated_applicant?: string | null;
   hydrated_contractor_phone?: string | null;
+  hydrated_contractor_website?: string | null;
   hydrated_applicant_phone?: string | null;
+  hydrated_applicant_website?: string | null;
   tdlr_parties: { owner?: string; design_firm?: string } | null;
   tdlr_schedule: { start_date?: string; completion_date?: string } | null;
 }
@@ -196,6 +198,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
       name: mainBuilding.contractor_raw,
       ...(mainBuilding.hydrated_license ? { license: mainBuilding.hydrated_license } : {}),
       ...(mainBuilding.hydrated_contractor_phone ? { phone: mainBuilding.hydrated_contractor_phone } : {}),
+      ...(mainBuilding.hydrated_contractor_website ? { website: mainBuilding.hydrated_contractor_website } : {}),
       source_url: mainBuilding.source_url,
     });
   }
@@ -207,6 +210,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
       role: "permit_applicant",
       name: mainBuilding.hydrated_applicant,
       ...(mainBuilding.hydrated_applicant_phone ? { phone: mainBuilding.hydrated_applicant_phone } : {}),
+      ...(mainBuilding.hydrated_applicant_website ? { website: mainBuilding.hydrated_applicant_website } : {}),
       source_url: mainBuilding.source_url,
     });
   }

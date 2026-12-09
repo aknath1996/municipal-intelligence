@@ -141,6 +141,7 @@ export const LeadProjectSchema = z.object({
     name: z.string().min(1),
     license: z.string().optional(),
     phone: z.string().optional(),
+    website: z.string().optional(),
     source_url: z.string(),
   })).optional(),
   planned_schedule: z.object({

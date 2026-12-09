@@ -226,6 +226,8 @@ class ContractorTable(Base):
     tdlr_license_number: Mapped[str | None] = mapped_column(String, nullable=True)
     tdlr_license_type: Mapped[str | None] = mapped_column(String, nullable=True)
     tdlr_enriched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    google_place_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    places_enriched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source: Mapped[str] = mapped_column(String)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

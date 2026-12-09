@@ -63,9 +63,10 @@ jobs:
           municipal-intel hydrate-permits tx_dallas_metro --city "Allen" --limit 25 --delay 2.0
           municipal-intel hydrate-permits tx_dallas_metro --city "Frisco" --limit 25 --delay 2.0
 
-      - name: Step 4 - Enrich cached contractors with verified TDLR business phones
+      - name: Step 4 - Enrich cached contractors with verified TDLR & Google Places business phones
         env:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
         continue-on-error: true
         run: municipal-intel enrich-contractors --limit 100
 

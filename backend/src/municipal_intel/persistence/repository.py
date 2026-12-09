@@ -577,6 +577,59 @@ class MetroRepository:
                 row.updated_at = now
                 session.commit()
 
+    def contractors_needing_places_enrichment(
+        self,
+        *,
+        limit: int = 100,
+        stale_days: int = 30,
+    ) -> list[tuple[str, str]]:
+        """
+        Cached companies with no business_phone yet (or whose Google Places
+        enrichment is older than `stale_days`), prioritizing companies without
+        any phone yet.
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
+        with self._session_factory() as session:
+            rows = (
+                session.query(ContractorTable.contractor_id, ContractorTable.company_name)
+                .filter(
+                    or_(
+                        ContractorTable.places_enriched_at.is_(None),
+                        ContractorTable.places_enriched_at < cutoff,
+                    )
+                )
+                .order_by(
+                    ContractorTable.business_phone.is_(None).desc(),
+                    ContractorTable.places_enriched_at.is_(None).desc(),
+                    ContractorTable.updated_at.desc(),
+                )
+                .limit(limit)
+                .all()
+            )
+            return [(cid, cname) for cid, cname in rows]
+
+    def save_contractor_places_enrichment(
+        self,
+        contractor_id: str,
+        *,
+        place_id: Optional[str],
+        business_phone: Optional[str],
+        business_website: Optional[str],
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            row = session.get(ContractorTable, contractor_id)
+            if row is not None:
+                if place_id:
+                    row.google_place_id = place_id
+                if business_phone and not row.business_phone:
+                    row.business_phone = business_phone
+                if business_website:
+                    row.business_website = business_website
+                row.places_enriched_at = now
+                row.updated_at = now
+                session.commit()
+
     def tracked_project_ids(self) -> set[str]:
         """
         Projects some company has Saved or is working (Contacted/Bidding).
