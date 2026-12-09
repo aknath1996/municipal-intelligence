@@ -19,6 +19,7 @@ export interface ProjectRow {
   stage: LeadStage;
   status: LeadStatus | null;
   status_updated_at: Date | null;
+  status_note?: string | null;
   first_seen: Date | null;
   latitude: number | null;
   longitude: number | null;
@@ -297,6 +298,7 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
     size_band: row.size_band ?? null,
     status: row.status ?? "NEW",
     status_updated_at: iso(row.status_updated_at),
+    ...(row.status_note ? { note: row.status_note } : {}),
     first_seen: iso(row.first_seen),
     latitude: row.latitude,
     longitude: row.longitude,

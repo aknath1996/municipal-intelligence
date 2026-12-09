@@ -184,6 +184,8 @@ export const LeadProjectSchema = z.object({
   status: z.enum(LEAD_STATUSES),
   /** When this company last changed the job's status (absent for untouched jobs). */
   status_updated_at: z.string().nullable().optional(),
+  /** Optional 1-line team call note; resurfaces in Follow up. */
+  note: z.string().max(300).nullable().optional(),
   first_seen: z.string().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
@@ -208,6 +210,11 @@ export const UpdateStatusSchema = z.object({
 });
 
 /** "Later": hide a job from Today until this date (YYYY-MM-DD); null clears it. */
+export const UpdateNoteSchema = z.object({
+  project_id: z.string().min(1).max(300),
+  note: z.string().trim().max(300).nullable(),
+});
+
 export const SnoozeSchema = z.object({
   project_id: z.string().min(1).max(300),
   until: z.string().date().nullable(),

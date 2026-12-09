@@ -71,6 +71,16 @@ export function useSetStatus() {
   });
 }
 
+/** Saves a 1-line team call note on a project (resurfaces in Follow up). */
+export function useSetNote() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, note }: { projectId: string; note: string | null }) =>
+      apiClient.setNote(projectId, note),
+    onSettled: () => client.invalidateQueries({ queryKey: ["leads"] }),
+  });
+}
+
 /** "Later": hides a job from Today until a date (null brings it back). */
 export function useSnooze() {
   const client = useQueryClient();

@@ -167,6 +167,11 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                 <p><strong>{guidance.action}:</strong> {guidance.detail}</p>
               </div>
             )}
+            {lead.note && (
+              <p className="rounded-md bg-amber-50 px-3 py-1.5 text-xs text-amber-950 ring-1 ring-amber-200/80">
+                <strong>Call note:</strong> {lead.note}
+              </p>
+            )}
           </div>
         )}
 

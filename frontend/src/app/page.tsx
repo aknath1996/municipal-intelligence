@@ -15,44 +15,44 @@ const REASSURANCE = ["No credit card", "Cancel anytime", "Set up in 2 minutes"];
 
 const STEPS = [
   {
-    title: "Start your free trial",
-    body: "Create a login, then tell us your company and the trades you bid on: HVAC, electrical or plumbing.",
+    title: "Pick your trades & cities",
+    body: "Set up your company in 2 minutes for commercial HVAC, electrical, or plumbing across 8 DFW cities.",
   },
   {
-    title: "We match public project records",
-    body: "We match building permits and Texas project registrations by address and check for separate trade permits where the records are available.",
+    title: "We verify city permits & GCs daily",
+    body: "Every morning we pull city permits, TDLR registrations, live statuses, and building contractors — automatically filtering out denied, expired, and finished jobs.",
   },
   {
-    title: "Know which jobs to check first",
-    body: "See how old the public record is and whether to call, research, or verify first. Save leads, mark them contacted, and track what you win.",
+    title: "Work 5 calls from Today or your 7 AM email",
+    body: "Open your 7:00 AM digest or Today queue to see who to call first, copy a job-specific opener, log a 1-line note, and get reminded to follow up.",
   },
 ];
 
 const BENEFITS = [
   {
     icon: Clock,
-    title: "Know when to reach out",
-    body: "See what was filed, how old it is, and what to check next. Where we have enough local data, historical permit timing helps you decide which calls to make first.",
+    title: "Real GCs, applicants & design firms",
+    body: "Every card starts with a Contact Path — naming the building contractor, permit applicant, or TDLR design firm with direct links to the official city record.",
   },
   {
     icon: FileSearch,
-    title: "See the records behind the lead",
-    body: "See which public records we found, with source links where available. If the records don't tell us whether your trade is still needed, we say so.",
+    title: "Zero denied or dead permit junk",
+    body: "We verify official city statuses and strip out void, denied, expired, Pending CO, and completed permits before they ever reach your call list.",
   },
   {
     icon: MapPinned,
-    title: "Built for the way you work",
-    body: "An inbox you can clear from your phone, a map of your service area, and a short list of the jobs worth calling first.",
+    title: "5-call Today workflow + 7 AM digest",
+    body: "No 3,000-row spreadsheets. Clear your top 5 calls from your phone, jot a 1-line call note, and let Follow up bring warm bids back automatically.",
   },
 ];
 
 const PLAN_FEATURES = [
-  "Commercial leads for your trades across the cities we cover",
-  "New DFW cities included at no extra cost as we add them",
-  "Building permits and Texas project registrations",
-  "Outreach guidance, map and lead inbox",
-  "Public-record evidence with source links where available",
-  "Your whole team on one company account",
+  "Commercial HVAC, electrical & plumbing leads across 8 DFW cities",
+  "Verified city statuses — denied, expired & finished jobs filtered out",
+  "Contact Path with GCs, permit applicants, TDLR design firms & direct record links",
+  "Finishable Today queue, 1-line call notes & 7:00 AM daily email digest",
+  "Search by GC/company name, address, job size, or interactive map",
+  "Your whole estimating team on one company account",
 ];
 
 function joinNames(names: string[]): string {
@@ -183,11 +183,11 @@ export default async function HomePage() {
           <Zap aria-hidden className="h-4 w-4" /> For Dallas–Fort Worth HVAC, electrical and plumbing contractors
         </p>
         <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-          Know which DFW commercial jobs are worth calling about
+          Commercial DFW jobs open for trade bids — with the GC named
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
-          See what was filed, how recent it is, and whether to call, research, or verify first. Built for commercial
-          HVAC, electrical, and plumbing contractors.
+          We track active building permits and TDLR registrations across 8 DFW cities, filter out denied and finished
+          permits, and put your top 5 calls in your inbox every morning at 7:00 AM.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <TrialCta />

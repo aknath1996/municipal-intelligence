@@ -59,6 +59,7 @@ export interface LeadsGateway {
   updateTrades(trades: Trade[]): Promise<Account>;
   setServiceArea(cities: string[] | null): Promise<Account>;
   setStatus(projectId: string, status: LeadStatus): Promise<void>;
+  setNote(projectId: string, note: string | null): Promise<void>;
   snooze(projectId: string, until: string | null): Promise<void>;
   hydrateLead(projectId: string): Promise<HydrateResult>;
   createCompany(input: OnboardingInput): Promise<Account>;
@@ -112,6 +113,7 @@ export class SampleGateway implements LeadsGateway {
   private outreachProfile: string | null = null;
   private statuses = new Map<string, LeadStatus>();
   private statusTimes = new Map<string, string>();
+  private notes = new Map<string, string>();
   private snoozes = new Map<string, string>();
 
   private leads(): LeadProject[] {
@@ -119,6 +121,7 @@ export class SampleGateway implements LeadsGateway {
       ...l,
       status: this.statuses.get(l.project_id) ?? l.status,
       status_updated_at: this.statusTimes.get(l.project_id) ?? l.status_updated_at ?? null,
+      note: this.notes.get(l.project_id) ?? l.note ?? null,
     })).filter(
       (l) => !this.cities || this.cities.includes(l.jurisdiction)
     );
@@ -203,6 +206,14 @@ export class SampleGateway implements LeadsGateway {
     this.statusTimes.set(projectId, new Date().toISOString());
   }
 
+  async setNote(projectId: string, note: string | null): Promise<void> {
+    if (!SAMPLE_LEADS.some((l) => l.project_id === projectId)) {
+      throw new AppError("NOT_FOUND", "That job is not in your leads.", 404);
+    }
+    if (note?.trim()) this.notes.set(projectId, note.trim());
+    else this.notes.delete(projectId);
+  }
+
   async hydrateLead(): Promise<HydrateResult> {
     return { cached: true, portal_status: null, contractor: null, applicant: null, record_url: null };
   }
@@ -270,6 +281,13 @@ class HttpGateway implements LeadsGateway {
     return this.request("/leads/hydrate", HydrateResultSchema, {
       method: "POST",
       body: JSON.stringify({ project_id: projectId }),
+    });
+  }
+
+  async setNote(projectId: string, note: string | null): Promise<void> {
+    await this.request("/leads/note", z.object({ project_id: z.string(), note: z.string().nullable() }), {
+      method: "PUT",
+      body: JSON.stringify({ project_id: projectId, note }),
     });
   }
 

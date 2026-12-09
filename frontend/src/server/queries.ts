@@ -229,6 +229,7 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
          GROUP BY project_id
      )
      SELECT g.project_id, g.priority, g.stage, g.trades, g.first_seen, s.status, s.updated_at AS status_updated_at,
+            s.note AS status_note,
             p.canonical_address, p.jurisdiction, p.zip_code, p.latest_valuation_usd,
             p.latest_area_sqft, p.contractor_raw, p.building_permit_filed_date, p.signal_filing_id,
             p.signal_check, p.other_building_permits, p.size_band,
@@ -448,6 +449,21 @@ export async function setStatus(
     if ((err as { code?: string }).code === "42501") {
       throw new ApiError(404, "NOT_FOUND", "That job is not in your leads.");
     }
+    throw err;
+  }
+}
+
+export async function setProjectNote(
+  db: PoolClient,
+  tenantId: string,
+  projectId: string,
+  note: string | null
+): Promise<void> {
+  try {
+    await db.query("SELECT municipal_set_project_note($1::uuid, $2, $3)", [tenantId, projectId, note]);
+  } catch (err) {
+    if (pgCode(err) === "42501") throw new ApiError(404, "NOT_FOUND", "That job is not in your leads.");
+    if (pgCode(err) === "22023") throw new ApiError(400, "INVALID_INPUT", (err as Error).message);
     throw err;
   }
 }

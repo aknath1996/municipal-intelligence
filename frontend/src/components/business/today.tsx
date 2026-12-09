@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Ban, Bookmark, CalendarClock, Check, ChevronDown, Copy, PartyPopper, Phone, Undo2 } from "lucide-react";
-import { useAccount, useLeadCounts, useLeads, useSetStatus, useSnooze } from "@/lib/hooks";
+import { ArrowRight, Ban, Bookmark, CalendarClock, Check, ChevronDown, Copy, NotebookPen, PartyPopper, Phone, Undo2 } from "lucide-react";
+import { useAccount, useLeadCounts, useLeads, useSetNote, useSetStatus, useSnooze } from "@/lib/hooks";
 import { callOpener } from "@/lib/next-five";
 import { outreachGuidance, recordAge } from "@/lib/priority";
 import {
@@ -40,8 +40,10 @@ export function TodayWorkspace() {
   const dismissed = useLeads({ view: "dismissed", limit: 100 }, ready);
   const counts = useLeadCounts(ready);
   const setStatus = useSetStatus();
+  const setNote = useSetNote();
   const snooze = useSnooze();
   const [undo, setUndo] = useState<Undo | null>(null);
+  const [notePrompt, setNotePrompt] = useState<{ projectId: string; title: string; draft: string } | null>(null);
   const [tab, setTab] = useState<SectionId | null>(null);
 
   useEffect(() => {
@@ -79,9 +81,13 @@ export function TodayWorkspace() {
     setStatus.mutate(
       { projectId: lead.project_id, status: next },
       {
-        onSuccess: () =>
+        onSuccess: () => {
           // Logging a follow-up keeps the status (only its date moves), so there is nothing to undo.
-          setUndo(next === lead.status ? null : { label: `${label}: ${lead.title}`, run: () => setStatus.mutate({ projectId: lead.project_id, status: lead.status }) }),
+          setUndo(next === lead.status ? null : { label: `${label}: ${lead.title}`, run: () => setStatus.mutate({ projectId: lead.project_id, status: lead.status }) });
+          if (next === "CONTACTED" || next === "BIDDING") {
+            setNotePrompt({ projectId: lead.project_id, title: lead.title, draft: lead.note ?? "" });
+          }
+        },
       }
     );
   const later = (lead: LeadProject) =>
@@ -117,6 +123,51 @@ export function TodayWorkspace() {
               ].filter(Boolean).join(" · ")}
         </p>
       </section>
+
+      {notePrompt && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setNote.mutate(
+              { projectId: notePrompt.projectId, note: notePrompt.draft.trim() || null },
+              { onSuccess: () => setNotePrompt(null) }
+            );
+          }}
+          className="rounded-xl border border-primary-200 bg-primary-50/70 p-3.5 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="quick-call-note" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-900">
+              <NotebookPen aria-hidden className="h-4 w-4 text-primary-700" />
+              Add a 1-line call note for <span className="truncate font-semibold">{notePrompt.title}</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setNotePrompt(null)}
+              className="text-xs font-medium text-slate-500 hover:text-slate-700"
+            >
+              Skip
+            </button>
+          </div>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <input
+              id="quick-call-note"
+              type="text"
+              maxLength={300}
+              value={notePrompt.draft}
+              onChange={(e) => setNotePrompt((p) => (p ? { ...p, draft: e.target.value } : null))}
+              placeholder='e.g. "Spoke with Sarah — sending plans Thursday"'
+              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            />
+            <button
+              type="submit"
+              disabled={setNote.isPending}
+              className="rounded-lg bg-primary-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-60"
+            >
+              {setNote.isPending ? "Saving…" : "Save note"}
+            </button>
+          </div>
+        </form>
+      )}
 
       <TodayTabs
         selected={tab}
@@ -377,6 +428,12 @@ function TodayItem({
           </p>
         </div>
         <p className="text-sm text-slate-800">{why}</p>
+        {lead.note && (
+          <p className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-xs text-amber-950 ring-1 ring-amber-200/80">
+            <NotebookPen aria-hidden className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+            <span><strong>Note:</strong> {lead.note}</span>
+          </p>
+        )}
         <p className="text-sm text-slate-600">
           <span className="font-medium text-slate-800">Who: </span>
           {party ? (
