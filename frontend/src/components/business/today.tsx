@@ -29,6 +29,10 @@ const PARTY_SHORT = {
   owner: "owner",
 } as const;
 
+function hasDirectContact(lead: LeadProject): boolean {
+  return (lead.project_parties ?? []).some((p) => Boolean(p.phone || p.estimating_phone || p.estimating_email || p.bid_portal_url));
+}
+
 export function TodayWorkspace() {
   const account = useAccount();
   const ready = account.isSuccess && account.data.trades.length > 0;
@@ -180,21 +184,32 @@ export function TodayWorkspace() {
             shortTitle: "Early Bid",
             subtitle: "Pre-permit Texas registrations — reach the design firm or GC before trade bidding closes.",
             empty: { text: "No new Early Bid Window projects right now." },
-            items: early.map((lead) => (
-              <TodayItem
-                key={lead.project_id}
-                lead={lead}
-                company={account.data}
-                why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
-                busy={busy}
-                actions={[
-                  { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                  { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
-                  { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                ]}
-                onLater={() => later(lead)}
-              />
-            )),
+            items: early.map((lead) => {
+              const direct = hasDirectContact(lead);
+              return (
+                <TodayItem
+                  key={lead.project_id}
+                  lead={lead}
+                  company={account.data}
+                  why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+                  busy={busy}
+                  actions={
+                    direct
+                      ? [
+                          { label: "Mark contacted", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                          { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
+                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                        ]
+                      : [
+                          { label: "Save", icon: Bookmark, primary: true, onClick: () => act(lead, "SAVED", "Saved") },
+                          { label: "Mark contacted", icon: Phone, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                        ]
+                  }
+                  onLater={() => later(lead)}
+                />
+              );
+            }),
           },
 
           {
@@ -206,21 +221,32 @@ export function TodayWorkspace() {
               callSlots === 0
                 ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in All leads.` }
                 : { text: "No Call first leads right now. New records arrive with each data refresh." },
-            items: calls.map((lead) => (
-              <TodayItem
-                key={lead.project_id}
-                lead={lead}
-                company={account.data}
-                why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
-                busy={busy}
-                actions={[
-                  { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                  { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
-                  { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                ]}
-                onLater={() => later(lead)}
-              />
-            )),
+            items: calls.map((lead) => {
+              const direct = hasDirectContact(lead);
+              return (
+                <TodayItem
+                  key={lead.project_id}
+                  lead={lead}
+                  company={account.data}
+                  why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+                  busy={busy}
+                  actions={
+                    direct
+                      ? [
+                          { label: "Mark contacted", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                          { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
+                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                        ]
+                      : [
+                          { label: "Save", icon: Bookmark, primary: true, onClick: () => act(lead, "SAVED", "Saved") },
+                          { label: "Mark contacted", icon: Phone, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                        ]
+                  }
+                  onLater={() => later(lead)}
+                />
+              );
+            }),
           },
 
           {
@@ -228,7 +254,7 @@ export function TodayWorkspace() {
             step: 3,
             title: "Follow up",
             subtitle: "Jobs you're working that changed or haven't moved in a while.",
-            empty: { text: "No follow-ups due. Jobs you call come back here after 3 days without an update." },
+            empty: { text: "No follow-ups due. Jobs you mark contacted come back here after 3 days without an update." },
             items: followUps.map(({ lead, reason }: FollowUp) => (
               <TodayItem
                 key={lead.project_id}
@@ -240,11 +266,11 @@ export function TodayWorkspace() {
                 actions={
                   lead.status === "SAVED"
                     ? [
-                        { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                        { label: "Mark contacted", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
                         { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
                       ]
                     : [
-                        { label: "Followed up", icon: Phone, primary: true, onClick: () => act(lead, lead.status, "Follow-up logged") },
+                        { label: "Log follow-up", icon: Phone, primary: true, onClick: () => act(lead, lead.status, "Follow-up logged") },
                         ...(lead.status === "CONTACTED" ? [{ label: "Bidding", icon: ArrowRight, onClick: () => act(lead, "BIDDING", "Marked Bidding") }] : []),
                         { label: "Won", icon: Check, onClick: () => act(lead, "WON", "Marked Won") },
                         { label: "Lost", icon: Ban, onClick: () => act(lead, "LOST", "Marked Lost") },
