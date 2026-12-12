@@ -645,7 +645,14 @@ class MetroRepository:
         Cached companies linked to a >= $250K or >= 5,000 sq ft project that
         have not yet been checked via Google Places (or older than `stale_days`).
         """
+        from sqlalchemy import case
+
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
+        source_rank = case(
+            (ContractorTable.source.notin_(("HYDRATED_APPLICANT", "TDLR_DESIGN_FIRM")), 0),
+            (ContractorTable.source == "HYDRATED_APPLICANT", 1),
+            else_=2,
+        )
         with self._session_factory() as session:
             qualified = self._high_value_contractor_norms(
                 session, min_valuation_usd=min_valuation_usd, min_area_sqft=min_area_sqft
@@ -662,6 +669,7 @@ class MetroRepository:
                     ),
                 )
                 .order_by(
+                    source_rank.asc(),
                     ContractorTable.business_phone.is_(None).desc(),
                     ContractorTable.places_enriched_at.is_(None).desc(),
                     ContractorTable.updated_at.desc(),
@@ -706,7 +714,14 @@ class MetroRepository:
         have a verified `business_website` and need bid-desk / estimator
         enrichment.
         """
+        from sqlalchemy import case
+
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
+        source_rank = case(
+            (ContractorTable.source.notin_(("HYDRATED_APPLICANT", "TDLR_DESIGN_FIRM")), 0),
+            (ContractorTable.source == "HYDRATED_APPLICANT", 1),
+            else_=2,
+        )
         with self._session_factory() as session:
             qualified = self._high_value_contractor_norms(
                 session, min_valuation_usd=min_valuation_usd, min_area_sqft=min_area_sqft
@@ -728,6 +743,7 @@ class MetroRepository:
                     ),
                 )
                 .order_by(
+                    source_rank.asc(),
                     ContractorTable.estimating_email.is_(None).desc(),
                     ContractorTable.bid_desk_enriched_at.is_(None).desc(),
                     ContractorTable.updated_at.desc(),
