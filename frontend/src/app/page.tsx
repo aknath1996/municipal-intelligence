@@ -1,17 +1,15 @@
 import Link from "next/link";
-import { BadgeCheck, CheckCircle2, Clock, FileSearch, MapPinned, ShieldCheck, Zap } from "lucide-react";
+import { BadgeCheck, Building2, CheckCircle2, Clock, FileSearch, Mail, MapPin, MapPinned, Phone, ShieldCheck, Sparkles, UserCheck, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { LeadCard } from "@/components/business/lead-card";
 import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
 import { formatDate } from "@/lib/format";
 import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
-import { SAMPLE_LEADS } from "@/lib/sample-data";
 import { getPublicCoverage, getPublicStats, PublicCity, PublicStats } from "@/server/public-stats";
 
 // Live, aggregate-only numbers; refreshed at most hourly.
 export const revalidate = 3600;
 
-const REASSURANCE = ["No credit card", "Cancel anytime", "Set up in 2 minutes"];
+const REASSURANCE = ["No credit card", "No annual contract", "Set up in 2 minutes"];
 
 const STEPS = [
   {
@@ -43,6 +41,21 @@ const BENEFITS = [
     icon: MapPinned,
     title: "5-call Today workflow + 7 AM digest",
     body: "No 3,000-row spreadsheets. Clear your top 5 calls from your phone, jot a 1-line call note, and let Follow up bring warm bids back automatically.",
+  },
+];
+
+const WHY_SWITCH = [
+  {
+    title: "No $2,400+ Annual Lock-In",
+    body: "Competitors force full-year upfront commitments. MinLane is strictly month-to-month—pause or cancel in one click during slow seasons.",
+  },
+  {
+    title: "Unadvertised Finish-Outs",
+    body: "Public bid boards pit 30+ subs against each other on the same blueprint. We flag private tenant finish-outs ($100K–$2M) the moment they register so you can negotiate directly.",
+  },
+  {
+    title: "15-Minute Morning Routine",
+    body: "Skip 3,000-row spreadsheets. Clear your 5 highest-scoring calls over coffee before 8:00 AM and get back to running jobs.",
   },
 ];
 
@@ -146,20 +159,19 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
                 className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
               >
                 <MapPinned aria-hidden className="h-3.5 w-3.5 text-primary-600" />
-                <span className="font-medium">
-                  {c.name}
-                  {!c.verifies_trade_permits && <span aria-hidden>*</span>}
-                </span>
+                <span className="font-medium">{c.name}</span>
                 <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} tracked</span>
               </li>
             ))}
           </ul>
-          {coverage.some((c) => !c.verifies_trade_permits) && (
-            <p className="mt-2 text-center text-xs text-slate-500">
-              * Our data sources for these cities show commercial building permits but not separate HVAC, electrical
-              or plumbing permits. Check with the project team to see whether your trade is still needed.
+          <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-left text-sm text-slate-800">
+            <p>
+              <strong className="text-sky-950">Suburban Growth Advantage:</strong> While Dallas and Fort Worth show
+              separate trade permits, fast-growing Collin and Tarrant suburbs (Plano, Frisco, McKinney, Allen,
+              Arlington, and Richardson) do not publish separate MEP trade permits online. Most lead tools miss these
+              jobs—giving you a head start on booming North Texas commercial builds.
             </p>
-          )}
+          </div>
         </>
       )}
       <p className="mt-4 text-center text-xs text-slate-500">
@@ -168,6 +180,112 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
         {stats.dataAsOf && ` · Latest import: ${formatDate(stats.dataAsOf)}`}
       </p>
     </section>
+  );
+}
+
+function SampleHeroLeadCard() {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="divide-y divide-slate-100 p-4 sm:p-6">
+        <div className="space-y-3 pb-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-sky-900">
+                  <Sparkles aria-hidden className="h-3 w-3" /> Early Bid Window · TDLR Filing
+                </span>
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                  Score 92
+                </span>
+              </div>
+              <h3 className="mt-2 text-lg font-bold leading-snug text-slate-900 sm:text-xl">
+                Restaurant Tenant Finish-Out — Legacy West
+              </h3>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" /> Plano, TX 75024
+                </span>
+                <span aria-hidden>·</span>
+                <span className="font-medium text-slate-800">8,200 sq ft</span>
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">$1.4M</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Project value</p>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-950">
+            <p>
+              <strong>Call first:</strong> Registered with TDLR 4 days ago (pre-permit stage). Bids are typically open
+              before the city building permit is issued.
+            </p>
+          </div>
+        </div>
+
+        <section aria-label="Enriched Contact Path" className="py-4 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <p className="font-semibold text-slate-900">Enriched Contact Path</p>
+            <span className="text-xs font-medium text-emerald-700">Verified business contact</span>
+          </div>
+          <dl className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
+              <Building2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+              <div>
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">General Contractor</dt>
+                <dd className="font-medium text-slate-900">Lone Star Retail Builders LLC</dd>
+              </div>
+            </div>
+            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
+              <UserCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+              <div>
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Verified Contact</dt>
+                <dd className="font-medium text-slate-900">Marcus Vance, Chief Estimator</dd>
+              </div>
+            </div>
+            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
+              <Phone aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <div>
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Direct Phone</dt>
+                <dd className="font-semibold text-emerald-700">
+                  (469) 555-0148 <span className="font-normal text-slate-500">(Google Verified)</span>
+                </dd>
+              </div>
+            </div>
+            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
+              <Mail aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
+              <div className="min-w-0">
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Direct Email</dt>
+                <dd className="truncate font-semibold text-primary-700">
+                  mvance@lonestarretailbuilders.com <span className="font-normal text-slate-500">(Verified)</span>
+                </dd>
+              </div>
+            </div>
+          </dl>
+        </section>
+
+        <section aria-label="Trade gap and scope" className="space-y-1.5 py-4 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+              No HVAC or Plumbing permits pulled yet
+            </span>
+          </div>
+          <p className="text-slate-700">
+            <strong className="text-slate-900">Scope:</strong> New commercial kitchen hood, RTU replacement, and grease
+            trap plumbing.
+          </p>
+        </section>
+
+        <section aria-label="Pre-built call opener" className="pt-4 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pre-Built Call Opener</p>
+          <blockquote className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-slate-800">
+            &ldquo;Hi Marcus, this is [Your Name] with [Your Company]. I saw the TDLR filing this week for the 8,200 sq
+            ft restaurant finish-out at Legacy West. Are you still taking HVAC and plumbing numbers for that
+            project?&rdquo;
+          </blockquote>
+        </section>
+      </div>
+    </article>
   );
 }
 
@@ -180,17 +298,17 @@ export default async function HomePage() {
       {/* Hero */}
       <section className="pb-4 pt-6 text-center sm:pt-12">
         <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-sm font-medium text-primary-800 ring-1 ring-primary-200">
-          <Zap aria-hidden className="h-4 w-4" /> For Dallas–Fort Worth HVAC, electrical and plumbing contractors
+          <Zap aria-hidden className="h-4 w-4" /> For DFW commercial HVAC, electrical, and plumbing contractors
         </p>
         <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-          Commercial DFW jobs open for trade bids — with the GC named
+          Catch unadvertised DFW commercial jobs before 40 subs bid on them
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
-          We track active building permits and TDLR registrations across 8 DFW cities, filter out denied and finished
-          permits, and put your top 5 calls in your inbox every morning at 7:00 AM.
+          We monitor early TDLR filings and city permits across 8 DFW cities, strip out dead records, and send your top
+          5 GC calls—with verified estimator contacts—every morning at 7:00 AM.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <TrialCta />
+          <TrialCta label="Start free 14-day trial" />
           <a href="#sample" className="rounded-lg px-5 py-3 font-medium text-primary-700 hover:bg-primary-50">
             See a sample lead
           </a>
@@ -207,7 +325,7 @@ export default async function HomePage() {
         <h2 id="sample-title" className="text-sm font-medium uppercase tracking-wide text-slate-500">
           What a lead looks like (fictional sample)
         </h2>
-        <LeadCard lead={SAMPLE_LEADS[1]} />
+        <SampleHeroLeadCard />
       </section>
 
       {/* How it works */}
@@ -235,6 +353,21 @@ export default async function HomePage() {
               <Icon aria-hidden className="mb-3 h-6 w-6 text-primary-600" />
               <h3 className="font-semibold text-slate-900">{title}</h3>
               <p className="mt-1 text-sm text-slate-600">{body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Why Switch */}
+      <section aria-labelledby="why-switch" className="pt-8">
+        <h2 id="why-switch" className="mb-4 text-2xl font-bold text-slate-900">
+          Why switch from annual-contract bid boards
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {WHY_SWITCH.map(({ title, body }) => (
+            <div key={title} className="rounded-xl border border-primary-200 bg-primary-50/40 p-5">
+              <h3 className="font-semibold text-slate-900">{title}</h3>
+              <p className="mt-1.5 text-sm text-slate-700">{body}</p>
             </div>
           ))}
         </div>

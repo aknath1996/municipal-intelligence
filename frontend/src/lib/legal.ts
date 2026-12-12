@@ -16,7 +16,7 @@ export const LEGAL = {
 /** Recorded with each account owner's acceptance; bump when the Terms change materially. */
 export const TERMS_VERSION = "2026-12-05";
 
-export const TRIAL_DAYS = 30;
+export const TRIAL_DAYS = 14;
 
 /** Single plan, shown on the home page and in onboarding (billing not yet connected). */
 export const PRICE_MONTHLY_USD = 184;
