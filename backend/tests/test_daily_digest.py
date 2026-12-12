@@ -2,7 +2,13 @@
 
 from datetime import date
 
-from municipal_intel.adapters.notifications.daily_digest import DigestLead, render_digest_email
+from municipal_intel.adapters.notifications.daily_digest import (
+    DigestLead,
+    RadarLead,
+    render_digest_email,
+    render_monday_radar_email,
+    render_trial_ended_email,
+)
 
 
 def test_render_digest_email_puts_early_bid_window_first_and_renders_bid_desk_contacts():
@@ -54,3 +60,34 @@ def test_render_digest_email_puts_early_bid_window_first_and_renders_bid_desk_co
     assert "Example Architects" in html_body
     assert "https://minlane.com/feed" in html_body
     assert "bids@commerceconst.com" in text_body
+
+
+def test_render_trial_ended_and_monday_radar_emails():
+    subj, html_body, text_body = render_trial_ended_email("Acme HVAC")
+    assert "Free Monday Radar" in subj
+    assert "$79/mo" in html_body
+    assert "$79/mo" in text_body
+
+    radar_leads = [
+        RadarLead(
+            project_id="plano_tx:100 legacy west",
+            title="Legacy West Restaurant Finish-Out",
+            jurisdiction="Plano, TX",
+            value_usd=1_400_000,
+            area_sqft=8_200,
+            stage="EARLY_TDLR_REGISTRATION",
+            priority=92,
+            trades=["COMMERCIAL_HVAC", "PLUMBING"],
+        )
+    ]
+    r_subj, r_html, r_text = render_monday_radar_email(
+        "estimator@acmehvac.com",
+        radar_leads,
+        date(2026, 12, 14),
+        stripe_unlock_base_url="https://buy.stripe.com/test_19unlock",
+    )
+    assert "DFW Weekly Radar" in r_subj
+    assert "Unlock This GC Contact ($19)" in r_html
+    assert "client_reference_id=" in r_html
+    assert "$60 for your first month" in r_html
+    assert "Masked" in r_text

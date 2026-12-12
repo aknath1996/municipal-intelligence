@@ -247,7 +247,7 @@ export const AccountSchema = z.object({
   /** Cities MinLane currently covers (live in the pipeline). */
   coverage: z.array(CoverageCitySchema),
   min_priority: z.number().int(),
-  plan_status: z.enum(["TRIALING", "ACTIVE", "PAST_DUE", "CANCELED"]),
+  plan_status: z.enum(["TRIALING", "ACTIVE", "FREE_WEEKLY", "PAST_DUE", "CANCELED"]),
   trial_ends_at: z.string().nullable(),
   has_access: z.boolean(),
   license: z

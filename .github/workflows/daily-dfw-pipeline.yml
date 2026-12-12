@@ -77,10 +77,27 @@ jobs:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
         run: municipal-intel build-leads tx_dallas_metro
 
-      - name: Step 6 - Send 7:00 AM Daily Digest email (Resend)
+      - name: Step 6 - Auto-downgrade expired 14-day trials to Free Monday Radar
+        env:
+          INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          DIGEST_FROM_EMAIL: ${{ secrets.DIGEST_FROM_EMAIL }}
+        continue-on-error: true
+        run: municipal-intel expire-trials
+
+      - name: Step 7 - Send 7:00 AM Daily Digest email (Resend)
         env:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           DIGEST_FROM_EMAIL: ${{ secrets.DIGEST_FROM_EMAIL }}
         continue-on-error: true
         run: municipal-intel send-digest
+
+      - name: Step 8 - Send Monday 7:00 AM Free Radar email (Mondays only)
+        env:
+          INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          DIGEST_FROM_EMAIL: ${{ secrets.DIGEST_FROM_EMAIL }}
+          STRIPE_UNLOCK_PAYMENT_LINK: ${{ secrets.STRIPE_UNLOCK_PAYMENT_LINK }}
+        continue-on-error: true
+        run: municipal-intel send-monday-radar

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BadgeCheck, Building2, CheckCircle2, Clock, FileSearch, Mail, MapPin, MapPinned, Phone, ShieldCheck, Sparkles, UserCheck, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { MondayRadarSignup } from "@/components/marketing/monday-radar-signup";
 import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
 import { formatDate } from "@/lib/format";
 import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
@@ -9,7 +10,11 @@ import { getPublicCoverage, getPublicStats, PublicCity, PublicStats } from "@/se
 // Live, aggregate-only numbers; refreshed at most hourly.
 export const revalidate = 3600;
 
-const REASSURANCE = ["No credit card", "No annual contract", "Set up in 2 minutes"];
+const REASSURANCE = [
+  "No credit card",
+  "No annual contract",
+  "Automatic free Monday digest if you don't upgrade",
+];
 
 const STEPS = [
   {
@@ -59,24 +64,22 @@ const WHY_SWITCH = [
   },
 ];
 
-const PLAN_FEATURES = [
-  "Commercial HVAC, electrical & plumbing leads across 8 DFW cities",
-  "Verified city statuses — denied, expired & finished jobs filtered out",
-  "Contact Path with GCs, permit applicants, TDLR design firms & direct record links",
-  "Finishable Today queue, 1-line call notes & 7:00 AM daily email digest",
-  "Search by GC/company name, address, job size, or interactive map",
-  "Your whole estimating team on one company account",
+const FREE_RADAR_FEATURES = [
+  "Top 5 new DFW commercial builds & TDLR filings every Monday at 7:00 AM",
+  "Project scope, square footage, city & stated dollar value",
+  "General Contractor & Estimator contacts blurred (unlock any single lead for $19 or upgrade anytime)",
+  "No credit card or password required",
 ];
 
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
+const PLAN_FEATURES = [
+  "All 3 trades included (Commercial HVAC, Electrical & Plumbing)",
+  "All 8 DFW cities + early TDLR pre-permit filings",
+  "Verified GC & Estimator names, direct phones & emails",
+  "7:00 AM daily 5-call digest, pre-built call openers & follow-up reminders",
+  "Unlimited estimators & seats on one company account",
+];
 
-const faq = (coverage: PublicCity[]) => {
-  const withTradeRecords = coverage.filter((c) => c.verifies_trade_permits).map((c) => c.name);
-  const withoutTradeRecords = coverage.filter((c) => !c.verifies_trade_permits).map((c) => c.name);
-  return [
+const faq = () => [
   {
     q: "Where does the data come from?",
     a: "We use public building permit records (from the appraisal district for Collin County cities) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
@@ -91,15 +94,7 @@ const faq = (coverage: PublicCity[]) => {
   },
   {
     q: "Which trades and areas do you cover?",
-    a: `Commercial HVAC, electrical and plumbing jobs for projects of $100K+ or 2,500+ sq ft.${
-      withTradeRecords.length
-        ? ` In ${joinNames(withTradeRecords)}, we check for separate trade permits. No match in the records doesn't mean the job is open for bids.`
-        : ""
-    }${
-      withoutTradeRecords.length
-        ? ` For ${joinNames(withoutTradeRecords)}, our data sources show commercial building permits but not separate HVAC, electrical or plumbing permits. These projects are worth checking, but you'll need to confirm whether your trade is still needed.`
-        : ""
-    } We add DFW cities as their public permit data allows, and they're included in your plan.`,
+    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 8 DFW cities. In Dallas and Fort Worth, we cross-check separate trade permits to flag open scopes. In Plano, Frisco, McKinney, Allen, Arlington, and Richardson—where cities don't publish separate trade permits online—we surface early commercial building permits and TDLR filings that most lead tools miss completely.",
   },
   {
     q: "Do I need a credit card for the trial?",
@@ -107,14 +102,13 @@ const faq = (coverage: PublicCity[]) => {
   },
   {
     q: "What happens when the trial ends?",
-    a: `To keep your leads, subscribe for $${PRICE_MONTHLY_USD}/month. We never charge you without asking; if you don't subscribe, your access simply pauses.`,
+    a: `We never charge you without asking. To keep daily 7:00 AM calls and full GC/Estimator contacts, subscribe for $${PRICE_MONTHLY_USD}/month—month-to-month with one-click cancellation. If you don't subscribe after ${TRIAL_DAYS} days, your account automatically switches to our Free Monday Radar so you still see 5 top DFW projects every Monday morning.`,
   },
   {
     q: "Can I cancel?",
     a: "Anytime. There are no contracts, and you keep access until the end of the period you paid for.",
   },
-  ];
-};
+];
 
 function compactUsd(value: number): string {
   if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(1)}B`;
@@ -291,7 +285,7 @@ function SampleHeroLeadCard() {
 
 export default async function HomePage() {
   const [stats, coverage] = await Promise.all([getPublicStats(), getPublicCoverage()]);
-  const FAQ = faq(coverage);
+  const FAQ = faq();
 
   return (
     <AppShell showBanner={false}>
@@ -309,8 +303,8 @@ export default async function HomePage() {
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <TrialCta label="Start free 14-day trial" />
-          <a href="#sample" className="rounded-lg px-5 py-3 font-medium text-primary-700 hover:bg-primary-50">
-            See a sample lead
+          <a href="#free-radar" className="rounded-lg px-5 py-3 font-medium text-primary-700 hover:bg-primary-50">
+            Or get free Monday job alerts &rarr;
           </a>
         </div>
         <div className="mt-4">
@@ -375,32 +369,67 @@ export default async function HomePage() {
 
       {/* Pricing */}
       <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 pt-8">
-        <h2 id="pricing-title" className="mb-4 text-center text-2xl font-bold text-slate-900">
-          One simple plan
-        </h2>
-        <div className="mx-auto max-w-md rounded-2xl border-2 border-primary-600 bg-white p-6 shadow-sm sm:p-8">
-          <p className="text-center text-sm font-semibold uppercase tracking-wide text-primary-700">MinLane DFW</p>
-          <p className="mt-2 text-center">
-            <span className="text-5xl font-bold tabular-nums text-slate-900">${PRICE_MONTHLY_USD}</span>
-            <span className="text-slate-600"> / month</span>
+        <div className="mx-auto mb-6 max-w-2xl text-center">
+          <h2 id="pricing-title" className="text-2xl font-bold text-slate-900 sm:text-3xl">
+            Start free every Monday. Upgrade when you&rsquo;re ready to call the GCs.
+          </h2>
+          <p className="mt-2 text-sm text-slate-600 sm:text-base">
+            Simple, transparent pricing for your whole estimating team—no annual contracts, no seat limits.
           </p>
-          <p className="mt-1 text-center text-sm text-slate-600">
-            after your {TRIAL_DAYS}-day free trial · one company, your whole team
-          </p>
-          <ul className="mt-6 space-y-2 text-sm text-slate-700">
-            {PLAN_FEATURES.map((f) => (
-              <li key={f} className="flex gap-2">
-                <BadgeCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-600" /> {f}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-6 flex flex-col items-center gap-3">
-            <TrialCta className="w-full" />
-            <p className="text-xs text-slate-500">No credit card for the trial. Cancel anytime.</p>
+        </div>
+        <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-2">
+          {/* Left Card: Free Monday Radar */}
+          <div id="free-radar" className="scroll-mt-24 flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-600">
+              Forever Free · Email Only
+            </p>
+            <h3 className="mt-2 text-xl font-bold text-slate-900">DFW Weekly Radar</h3>
+            <p className="mt-3">
+              <span className="text-4xl font-bold tabular-nums text-slate-900">$0</span>
+              <span className="text-slate-600"> / month</span>
+            </p>
+            <p className="mt-1 text-sm text-slate-600">
+              Get a pulse on DFW commercial builds in 30 seconds
+            </p>
+            <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-700">
+              {FREE_RADAR_FEATURES.map((f) => (
+                <li key={f} className="flex gap-2">
+                  <BadgeCheck aria-hidden className="h-5 w-5 shrink-0 text-slate-500" /> {f}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6">
+              <MondayRadarSignup />
+            </div>
           </div>
-          <p className="mt-4 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
-            One won commercial job can pay for years of MinLane.
-          </p>
+
+          {/* Right Card: MinLane DFW Whole Company */}
+          <div className="flex flex-col rounded-2xl border-2 border-primary-600 bg-white p-6 shadow-sm sm:p-7">
+            <p className="text-xs font-bold uppercase tracking-wide text-primary-700">
+              Full Access · All 3 Trades
+            </p>
+            <h3 className="mt-2 text-xl font-bold text-slate-900">MinLane DFW — Whole Company Access</h3>
+            <p className="mt-3">
+              <span className="text-4xl font-bold tabular-nums text-slate-900">${PRICE_MONTHLY_USD}</span>
+              <span className="text-slate-600"> / month</span>
+            </p>
+            <p className="mt-1 text-sm text-slate-600">
+              After your {TRIAL_DAYS}-day free trial · Month-to-month · Cancel in 1 click
+            </p>
+            <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-700">
+              {PLAN_FEATURES.map((f) => (
+                <li key={f} className="flex gap-2">
+                  <BadgeCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-600" /> {f}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 flex flex-col items-center gap-3">
+              <TrialCta label="Start Free 14-Day Trial" className="w-full" />
+            </div>
+            <p className="mt-4 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
+              One won commercial finish-out pays for years of MinLane.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -428,16 +457,18 @@ export default async function HomePage() {
 
       {/* Closing CTA */}
       <section className="my-8 rounded-2xl bg-primary-700 px-6 py-10 text-center text-white sm:px-10">
-        <h2 className="text-2xl font-bold sm:text-3xl">Find your next call</h2>
+        <h2 className="text-2xl font-bold sm:text-3xl">
+          Find your next DFW commercial job before the bid board gets crowded
+        </h2>
         <p className="mx-auto mt-2 max-w-xl text-primary-100">
           {stats && stats.openJobs > 0
-            ? `Explore ${stats.openJobs.toLocaleString()} tracked DFW commercial projects and see which ones fit your trade.`
-            : "Explore DFW commercial projects and see which ones fit your trade."}
+            ? `Explore ${stats.openJobs.toLocaleString()} tracked DFW commercial projects free for ${TRIAL_DAYS} days—or start with our free Monday digest.`
+            : `Explore tracked DFW commercial projects free for ${TRIAL_DAYS} days—or start with our free Monday digest.`}
         </p>
         <div className="mt-6 flex justify-center">
-          <TrialCta tone="light" />
+          <TrialCta tone="light" label="Start Free 14-Day Trial" />
         </div>
-        <p className="mt-3 text-sm text-primary-100">No credit card · Cancel anytime · Set up in 2 minutes</p>
+        <p className="mt-3 text-sm text-primary-100">No credit card · No annual contract · Set up in 2 minutes</p>
       </section>
 
       <div className="h-20 sm:hidden" aria-hidden />

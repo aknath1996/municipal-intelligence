@@ -587,26 +587,79 @@ class MetroRepository:
                 row.updated_at = now
                 session.commit()
 
+    def _high_value_contractor_norms(
+        self,
+        session,
+        *,
+        min_valuation_usd: float = 250_000.0,
+        min_area_sqft: float = 5_000.0,
+    ) -> set[str]:
+        """
+        Cost guardrail: return normalized company names linked to at least one
+        active/stored project with valuation >= $250K or area >= 5,000 sq ft.
+        Prevents paid Google Places / Hunter / Apollo calls on small jobs.
+        """
+        from sqlalchemy import text as sa_text
+
+        rows = session.execute(
+            sa_text(
+                """
+                SELECT DISTINCT norm FROM (
+                    SELECT btrim(regexp_replace(lower(h.licensed_contractor_name), '[^a-z0-9]+', ' ', 'g')) AS norm
+                      FROM permit_hydration h
+                      JOIN permits_and_filings f ON f.filing_id = h.filing_id
+                      JOIN projects p ON p.project_id = f.project_id
+                     WHERE h.licensed_contractor_name IS NOT NULL
+                       AND (coalesce(p.latest_valuation_usd, 0) >= :min_val OR coalesce(p.latest_area_sqft, 0) >= :min_sqft)
+                    UNION
+                    SELECT btrim(regexp_replace(lower(h.applicant_company), '[^a-z0-9]+', ' ', 'g')) AS norm
+                      FROM permit_hydration h
+                      JOIN permits_and_filings f ON f.filing_id = h.filing_id
+                      JOIN projects p ON p.project_id = f.project_id
+                     WHERE h.applicant_company IS NOT NULL
+                       AND (coalesce(p.latest_valuation_usd, 0) >= :min_val OR coalesce(p.latest_area_sqft, 0) >= :min_sqft)
+                    UNION
+                    SELECT btrim(regexp_replace(lower(f.tdlr_parties ->> 'design_firm'), '[^a-z0-9]+', ' ', 'g')) AS norm
+                      FROM permits_and_filings f
+                      JOIN projects p ON p.project_id = f.project_id
+                     WHERE f.tdlr_parties IS NOT NULL
+                       AND (f.tdlr_parties ->> 'design_firm') IS NOT NULL
+                       AND (coalesce(p.latest_valuation_usd, 0) >= :min_val OR coalesce(p.latest_area_sqft, 0) >= :min_sqft)
+                ) qualified
+                WHERE norm IS NOT NULL AND norm <> ''
+                """
+            ),
+            {"min_val": min_valuation_usd, "min_sqft": min_area_sqft},
+        ).all()
+        return {r[0] for r in rows if r[0]}
+
     def contractors_needing_places_enrichment(
         self,
         *,
         limit: int = 100,
         stale_days: int = 30,
+        min_valuation_usd: float = 250_000.0,
+        min_area_sqft: float = 5_000.0,
     ) -> list[tuple[str, str]]:
         """
-        Cached companies with no business_phone yet (or whose Google Places
-        enrichment is older than `stale_days`), prioritizing companies without
-        any phone yet.
+        Cached companies linked to a >= $250K or >= 5,000 sq ft project that
+        have not yet been checked via Google Places (or older than `stale_days`).
         """
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
         with self._session_factory() as session:
+            qualified = self._high_value_contractor_norms(
+                session, min_valuation_usd=min_valuation_usd, min_area_sqft=min_area_sqft
+            )
+            if not qualified:
+                return []
             rows = (
                 session.query(ContractorTable.contractor_id, ContractorTable.company_name)
                 .filter(
+                    ContractorTable.normalized_name.in_(qualified),
                     or_(
                         ContractorTable.places_enriched_at.is_(None),
                         ContractorTable.places_enriched_at < cutoff,
-                    )
+                    ),
                 )
                 .order_by(
                     ContractorTable.business_phone.is_(None).desc(),
@@ -645,14 +698,21 @@ class MetroRepository:
         *,
         limit: int = 100,
         stale_days: int = 30,
+        min_valuation_usd: float = 250_000.0,
+        min_area_sqft: float = 5_000.0,
     ) -> list[tuple[str, str, str]]:
         """
-        Cached companies that have a verified `business_website` and have not
-        yet had bid-desk / estimator enrichment (or whose data is older than
-        `stale_days`).
+        Cached companies linked to a >= $250K or >= 5,000 sq ft project that
+        have a verified `business_website` and need bid-desk / estimator
+        enrichment.
         """
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
         with self._session_factory() as session:
+            qualified = self._high_value_contractor_norms(
+                session, min_valuation_usd=min_valuation_usd, min_area_sqft=min_area_sqft
+            )
+            if not qualified:
+                return []
             rows = (
                 session.query(
                     ContractorTable.contractor_id,
@@ -660,6 +720,7 @@ class MetroRepository:
                     ContractorTable.business_website,
                 )
                 .filter(
+                    ContractorTable.normalized_name.in_(qualified),
                     ContractorTable.business_website.is_not(None),
                     or_(
                         ContractorTable.bid_desk_enriched_at.is_(None),

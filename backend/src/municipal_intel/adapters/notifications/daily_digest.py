@@ -185,6 +185,117 @@ def render_digest_email(
     return subject, html_body, "\n".join(sections_text)
 
 
+@dataclass(frozen=True)
+class RadarLead:
+    project_id: str
+    title: str
+    jurisdiction: str
+    value_usd: Optional[float]
+    area_sqft: Optional[float]
+    stage: str
+    priority: int
+    trades: list[str]
+
+
+def render_trial_ended_email(tenant_name: str) -> tuple[str, str, str]:
+    """Automated transition email when a 14-day trial moves to Free Monday Radar."""
+    subject = "Your 14-day MinLane trial ended — you're now on Free Monday Radar"
+    html_body = (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
+        '<div style="font-size:12px;font-weight:600;color:#1d4ed8;text-transform:uppercase;letter-spacing:.04em;">MinLane · Account Update</div>'
+        '<h1 style="font-size:20px;margin:8px 0 10px;">Your 14-day trial ended — you\'re now on Free Monday Radar</h1>'
+        f'<p style="font-size:14px;color:#334155;line-height:1.5;">Hi {html.escape(tenant_name)},</p>'
+        '<p style="font-size:14px;color:#334155;line-height:1.5;">'
+        'Your 14-day trial ended—you\'re now on our <strong>Free Monday Radar</strong>. '
+        'We never charge you without asking, and you\'ll still receive the top 5 DFW commercial projects every Monday at 7:00 AM.'
+        '</p>'
+        '<p style="font-size:14px;color:#334155;line-height:1.5;">'
+        'Upgrade anytime for <strong>$79/mo</strong> (month-to-month, cancel in 1 click) to keep daily 7:00 AM alerts and full GC &amp; Estimator contacts.'
+        '</p>'
+        '<div style="margin:22px 0;">'
+        f'<a href="{APP_BASE_URL}/settings" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Upgrade for $79/mo</a>'
+        '</div></div>'
+    )
+    text_body = (
+        f"Hi {tenant_name},\n\n"
+        "Your 14-day trial ended—you're now on our Free Monday Radar. "
+        "Upgrade anytime for $79/mo to keep daily 7:00 AM alerts and full GC contacts.\n\n"
+        f"Upgrade: {APP_BASE_URL}/settings\n"
+    )
+    return subject, html_body, text_body
+
+
+def render_monday_radar_email(
+    recipient_email: str,
+    leads: list[RadarLead],
+    today_dfw: date,
+    *,
+    stripe_unlock_base_url: Optional[str] = None,
+) -> tuple[str, str, str]:
+    """
+    Monday 7:00 AM Free Radar email for free_weekly subscribers.
+    Masks GC name, phone, and email and links each item to the $19 single-lead
+    Stripe Payment Link with ?client_reference_id={user_key}_{project_id}.
+    """
+    from urllib.parse import quote
+
+    date_str = today_dfw.strftime("%b %d")
+    subject = f"DFW Weekly Radar: Top {len(leads)} commercial builds ({date_str})"
+    user_key = re.sub(r"[^a-zA-Z0-9_-]+", "_", recipient_email.strip().lower()).strip("_")[:48] or "radar"
+
+    def _unlock_url(project_id: str) -> str:
+        if stripe_unlock_base_url:
+            sep = "&" if "?" in stripe_unlock_base_url else "?"
+            ref = quote(f"{user_key}_{project_id}", safe="")
+            return f"{stripe_unlock_base_url}{sep}client_reference_id={ref}"
+        return f"{APP_BASE_URL}/#pricing"
+
+    items_html: list[str] = []
+    items_text: list[str] = []
+    for item in leads:
+        size = _format_size(item.value_usd, item.area_sqft)
+        trades = ", ".join(_TRADE_LABELS.get(t, t) for t in item.trades)
+        city = item.jurisdiction.replace(", TX", "")
+        meta = " · ".join(p for p in [size, city, f"Open for {trades}" if trades else ""] if p)
+        unlock_href = _unlock_url(item.project_id)
+        badge = (
+            '<span style="display:inline-block;margin-right:6px;padding:2px 7px;border-radius:999px;'
+            'background:#e0f2fe;color:#0369a1;font-size:11px;font-weight:700;">Early Bid Window</span>'
+            if item.stage == "EARLY_TDLR_REGISTRATION"
+            else ""
+        )
+        items_html.append(
+            '<li style="margin:0 0 14px 0;padding:12px 14px;border:1px solid #e2e8f0;border-radius:8px;list-style:none;">'
+            f'<div style="font-size:15px;font-weight:600;color:#0f172a;">{badge}{html.escape(item.title)}</div>'
+            f'<div style="font-size:13px;color:#475569;margin-top:3px;">{html.escape(meta)}</div>'
+            '<div style="font-size:13px;color:#64748b;margin-top:6px;">'
+            'GC &amp; Estimator: <span style="background:#e2e8f0;color:#64748b;padding:1px 6px;border-radius:4px;">████████ Builders LLC · (214) ███-████ · ████@██████.com</span>'
+            '</div>'
+            f'<div style="margin-top:8px;"><a href="{html.escape(unlock_href)}" style="display:inline-block;background:#0f172a;color:#ffffff;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:600;">Unlock This GC Contact ($19)</a></div>'
+            '</li>'
+        )
+        items_text.append(
+            f"- {item.title} ({meta})\n  GC & Estimator: [Masked — unlock for $19]\n  Unlock: {unlock_href}"
+        )
+
+    html_body = (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
+        '<div style="font-size:12px;font-weight:600;color:#1d4ed8;text-transform:uppercase;letter-spacing:.04em;">MinLane · Free Monday Radar</div>'
+        f'<h1 style="font-size:20px;margin:4px 0 4px;">Top {len(leads)} DFW commercial builds this week</h1>'
+        '<p style="font-size:13px;color:#475569;margin:0 0 16px;">Unlock any single GC contact for $19 (and apply your $19 toward unlimited access — $60 for your first month), or upgrade for $79/mo.</p>'
+        f'<ul style="padding:0;margin:0;">{"".join(items_html)}</ul>'
+        '<div style="margin:22px 0;">'
+        f'<a href="{APP_BASE_URL}/sign-up" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Get Unlimited Daily Calls ($79/mo)</a>'
+        '</div></div>'
+    )
+    text_body = (
+        f"DFW Weekly Radar — {today_dfw.strftime('%A, %b %d, %Y')}\n\n"
+        + "\n".join(items_text)
+        + f"\n\nApply any $19 unlock toward unlimited access ($60 for your first month), or upgrade anytime at {APP_BASE_URL}/sign-up\n"
+    )
+    return subject, html_body, text_body
+
+
 def send_via_resend(
     *,
     api_key: str,

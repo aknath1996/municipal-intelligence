@@ -42,7 +42,10 @@ from municipal_intel.adapters.hydrators.tdlr_licenses import lookup_tdlr_busines
 from municipal_intel.adapters.notifications.daily_digest import (
     DEFAULT_FROM,
     DigestLead,
+    RadarLead,
     render_digest_email,
+    render_monday_radar_email,
+    render_trial_ended_email,
     send_via_resend,
 )
 from municipal_intel.domain.errors import MunicipalIntelError
@@ -661,6 +664,160 @@ def send_digest(
         f"Digest complete ({'dry-run' if dry_run else 'live'}): "
         f"{sent_count} sent, {skipped_already} already sent today, {skipped_empty} quiet."
     )
+
+
+@app.command("expire-trials")
+def expire_trials(
+    dry_run: bool = typer.Option(False, help="Preview expired trials without updating DB or sending email"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Daily cron (6:30 AM CT): automatically downgrade expired 14-day trials to
+    FREE_WEEKLY (never locking users out), enroll them in Free Monday Radar,
+    and send one transition email via Resend.
+    """
+    import os
+    from sqlalchemy import text as sa_text
+
+    load_dotenv(BACKEND_ROOT / ".env")
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    from_addr = os.getenv("DIGEST_FROM_EMAIL", DEFAULT_FROM).strip() or DEFAULT_FROM
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+
+    with engine.connect() as conn:
+        if dry_run:
+            rows = conn.execute(
+                sa_text(
+                    "SELECT t.tenant_id, t.name, lower(btrim(m.external_user_id)) "
+                    "FROM tenants t JOIN tenant_memberships m ON m.tenant_id = t.tenant_id "
+                    "WHERE t.plan_status = 'TRIALING' AND t.trial_ends_at IS NOT NULL AND t.trial_ends_at < now()"
+                )
+            ).all()
+            typer.echo(f"[dry-run] {len(rows)} expired trial member(s) would downgrade to FREE_WEEKLY.")
+            return
+
+        rows = conn.execute(sa_text("SELECT tenant_id, tenant_name, recipient_email FROM municipal_expire_trials()")).all()
+        conn.commit()
+        if not rows:
+            typer.echo("No expired trials to downgrade.")
+            return
+
+        sent = 0
+        for _, tname, email in rows:
+            if not api_key:
+                typer.echo(f"  [downgraded, no RESEND_API_KEY] {tname} ({email}) -> FREE_WEEKLY")
+                continue
+            subject, html_body, text_body = render_trial_ended_email(tname)
+            pid = send_via_resend(
+                api_key=api_key,
+                to_email=email,
+                subject=subject,
+                html_body=html_body,
+                text_body=text_body,
+                from_addr=from_addr,
+            )
+            sent += 1
+            typer.echo(f"  [downgraded+sent] {tname} ({email}) -> FREE_WEEKLY (id={pid})")
+        typer.echo(f"Expired trials processed: {len(rows)} downgraded, {sent} notified.")
+
+
+@app.command("send-monday-radar")
+def send_monday_radar(
+    dry_run: bool = typer.Option(False, help="Render and print Monday Radar without sending emails"),
+    force: bool = typer.Option(False, help="Send even if today is not Monday (CT)"),
+    max_leads: int = typer.Option(5, help="Top DFW projects to include"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Monday 7:00 AM CT Free Radar: send the top 5 DFW commercial projects of the
+    week to all free_weekly subscribers with GC contacts masked and a $19
+    Stripe unlock link.
+    """
+    import os
+    from zoneinfo import ZoneInfo
+    from sqlalchemy import text as sa_text
+
+    load_dotenv(BACKEND_ROOT / ".env")
+    today_dfw = datetime.now(ZoneInfo("America/Chicago")).date()
+    if today_dfw.weekday() != 0 and not force and not dry_run:
+        typer.echo(f"Today ({today_dfw}) is not Monday CT — skipping Monday Radar (pass --force to override).")
+        return
+
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    from_addr = os.getenv("DIGEST_FROM_EMAIL", DEFAULT_FROM).strip() or DEFAULT_FROM
+    stripe_link = os.getenv("STRIPE_UNLOCK_PAYMENT_LINK", "").strip() or None
+    if not dry_run and not api_key:
+        typer.echo("RESEND_API_KEY not set — skipping live Monday Radar delivery.")
+        return
+
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+    sent = 0
+    skipped = 0
+    with engine.connect() as conn:
+        lead_rows = conn.execute(
+            sa_text(
+                "SELECT project_id, title, jurisdiction, value_usd, area_sqft, stage, priority, trades "
+                "FROM municipal_monday_radar_leads(:n)"
+            ),
+            {"n": max_leads},
+        ).all()
+        leads = [
+            RadarLead(
+                project_id=r[0],
+                title=r[1],
+                jurisdiction=r[2],
+                value_usd=r[3],
+                area_sqft=r[4],
+                stage=r[5],
+                priority=r[6],
+                trades=list(r[7] or []),
+            )
+            for r in lead_rows
+        ]
+        if not leads:
+            typer.echo("No qualifying projects for Monday Radar.")
+            return
+
+        subs = conn.execute(
+            sa_text("SELECT email FROM radar_subscribers WHERE plan = 'free_weekly' AND unsubscribed_at IS NULL ORDER BY email")
+        ).all()
+        if not subs:
+            typer.echo("No active free_weekly radar subscribers.")
+            return
+
+        for (email,) in subs:
+            already = conn.execute(
+                sa_text("SELECT 1 FROM radar_deliveries WHERE recipient_email = :e AND sent_date = :d"),
+                {"e": email, "d": today_dfw},
+            ).first()
+            if already and not dry_run:
+                skipped += 1
+                continue
+            subject, html_body, text_body = render_monday_radar_email(
+                email, leads, today_dfw, stripe_unlock_base_url=stripe_link
+            )
+            if dry_run:
+                typer.echo(f"[dry-run] to={email} | leads={len(leads)} | subject={subject}")
+                sent += 1
+                continue
+            pid = send_via_resend(
+                api_key=api_key,
+                to_email=email,
+                subject=subject,
+                html_body=html_body,
+                text_body=text_body,
+                from_addr=from_addr,
+            )
+            conn.execute(
+                sa_text(
+                    "INSERT INTO radar_deliveries (recipient_email, sent_date, lead_count, provider_id) "
+                    "VALUES (:e, :d, :cnt, :pid) ON CONFLICT DO NOTHING"
+                ),
+                {"e": email, "d": today_dfw, "cnt": len(leads), "pid": pid},
+            )
+            conn.commit()
+            sent += 1
+    typer.echo(f"Monday Radar complete ({'dry-run' if dry_run else 'live'}): {sent} sent, {skipped} already sent.")
 
 
 @app.command("run-metro")
