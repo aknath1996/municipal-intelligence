@@ -95,7 +95,7 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
   const updates = lead.saved_trade_filings ?? [];
   const hasUpdates = updates.length > 0;
   const parties = lead.project_parties ?? [];
-  const hasDirectPhone = parties.some((p) => Boolean(p.phone));
+  const hasDirectContact = parties.some((p) => Boolean(p.phone || p.estimating_phone || p.estimating_email || p.bid_portal_url));
   const permitLookup = lead.city_permit_lookup;
   const schedule = lead.planned_schedule;
   const sameAddress = lead.address_registration;
@@ -116,6 +116,11 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">{lead.title}</h3>
+                  {registration && (
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                      Early Bid Window
+                    </span>
+                  )}
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
                     Score {lead.priority}
                   </span>
@@ -188,24 +193,47 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                 ? "No design firm or owner is named on this registration."
                 : "No contractor or applicant company named yet."}
             </p>
-          ) : !hasDirectPhone ? (
+          ) : !hasDirectContact ? (
             <p className="mt-0.5 text-xs text-slate-500">
               Work top to bottom — use Google or LinkedIn below to pull a direct office number.
             </p>
           ) : null}
           {parties.length > 0 ? (
             <ol className="mt-1.5 space-y-1.5">
-              {parties.map(({ role, name, license, phone, website, source_url }, idx) => (
+              {parties.map(({ role, name, license, phone, website, estimating_email, estimating_phone, estimator_name, estimator_title, bid_portal_url, source_url }, idx) => (
                 <li key={`${role}-${name}`} className="flex flex-col gap-0.5">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-semibold text-slate-500">{idx + 1}.</span>
                     <span className="font-medium text-slate-900">{name}</span>
-                    {phone && (
+                    {estimator_name && (
+                      <span className="text-xs font-medium text-slate-800">
+                        · {estimator_name}{estimator_title ? ` (${estimator_title})` : ""}
+                      </span>
+                    )}
+                    {(estimating_phone ?? phone) && (
                       <a
-                        href={`tel:${phone.replace(/\D/g, "")}`}
+                        href={`tel:${(estimating_phone ?? phone)!.replace(/\D/g, "")}`}
                         className="text-xs font-semibold text-emerald-700 underline underline-offset-2"
                       >
-                        {phone}
+                        {estimating_phone ?? phone}
+                      </a>
+                    )}
+                    {estimating_email && (
+                      <a
+                        href={`mailto:${estimating_email}`}
+                        className="text-xs font-semibold text-primary-700 underline underline-offset-2"
+                      >
+                        {estimating_email}
+                      </a>
+                    )}
+                    {bid_portal_url && (
+                      <a
+                        href={bid_portal_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-primary-700 underline underline-offset-2"
+                      >
+                        Bid portal<span className="sr-only"> for {name} (opens in new tab)</span>
                       </a>
                     )}
                     {website && (

@@ -142,6 +142,12 @@ export const LeadProjectSchema = z.object({
     license: z.string().optional(),
     phone: z.string().optional(),
     website: z.string().optional(),
+    estimating_email: z.string().optional(),
+    estimating_phone: z.string().optional(),
+    estimator_name: z.string().optional(),
+    estimator_title: z.string().optional(),
+    bid_portal_url: z.string().optional(),
+    bid_desk_source: z.string().optional(),
     source_url: z.string(),
   })).optional(),
   planned_schedule: z.object({

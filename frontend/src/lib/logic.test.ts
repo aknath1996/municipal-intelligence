@@ -265,6 +265,40 @@ describe("assembleProject", () => {
     assert.equal(lead.scope, "Interior renovation");
     assert.equal(lead.address_registration, undefined);
   });
+  it("passes through hydrated bid-desk and estimator fields on GC and TDLR design firm parties", () => {
+    const gcLead = assembleProject(row({ signal_filing_id: "b" }), [
+      filing({
+        filing_id: "b",
+        is_building_permit: true,
+        contractor_raw: "Acme General Contractors",
+        hydrated_contractor_phone: "(214) 555-0100",
+        hydrated_contractor_estimating_email: "bids@acmegc.com",
+        hydrated_contractor_estimating_phone: "(214) 555-0199",
+        hydrated_contractor_estimator_name: "Sarah Lee",
+        hydrated_contractor_estimator_title: "Chief Estimator",
+        hydrated_contractor_bid_portal_url: "https://acmegc.com/subcontractors",
+        hydrated_contractor_bid_desk_source: "website+hunter",
+      }),
+    ]);
+    assert.equal(LeadProjectSchema.safeParse(gcLead).success, true);
+    assert.equal(gcLead.project_parties?.[0]?.estimating_email, "bids@acmegc.com");
+    assert.equal(gcLead.project_parties?.[0]?.estimator_name, "Sarah Lee");
+    assert.equal(gcLead.project_parties?.[0]?.bid_portal_url, "https://acmegc.com/subcontractors");
+
+    const tdlrLead = assembleProject(early, [
+      filing({
+        filing_id: "t",
+        source: "TDLR_TABS",
+        tdlr_parties: { design_firm: "Studio Arc Architecture" },
+        hydrated_design_firm_phone: "(972) 555-0111",
+        hydrated_design_firm_estimating_email: "precon@studioarc.com",
+      }),
+    ]);
+    assert.equal(LeadProjectSchema.safeParse(tdlrLead).success, true);
+    assert.equal(tdlrLead.project_parties?.[0]?.role, "design_firm");
+    assert.equal(tdlrLead.project_parties?.[0]?.phone, "(972) 555-0111");
+    assert.equal(tdlrLead.project_parties?.[0]?.estimating_email, "precon@studioarc.com");
+  });
   it("shows the most recent matching trade record dated after the lead was saved", () => {
     const saved = row({ status: "SAVED", status_updated_at: new Date("2026-12-04T04:00:00Z") });
     const filings = [

@@ -5,7 +5,7 @@ from datetime import date
 from municipal_intel.adapters.notifications.daily_digest import DigestLead, render_digest_email
 
 
-def test_render_digest_email_includes_call_and_early_with_contact_and_escapes_html():
+def test_render_digest_email_puts_early_bid_window_first_and_renders_bid_desk_contacts():
     leads = [
         DigestLead(
             bucket="call",
@@ -20,6 +20,9 @@ def test_render_digest_email_includes_call_and_early_with_contact_and_escapes_ht
             contact_name="Commerce Construction Co LP",
             contact_role="Building contractor",
             contact_phone="(972) 232-3762",
+            contact_email="bids@commerceconst.com",
+            estimator_name="Sarah Lee",
+            bid_portal_url="https://commerceconst.com/subcontractors",
             record_url="https://aca-prod.accela.com/CFW/Cap/CapDetail.aspx?capID1=1",
         ),
         DigestLead(
@@ -39,10 +42,15 @@ def test_render_digest_email_includes_call_and_early_with_contact_and_escapes_ht
         ),
     ]
     subject, html_body, text_body = render_digest_email("Acme Mechanical", leads, date(2026, 12, 9))
-    assert "1 DFW commercial job to call" in subject
+    assert "1 early bid window + 1 DFW call" in subject
+    assert html_body.index("Early Bid Window (Pre-Permit TDLR)") < html_body.index("Call today (Active Permits)")
+    assert text_body.index("1. EARLY BID WINDOW (PRE-PERMIT TDLR)") < text_body.index("2. CALL TODAY (ACTIVE PERMITS)")
     assert "Retail &lt;Finish Out&gt;" in html_body
     assert "Commerce Construction Co LP" in html_body
+    assert "Sarah Lee" in html_body
     assert 'href="tel:9722323762"' in html_body
+    assert 'href="mailto:bids@commerceconst.com"' in html_body
+    assert 'href="https://commerceconst.com/subcontractors"' in html_body
     assert "Example Architects" in html_body
     assert "https://minlane.com/feed" in html_body
-    assert "Commerce Construction Co LP" in text_body
+    assert "bids@commerceconst.com" in text_body

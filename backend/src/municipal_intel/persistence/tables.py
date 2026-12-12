@@ -228,6 +228,13 @@ class ContractorTable(Base):
     tdlr_enriched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     google_place_id: Mapped[str | None] = mapped_column(String, nullable=True)
     places_enriched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    estimating_email: Mapped[str | None] = mapped_column(Text, nullable=True)
+    estimating_phone: Mapped[str | None] = mapped_column(String, nullable=True)
+    estimator_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    estimator_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bid_portal_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bid_desk_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    bid_desk_enriched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source: Mapped[str] = mapped_column(String)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

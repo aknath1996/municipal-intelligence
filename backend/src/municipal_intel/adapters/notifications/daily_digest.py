@@ -32,7 +32,7 @@ _TRADE_LABELS = {
 
 @dataclass(frozen=True)
 class DigestLead:
-    bucket: str  # "call" | "early"
+    bucket: str  # "early" | "call"
     project_id: str
     title: str
     address: str
@@ -45,6 +45,9 @@ class DigestLead:
     contact_role: Optional[str]
     contact_phone: Optional[str]
     record_url: Optional[str]
+    contact_email: Optional[str] = None
+    estimator_name: Optional[str] = None
+    bid_portal_url: Optional[str] = None
 
 
 def _format_size(value_usd: Optional[float], area_sqft: Optional[float]) -> str:
@@ -65,14 +68,19 @@ def render_digest_email(
     today_dfw: date,
 ) -> tuple[str, str, str]:
     """Return (subject, html_body, text_body) for a tenant's morning digest."""
-    calls = [l for l in leads if l.bucket == "call"]
     early = [l for l in leads if l.bucket == "early"]
+    calls = [l for l in leads if l.bucket == "call"]
     date_str = today_dfw.strftime("%b %d")
 
-    if calls:
-        subject = f"MinLane Today: {len(calls)} DFW commercial job{'s' if len(calls) != 1 else ''} to call ({date_str})"
+    if early and calls:
+        subject = (
+            f"MinLane Today: {len(early)} early bid window{'s' if len(early) != 1 else ''} + "
+            f"{len(calls)} DFW call{'s' if len(calls) != 1 else ''} ({date_str})"
+        )
+    elif early:
+        subject = f"MinLane Today: {len(early)} early bid window{'s' if len(early) != 1 else ''} in DFW ({date_str})"
     else:
-        subject = f"MinLane Today: {len(early)} new early DFW project{'s' if len(early) != 1 else ''} ({date_str})"
+        subject = f"MinLane Today: {len(calls)} DFW commercial job{'s' if len(calls) != 1 else ''} to call ({date_str})"
 
     def _render_item_html(item: DigestLead) -> str:
         size = _format_size(item.value_usd, item.area_sqft)
@@ -85,16 +93,35 @@ def render_digest_email(
             who_parts.append(f"<strong>{html.escape(item.contact_name)}</strong>{role_txt}")
         else:
             who_parts.append("No company named yet")
+        if item.estimator_name:
+            who_parts.append(f"Estimator: <strong>{html.escape(item.estimator_name)}</strong>")
         if item.contact_phone:
             digits = re.sub(r"\D", "", item.contact_phone)
             who_parts.append(
                 f'<a href="tel:{digits}" style="color:#047857;font-weight:600;text-decoration:underline;">'
                 f"{html.escape(item.contact_phone)}</a>"
             )
+        if item.contact_email:
+            who_parts.append(
+                f'<a href="mailto:{html.escape(item.contact_email)}" style="color:#1d4ed8;font-weight:600;text-decoration:underline;">'
+                f"{html.escape(item.contact_email)}</a>"
+            )
+        if item.bid_portal_url:
+            who_parts.append(
+                f'<a href="{html.escape(item.bid_portal_url)}" style="color:#1d4ed8;font-weight:600;text-decoration:underline;">'
+                "Bid portal</a>"
+            )
         who_line = " · ".join(who_parts)
+        badge_html = (
+            '<span style="display:inline-block;margin-right:6px;padding:2px 7px;border-radius:999px;'
+            'background:#e0f2fe;color:#0369a1;font-size:11px;font-weight:700;vertical-align:middle;">'
+            "Early Bid Window</span>"
+            if item.bucket == "early"
+            else ""
+        )
         return (
             '<li style="margin:0 0 14px 0;padding:12px 14px;border:1px solid #e2e8f0;border-radius:8px;list-style:none;">'
-            f'<div style="font-size:15px;font-weight:600;color:#0f172a;">{html.escape(item.title)}</div>'
+            f'<div style="font-size:15px;font-weight:600;color:#0f172a;">{badge_html}{html.escape(item.title)}</div>'
             f'<div style="font-size:13px;color:#475569;margin-top:3px;">{html.escape(item.address)} · {html.escape(meta)}</div>'
             f'<div style="font-size:13px;color:#334155;margin-top:5px;">Who: {who_line}</div>'
             "</li>"
@@ -106,28 +133,37 @@ def render_digest_email(
         who = item.contact_name or "No company named yet"
         if item.contact_role and item.contact_name:
             who += f" ({item.contact_role})"
+        if item.estimator_name:
+            who += f" · Estimator: {item.estimator_name}"
         if item.contact_phone:
             who += f" · {item.contact_phone}"
-        return f"- {item.title} ({size or item.jurisdiction})\n  {item.address} | Open for: {trades}\n  Who: {who}"
+        if item.contact_email:
+            who += f" · {item.contact_email}"
+        if item.bid_portal_url:
+            who += f" · Bid portal: {item.bid_portal_url}"
+        prefix = "[Early Bid Window] " if item.bucket == "early" else ""
+        return f"- {prefix}{item.title} ({size or item.jurisdiction})\n  {item.address} | Open for: {trades}\n  Who: {who}"
 
     sections_html: list[str] = []
     sections_text: list[str] = [f"MinLane Today for {tenant_name} — {today_dfw.strftime('%A, %b %d, %Y')}\n"]
 
+    step = 1
+    if early:
+        sections_html.append(
+            f'<h2 style="font-size:16px;color:#0f172a;margin:18px 0 8px;">{step}. Early Bid Window (Pre-Permit TDLR)</h2>'
+            '<p style="font-size:13px;color:#475569;margin:0 0 10px;">Registered before city permitting starts — get on the GC bid list early.</p>'
+            f'<ul style="padding:0;margin:0;">{"".join(_render_item_html(i) for i in early)}</ul>'
+        )
+        sections_text.append(f"{step}. EARLY BID WINDOW (PRE-PERMIT TDLR)\n" + "\n".join(_render_item_text(i) for i in early) + "\n")
+        step += 1
+
     if calls:
         sections_html.append(
-            '<h2 style="font-size:16px;color:#0f172a;margin:18px 0 8px;">1. Call today</h2>'
+            f'<h2 style="font-size:16px;color:#0f172a;margin:20px 0 8px;">{step}. Call today (Active Permits)</h2>'
             '<p style="font-size:13px;color:#475569;margin:0 0 10px;">Active building permits inside typical trade-permit timing.</p>'
             f'<ul style="padding:0;margin:0;">{"".join(_render_item_html(i) for i in calls)}</ul>'
         )
-        sections_text.append("1. CALL TODAY\n" + "\n".join(_render_item_text(i) for i in calls) + "\n")
-
-    if early:
-        sections_html.append(
-            '<h2 style="font-size:16px;color:#0f172a;margin:20px 0 8px;">2. New early projects (TDLR)</h2>'
-            '<p style="font-size:13px;color:#475569;margin:0 0 10px;">Pre-permit Texas registrations — ask the design firm who is bidding.</p>'
-            f'<ul style="padding:0;margin:0;">{"".join(_render_item_html(i) for i in early)}</ul>'
-        )
-        sections_text.append("2. NEW EARLY PROJECTS (TDLR)\n" + "\n".join(_render_item_text(i) for i in early) + "\n")
+        sections_text.append(f"{step}. CALL TODAY (ACTIVE PERMITS)\n" + "\n".join(_render_item_text(i) for i in calls) + "\n")
 
     html_body = (
         '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'

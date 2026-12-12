@@ -517,7 +517,7 @@ class MetroRepository:
         """
         now = datetime.now(timezone.utc)
         with self._session_factory() as session:
-            # Promote hydrated applicant companies into the contractors cache if absent.
+            # Promote hydrated applicant companies and TDLR design firms into the contractors cache if absent.
             app_names = [
                 row[0]
                 for row in session.query(PermitHydrationTable.applicant_company)
@@ -525,11 +525,21 @@ class MetroRepository:
                 .distinct()
                 .all()
             ]
+            tdlr_firms: list[str] = []
+            for (parties,) in (
+                session.query(PermitFilingTable.tdlr_parties)
+                .filter(PermitFilingTable.tdlr_parties.is_not(None))
+                .all()
+            ):
+                if isinstance(parties, dict):
+                    firm = (parties.get("design_firm") or "").strip()
+                    if firm:
+                        tdlr_firms.append(firm)
             existing_norms = {
                 row[0] for row in session.query(ContractorTable.normalized_name).all()
             }
             added = False
-            for name in app_names:
+            for name, src in [(n, "HYDRATED_APPLICANT") for n in app_names] + [(n, "TDLR_DESIGN_FIRM") for n in tdlr_firms]:
                 norm = normalize_company_name(name)
                 if norm and norm not in existing_norms:
                     existing_norms.add(norm)
@@ -538,7 +548,7 @@ class MetroRepository:
                             contractor_id=norm,
                             company_name=name,
                             normalized_name=norm,
-                            source="HYDRATED_APPLICANT",
+                            source=src,
                             updated_at=now,
                         )
                     )
@@ -627,6 +637,73 @@ class MetroRepository:
                 if business_website:
                     row.business_website = business_website
                 row.places_enriched_at = now
+                row.updated_at = now
+                session.commit()
+
+    def contractors_needing_bid_desk_enrichment(
+        self,
+        *,
+        limit: int = 100,
+        stale_days: int = 30,
+    ) -> list[tuple[str, str, str]]:
+        """
+        Cached companies that have a verified `business_website` and have not
+        yet had bid-desk / estimator enrichment (or whose data is older than
+        `stale_days`).
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
+        with self._session_factory() as session:
+            rows = (
+                session.query(
+                    ContractorTable.contractor_id,
+                    ContractorTable.company_name,
+                    ContractorTable.business_website,
+                )
+                .filter(
+                    ContractorTable.business_website.is_not(None),
+                    or_(
+                        ContractorTable.bid_desk_enriched_at.is_(None),
+                        ContractorTable.bid_desk_enriched_at < cutoff,
+                    ),
+                )
+                .order_by(
+                    ContractorTable.estimating_email.is_(None).desc(),
+                    ContractorTable.bid_desk_enriched_at.is_(None).desc(),
+                    ContractorTable.updated_at.desc(),
+                )
+                .limit(limit)
+                .all()
+            )
+            return [(cid, cname, web) for cid, cname, web in rows if web]
+
+    def save_contractor_bid_desk_enrichment(
+        self,
+        contractor_id: str,
+        *,
+        estimating_email: Optional[str],
+        estimating_phone: Optional[str],
+        estimator_name: Optional[str],
+        estimator_title: Optional[str],
+        bid_portal_url: Optional[str],
+        bid_desk_source: Optional[str],
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        with self._session_factory() as session:
+            row = session.get(ContractorTable, contractor_id)
+            if row is not None:
+                if estimating_email:
+                    row.estimating_email = estimating_email
+                if estimating_phone:
+                    row.estimating_phone = estimating_phone
+                if estimator_name:
+                    row.estimator_name = estimator_name
+                if estimator_title:
+                    row.estimator_title = estimator_title
+                if bid_portal_url:
+                    row.bid_portal_url = bid_portal_url
+                if bid_desk_source:
+                    row.bid_desk_source = bid_desk_source
+                row.bid_desk_enriched_at = now
                 row.updated_at = now
                 session.commit()
 

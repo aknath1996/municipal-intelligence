@@ -348,18 +348,48 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
             h.applicant_company AS hydrated_applicant,
             c_gc.business_phone AS hydrated_contractor_phone,
             c_gc.business_website AS hydrated_contractor_website,
+            c_gc.estimating_email AS hydrated_contractor_estimating_email,
+            c_gc.estimating_phone AS hydrated_contractor_estimating_phone,
+            c_gc.estimator_name AS hydrated_contractor_estimator_name,
+            c_gc.estimator_title AS hydrated_contractor_estimator_title,
+            c_gc.bid_portal_url AS hydrated_contractor_bid_portal_url,
+            c_gc.bid_desk_source AS hydrated_contractor_bid_desk_source,
             c_app.business_phone AS hydrated_applicant_phone,
             c_app.business_website AS hydrated_applicant_website,
+            c_app.estimating_email AS hydrated_applicant_estimating_email,
+            c_app.estimating_phone AS hydrated_applicant_estimating_phone,
+            c_app.estimator_name AS hydrated_applicant_estimator_name,
+            c_app.estimator_title AS hydrated_applicant_estimator_title,
+            c_app.bid_portal_url AS hydrated_applicant_bid_portal_url,
+            c_app.bid_desk_source AS hydrated_applicant_bid_desk_source,
+            c_df.business_phone AS hydrated_design_firm_phone,
+            c_df.business_website AS hydrated_design_firm_website,
+            c_df.estimating_email AS hydrated_design_firm_estimating_email,
+            c_df.estimating_phone AS hydrated_design_firm_estimating_phone,
+            c_df.estimator_name AS hydrated_design_firm_estimator_name,
+            c_df.estimator_title AS hydrated_design_firm_estimator_title,
+            c_df.bid_portal_url AS hydrated_design_firm_bid_portal_url,
+            c_df.bid_desk_source AS hydrated_design_firm_bid_desk_source,
             f.tdlr_parties, f.tdlr_schedule
        FROM permits_and_filings f
        LEFT JOIN permit_hydration h ON h.filing_id = f.filing_id
        LEFT JOIN contractors c_gc ON c_gc.contractor_id = h.contractor_id
        LEFT JOIN LATERAL (
-         SELECT business_phone, business_website FROM contractors
+         SELECT business_phone, business_website, estimating_email, estimating_phone,
+                estimator_name, estimator_title, bid_portal_url, bid_desk_source
+           FROM contractors
           WHERE normalized_name = btrim(regexp_replace(lower(h.applicant_company), '[^a-z0-9]+', ' ', 'g'))
-            AND (business_phone IS NOT NULL OR business_website IS NOT NULL)
+            AND (business_phone IS NOT NULL OR business_website IS NOT NULL OR estimating_email IS NOT NULL OR bid_portal_url IS NOT NULL)
           LIMIT 1
        ) c_app ON h.applicant_company IS NOT NULL
+       LEFT JOIN LATERAL (
+         SELECT business_phone, business_website, estimating_email, estimating_phone,
+                estimator_name, estimator_title, bid_portal_url, bid_desk_source
+           FROM contractors
+          WHERE normalized_name = btrim(regexp_replace(lower(f.tdlr_parties ->> 'design_firm'), '[^a-z0-9]+', ' ', 'g'))
+            AND (business_phone IS NOT NULL OR business_website IS NOT NULL OR estimating_email IS NOT NULL OR bid_portal_url IS NOT NULL)
+          LIMIT 1
+       ) c_df ON (f.tdlr_parties ->> 'design_firm') IS NOT NULL
       WHERE f.project_id = ANY($1::text[])`,
     [rows.map((r) => r.project_id)]
   );

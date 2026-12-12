@@ -117,9 +117,9 @@ export function TodayWorkspace() {
           {totalToday === 0
             ? "Nothing waiting right now."
             : [
+                early.length && `${early.length} early bid window${early.length === 1 ? "" : "s"}`,
                 calls.length && `${calls.length} to call`,
                 followUps.length && `${followUps.length} to follow up`,
-                early.length && `${early.length} new early project${early.length === 1 ? "" : "s"}`,
               ].filter(Boolean).join(" · ")}
         </p>
       </section>
@@ -174,10 +174,34 @@ export function TodayWorkspace() {
         onSelect={setTab}
         sections={[
           {
-            id: "call",
+            id: "early",
             step: 1,
+            title: "Early Bid Window",
+            shortTitle: "Early Bid",
+            subtitle: "Pre-permit Texas registrations — reach the design firm or GC before trade bidding closes.",
+            empty: { text: "No new Early Bid Window projects right now." },
+            items: early.map((lead) => (
+              <TodayItem
+                key={lead.project_id}
+                lead={lead}
+                company={account.data}
+                why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+                busy={busy}
+                actions={[
+                  { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                  { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
+                  { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                ]}
+                onLater={() => later(lead)}
+              />
+            )),
+          },
+
+          {
+            id: "call",
+            step: 2,
             title: "Call today",
-            subtitle: "Recent records still inside the usual window before trade permits are filed.",
+            subtitle: "Recent building permits still inside the usual window before trade permits are filed.",
             empty:
               callSlots === 0
                 ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in All leads.` }
@@ -194,64 +218,41 @@ export function TodayWorkspace() {
                   { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
                   { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
                 ]}
-            onLater={() => later(lead)}
-          />
-        )),
+                onLater={() => later(lead)}
+              />
+            )),
           },
 
           {
             id: "followup",
-            step: 2,
+            step: 3,
             title: "Follow up",
             subtitle: "Jobs you're working that changed or haven't moved in a while.",
             empty: { text: "No follow-ups due. Jobs you call come back here after 3 days without an update." },
             items: followUps.map(({ lead, reason }: FollowUp) => (
-          <TodayItem
-            key={lead.project_id}
-            lead={lead}
-            company={account.data}
-            why={reason}
-            status={lead.status}
-            busy={busy}
-            actions={
-              lead.status === "SAVED"
-                ? [
-                    { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                    { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                  ]
-                : [
-                    { label: "Followed up", icon: Phone, primary: true, onClick: () => act(lead, lead.status, "Follow-up logged") },
-                    ...(lead.status === "CONTACTED" ? [{ label: "Bidding", icon: ArrowRight, onClick: () => act(lead, "BIDDING", "Marked Bidding") }] : []),
-                    { label: "Won", icon: Check, onClick: () => act(lead, "WON", "Marked Won") },
-                    { label: "Lost", icon: Ban, onClick: () => act(lead, "LOST", "Marked Lost") },
-                  ]
-            }
-            onLater={() => later(lead)}
-          />
-        )),
-          },
-
-          {
-            id: "early",
-            step: 3,
-            title: "New early projects",
-            shortTitle: "Early",
-            subtitle: "Texas registrations with no city permit yet. Find the GC before bidding opens.",
-            empty: { text: "No new early projects right now." },
-            items: early.map((lead) => (
-          <TodayItem
-            key={lead.project_id}
-            lead={lead}
-            company={account.data}
-            why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
-            busy={busy}
-            actions={[
-              { label: "Save", icon: Bookmark, primary: true, onClick: () => act(lead, "SAVED", "Saved") },
-              { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-            ]}
-            onLater={() => later(lead)}
-          />
-        )),
+              <TodayItem
+                key={lead.project_id}
+                lead={lead}
+                company={account.data}
+                why={reason}
+                status={lead.status}
+                busy={busy}
+                actions={
+                  lead.status === "SAVED"
+                    ? [
+                        { label: "Called", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                        { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                      ]
+                    : [
+                        { label: "Followed up", icon: Phone, primary: true, onClick: () => act(lead, lead.status, "Follow-up logged") },
+                        ...(lead.status === "CONTACTED" ? [{ label: "Bidding", icon: ArrowRight, onClick: () => act(lead, "BIDDING", "Marked Bidding") }] : []),
+                        { label: "Won", icon: Check, onClick: () => act(lead, "WON", "Marked Won") },
+                        { label: "Lost", icon: Ban, onClick: () => act(lead, "LOST", "Marked Lost") },
+                      ]
+                }
+                onLater={() => later(lead)}
+              />
+            )),
           },
         ]}
       />
@@ -432,7 +433,14 @@ function TodayItem({
     <li className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="space-y-2 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h3 className="min-w-0 flex-1 text-base font-semibold leading-snug text-slate-900">{lead.title}</h3>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {lead.stage === "EARLY_TDLR_REGISTRATION" && (
+              <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                Early Bid Window
+              </span>
+            )}
+            <h3 className="min-w-0 text-base font-semibold leading-snug text-slate-900">{lead.title}</h3>
+          </div>
           <p className="text-sm text-slate-600">
             {[size, lead.jurisdiction.replace(/,\s*TX$/, ""), age !== null && (age === 0 ? "today" : `${age}d old`)].filter(Boolean).join(" · ")}
             {status && <span className="ml-2 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">{STATUS_LABELS[status]}</span>}
@@ -450,11 +458,36 @@ function TodayItem({
           {party ? (
             <>
               {party.name} <span className="text-slate-500">({PARTY_SHORT[party.role]})</span>
-              {party.phone && (
+              {party.estimator_name && (
                 <>
                   {" · "}
-                  <a href={`tel:${party.phone.replace(/\D/g, "")}`} className="font-semibold text-emerald-700 underline underline-offset-2">
-                    {party.phone}
+                  <span className="font-medium text-slate-900">
+                    {party.estimator_name}
+                    {party.estimator_title ? ` (${party.estimator_title})` : ""}
+                  </span>
+                </>
+              )}
+              {(party.estimating_phone ?? party.phone) && (
+                <>
+                  {" · "}
+                  <a href={`tel:${(party.estimating_phone ?? party.phone)!.replace(/\D/g, "")}`} className="font-semibold text-emerald-700 underline underline-offset-2">
+                    {party.estimating_phone ?? party.phone}
+                  </a>
+                </>
+              )}
+              {party.estimating_email && (
+                <>
+                  {" · "}
+                  <a href={`mailto:${party.estimating_email}`} className="font-semibold text-primary-700 underline underline-offset-2">
+                    {party.estimating_email}
+                  </a>
+                </>
+              )}
+              {party.bid_portal_url && (
+                <>
+                  {" · "}
+                  <a href={party.bid_portal_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline underline-offset-2">
+                    Bid portal
                   </a>
                 </>
               )}

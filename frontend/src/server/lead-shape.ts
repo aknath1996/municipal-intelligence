@@ -50,8 +50,28 @@ export interface FilingRow {
   hydrated_applicant?: string | null;
   hydrated_contractor_phone?: string | null;
   hydrated_contractor_website?: string | null;
+  hydrated_contractor_estimating_email?: string | null;
+  hydrated_contractor_estimating_phone?: string | null;
+  hydrated_contractor_estimator_name?: string | null;
+  hydrated_contractor_estimator_title?: string | null;
+  hydrated_contractor_bid_portal_url?: string | null;
+  hydrated_contractor_bid_desk_source?: string | null;
   hydrated_applicant_phone?: string | null;
   hydrated_applicant_website?: string | null;
+  hydrated_applicant_estimating_email?: string | null;
+  hydrated_applicant_estimating_phone?: string | null;
+  hydrated_applicant_estimator_name?: string | null;
+  hydrated_applicant_estimator_title?: string | null;
+  hydrated_applicant_bid_portal_url?: string | null;
+  hydrated_applicant_bid_desk_source?: string | null;
+  hydrated_design_firm_phone?: string | null;
+  hydrated_design_firm_website?: string | null;
+  hydrated_design_firm_estimating_email?: string | null;
+  hydrated_design_firm_estimating_phone?: string | null;
+  hydrated_design_firm_estimator_name?: string | null;
+  hydrated_design_firm_estimator_title?: string | null;
+  hydrated_design_firm_bid_portal_url?: string | null;
+  hydrated_design_firm_bid_desk_source?: string | null;
   tdlr_parties: { owner?: string; design_firm?: string } | null;
   tdlr_schedule: { start_date?: string; completion_date?: string } | null;
 }
@@ -200,6 +220,12 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
       ...(mainBuilding.hydrated_license ? { license: mainBuilding.hydrated_license } : {}),
       ...(mainBuilding.hydrated_contractor_phone ? { phone: mainBuilding.hydrated_contractor_phone } : {}),
       ...(mainBuilding.hydrated_contractor_website ? { website: mainBuilding.hydrated_contractor_website } : {}),
+      ...(mainBuilding.hydrated_contractor_estimating_email ? { estimating_email: mainBuilding.hydrated_contractor_estimating_email } : {}),
+      ...(mainBuilding.hydrated_contractor_estimating_phone ? { estimating_phone: mainBuilding.hydrated_contractor_estimating_phone } : {}),
+      ...(mainBuilding.hydrated_contractor_estimator_name ? { estimator_name: mainBuilding.hydrated_contractor_estimator_name } : {}),
+      ...(mainBuilding.hydrated_contractor_estimator_title ? { estimator_title: mainBuilding.hydrated_contractor_estimator_title } : {}),
+      ...(mainBuilding.hydrated_contractor_bid_portal_url ? { bid_portal_url: mainBuilding.hydrated_contractor_bid_portal_url } : {}),
+      ...(mainBuilding.hydrated_contractor_bid_desk_source ? { bid_desk_source: mainBuilding.hydrated_contractor_bid_desk_source } : {}),
       source_url: mainBuilding.source_url,
     });
   }
@@ -212,6 +238,12 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
       name: mainBuilding.hydrated_applicant,
       ...(mainBuilding.hydrated_applicant_phone ? { phone: mainBuilding.hydrated_applicant_phone } : {}),
       ...(mainBuilding.hydrated_applicant_website ? { website: mainBuilding.hydrated_applicant_website } : {}),
+      ...(mainBuilding.hydrated_applicant_estimating_email ? { estimating_email: mainBuilding.hydrated_applicant_estimating_email } : {}),
+      ...(mainBuilding.hydrated_applicant_estimating_phone ? { estimating_phone: mainBuilding.hydrated_applicant_estimating_phone } : {}),
+      ...(mainBuilding.hydrated_applicant_estimator_name ? { estimator_name: mainBuilding.hydrated_applicant_estimator_name } : {}),
+      ...(mainBuilding.hydrated_applicant_estimator_title ? { estimator_title: mainBuilding.hydrated_applicant_estimator_title } : {}),
+      ...(mainBuilding.hydrated_applicant_bid_portal_url ? { bid_portal_url: mainBuilding.hydrated_applicant_bid_portal_url } : {}),
+      ...(mainBuilding.hydrated_applicant_bid_desk_source ? { bid_desk_source: mainBuilding.hydrated_applicant_bid_desk_source } : {}),
       source_url: mainBuilding.source_url,
     });
   }
@@ -219,7 +251,24 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
   if (registration?.tdlr_parties) {
     for (const role of ["design_firm", "owner"] as const) {
       const name = registration.tdlr_parties[role];
-      if (name) projectParties.push({ role, name, source_url: registration.source_url });
+      if (!name) continue;
+      if (role === "design_firm") {
+        projectParties.push({
+          role,
+          name,
+          ...(registration.hydrated_design_firm_phone ? { phone: registration.hydrated_design_firm_phone } : {}),
+          ...(registration.hydrated_design_firm_website ? { website: registration.hydrated_design_firm_website } : {}),
+          ...(registration.hydrated_design_firm_estimating_email ? { estimating_email: registration.hydrated_design_firm_estimating_email } : {}),
+          ...(registration.hydrated_design_firm_estimating_phone ? { estimating_phone: registration.hydrated_design_firm_estimating_phone } : {}),
+          ...(registration.hydrated_design_firm_estimator_name ? { estimator_name: registration.hydrated_design_firm_estimator_name } : {}),
+          ...(registration.hydrated_design_firm_estimator_title ? { estimator_title: registration.hydrated_design_firm_estimator_title } : {}),
+          ...(registration.hydrated_design_firm_bid_portal_url ? { bid_portal_url: registration.hydrated_design_firm_bid_portal_url } : {}),
+          ...(registration.hydrated_design_firm_bid_desk_source ? { bid_desk_source: registration.hydrated_design_firm_bid_desk_source } : {}),
+          source_url: registration.source_url,
+        });
+      } else {
+        projectParties.push({ role, name, source_url: registration.source_url });
+      }
     }
   }
   const sameAddress = early ? undefined : tdlr[0];

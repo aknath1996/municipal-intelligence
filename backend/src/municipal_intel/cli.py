@@ -26,6 +26,11 @@ from municipal_intel.adapters.connectors.socrata_permits import SocrataPermitCon
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
 from municipal_intel.adapters.geocoding.census import CensusGeocoder
 from municipal_intel.adapters.hydrators.accela import ACCELA_AGENCIES, AccelaHydrator
+from municipal_intel.adapters.hydrators.bid_desk import (
+    lookup_apollo_estimator,
+    lookup_hunter_estimator,
+    lookup_website_bid_desk,
+)
 from municipal_intel.adapters.hydrators.dallas_reports import (
     fetch_dallas_active_report_xlsx,
     parse_dallas_report_xlsx,
@@ -459,30 +464,85 @@ def enrich_contractors(
     places_key = os.getenv("GOOGLE_PLACES_API_KEY", "").strip()
     if not places_key:
         typer.echo("GOOGLE_PLACES_API_KEY not set — skipping Google Places business phone/website enrichment.")
+    else:
+        places_pending = repo.contractors_needing_places_enrichment(limit=limit)
+        if not places_pending:
+            typer.echo("All cached contractors are up to date on Google Places (30-day window).")
+        else:
+            typer.echo(f"Checking {len(places_pending)} cached company profile(s) via Google Places API...")
+            places_matched = 0
+            with httpx.Client(timeout=15.0) as client:
+                for cid, company_name in places_pending:
+                    hit = lookup_google_place_business(company_name, places_key, client=client)
+                    repo.save_contractor_places_enrichment(
+                        cid,
+                        place_id=hit.place_id if hit else None,
+                        business_phone=hit.business_phone if hit else None,
+                        business_website=hit.business_website if hit else None,
+                    )
+                    if hit:
+                        places_matched += 1
+                        typer.echo(
+                            f"  [places] {company_name} -> phone={hit.business_phone or '-'} | web={hit.business_website or '-'}"
+                        )
+            typer.echo(f"Google Places enrichment complete: {places_matched}/{len(places_pending)} matched.")
+
+    # Step 3: Two-tier Bid-Desk & Estimator enrichment for companies with a verified website.
+    bid_pending = repo.contractors_needing_bid_desk_enrichment(limit=limit)
+    if not bid_pending:
+        typer.echo("All contractors with websites are up to date on bid-desk enrichment (30-day window).")
         return
 
-    places_pending = repo.contractors_needing_places_enrichment(limit=limit)
-    if not places_pending:
-        typer.echo("All cached contractors are up to date on Google Places (30-day window).")
-        return
+    hunter_key = os.getenv("HUNTER_API_KEY", "").strip()
+    apollo_key = os.getenv("APOLLO_API_KEY", "").strip()
+    typer.echo(
+        f"Checking {len(bid_pending)} contractor website(s) for bid-desk / estimator contacts "
+        f"(Hunter={'on' if hunter_key else 'off'}, Apollo={'on' if apollo_key else 'off'})..."
+    )
+    bid_matched = 0
+    with httpx.Client(timeout=12.0, follow_redirects=True, headers={"User-Agent": "MinLane/1.0 (+https://minlane.com)"}) as client:
+        for cid, company_name, website in bid_pending:
+            web_hit = lookup_website_bid_desk(website, client=client)
+            est_email = web_hit.estimating_email if web_hit else None
+            est_phone = web_hit.estimating_phone if web_hit else None
+            est_name = web_hit.estimator_name if web_hit else None
+            est_title = web_hit.estimator_title if web_hit else None
+            bid_portal = web_hit.bid_portal_url if web_hit else None
+            src = "website" if web_hit else None
 
-    typer.echo(f"Checking {len(places_pending)} cached company profile(s) via Google Places API...")
-    places_matched = 0
-    with httpx.Client(timeout=15.0) as client:
-        for cid, company_name in places_pending:
-            hit = lookup_google_place_business(company_name, places_key, client=client)
-            repo.save_contractor_places_enrichment(
+            # Tier 2 fallback: domain-gated verified estimator lookup when website didn't yield a named estimator/email.
+            if (not est_name or not est_email) and hunter_key:
+                h_hit = lookup_hunter_estimator(website, hunter_key, client=client)
+                if h_hit:
+                    est_email = h_hit.estimating_email or est_email
+                    est_phone = est_phone or h_hit.estimating_phone
+                    est_name = h_hit.estimator_name or est_name
+                    est_title = h_hit.estimator_title or est_title
+                    src = "hunter" if not src else f"{src}+hunter"
+            if (not est_name or not est_email) and apollo_key:
+                a_hit = lookup_apollo_estimator(website, apollo_key, client=client)
+                if a_hit:
+                    est_email = a_hit.estimating_email or est_email
+                    est_name = a_hit.estimator_name or est_name
+                    est_title = a_hit.estimator_title or est_title
+                    src = "apollo" if not src else f"{src}+apollo"
+
+            repo.save_contractor_bid_desk_enrichment(
                 cid,
-                place_id=hit.place_id if hit else None,
-                business_phone=hit.business_phone if hit else None,
-                business_website=hit.business_website if hit else None,
+                estimating_email=est_email,
+                estimating_phone=est_phone,
+                estimator_name=est_name,
+                estimator_title=est_title,
+                bid_portal_url=bid_portal,
+                bid_desk_source=src,
             )
-            if hit:
-                places_matched += 1
+            if est_email or est_phone or est_name or bid_portal:
+                bid_matched += 1
                 typer.echo(
-                    f"  [places] {company_name} -> phone={hit.business_phone or '-'} | web={hit.business_website or '-'}"
+                    f"  [bid-desk:{src}] {company_name} -> "
+                    f"estimator={est_name or '-'} | email={est_email or '-'} | portal={bid_portal or '-'}"
                 )
-    typer.echo(f"Google Places enrichment complete: {places_matched}/{len(places_pending)} matched.")
+    typer.echo(f"Bid-desk enrichment complete: {bid_matched}/{len(bid_pending)} matched.")
 
 
 @app.command("send-digest")
@@ -528,7 +588,8 @@ def send_digest(
             rows = conn.execute(
                 sa_text(
                     "SELECT bucket, project_id, title, address, jurisdiction, value_usd, area_sqft, "
-                    "priority, trades, contact_name, contact_role, contact_phone, record_url "
+                    "priority, trades, contact_name, contact_role, contact_phone, "
+                    "contact_email, estimator_name, bid_portal_url, record_url "
                     "FROM municipal_tenant_digest_leads(:tid, :mc, :me)"
                 ),
                 {"tid": str(tid), "mc": max_call, "me": max_early},
@@ -547,7 +608,10 @@ def send_digest(
                     contact_name=r[9],
                     contact_role=r[10],
                     contact_phone=r[11],
-                    record_url=r[12],
+                    contact_email=r[12],
+                    estimator_name=r[13],
+                    bid_portal_url=r[14],
+                    record_url=r[15],
                 )
                 for r in rows
             ]
