@@ -51,16 +51,16 @@ const BENEFITS = [
 
 const WHY_SWITCH = [
   {
-    title: "No $2,400+ Annual Lock-In",
-    body: "Competitors force full-year upfront commitments. MinLane is strictly month-to-month—pause or cancel in one click during slow seasons.",
+    title: "No Annual Lock-In or Reveal Caps",
+    body: "Bid boards lock you into $2,400+/year contracts, and contact feeds cap you at 100 reveals or charge per seat. MinLane is $79/month flat for your whole team—cancel in one click.",
   },
   {
-    title: "Unadvertised Finish-Outs",
-    body: "Public bid boards pit 30+ subs against each other on the same blueprint. We flag private tenant finish-outs ($100K–$2M) the moment they register so you can negotiate directly.",
+    title: "Commercial Signal — Not 500-Permit Dumps",
+    body: "Cheap daily permit emails blast 400–500 raw residential and commercial rows into your inbox. We filter strictly to $100K+ commercial jobs, strip out void/closed permits, and check missing trade permits.",
   },
   {
-    title: "15-Minute Morning Routine",
-    body: "Skip 3,000-row spreadsheets. Clear your 5 highest-scoring calls over coffee before 8:00 AM and get back to running jobs.",
+    title: "Early Finish-Outs, 15-Minute Routine",
+    body: "Catch private commercial finish-outs ($100K–$3M) at the TDLR registration stage before bid boards get crowded, and clear your top 5 GC calls over coffee before 8:00 AM.",
   },
 ];
 
@@ -356,7 +356,7 @@ export default async function HomePage() {
       {/* Why Switch */}
       <section aria-labelledby="why-switch" className="pt-8">
         <h2 id="why-switch" className="mb-4 text-2xl font-bold text-slate-900">
-          Why switch from annual-contract bid boards
+          Why commercial contractors switch to MinLane
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {WHY_SWITCH.map(({ title, body }) => (
