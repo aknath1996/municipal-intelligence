@@ -51,6 +51,7 @@ from municipal_intel.adapters.notifications.daily_digest import (
 )
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
+from municipal_intel.engine.data_audit import format_audit_markdown, run_metro_audit
 from municipal_intel.engine.permit_joiner import join_permits_into_projects
 from municipal_intel.engine.permit_status import is_recognized
 from municipal_intel.persistence.db import BACKEND_ROOT, create_db_engine, create_session_factory
@@ -297,6 +298,30 @@ def fetch_metro(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_O
 def build_leads(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_OPTION) -> None:
     """Build stage only: rebuild projects, leads and scores from stored data. Never calls a permit source."""
     _build(_load_metro_config(config_name), _repo(database_url))
+
+
+@app.command("audit-metro")
+def audit_metro(
+    config_name: str = _CONFIG_ARG,
+    strict: bool = typer.Option(False, help="Exit with code 1 if any critical integrity invariant fails"),
+    summary_file: Path | None = typer.Option(None, help="Optional path to append Markdown report (e.g. $GITHUB_STEP_SUMMARY)"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Automated data-integrity audit against Neon: checks per-source freshness,
+    per-city coverage, closed-permit leaks, same-building/different-suite trade
+    suspects, and contractor contact hygiene. Never calls external APIs.
+    """
+    config = _load_metro_config(config_name)
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+    report = run_metro_audit(engine, config)
+    md = format_audit_markdown(report)
+    typer.echo(md)
+    if summary_file is not None:
+        with summary_file.open("a", encoding="utf-8") as f:
+            f.write(md + "\n")
+    if strict and report.has_critical_issues:
+        raise typer.Exit(code=1)
 
 
 @app.command("hydrate-permits")
