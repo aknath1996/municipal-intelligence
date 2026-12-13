@@ -115,3 +115,22 @@ def test_lookup_apollo_estimator_rejects_unverified_and_off_domain():
     assert hit.estimator_name == "Mike Chen"
     assert hit.estimator_title == "Preconstruction Manager"
     assert hit.source == "apollo"
+
+
+def test_lookup_website_bid_desk_rejects_false_positive_non_bidding_links():
+    home_html = """
+    <html><body>
+      <a href="/vendor-ach-payment-enrollment-form/">Vendor ACH Payment</a>
+      <a href="/get-a-free-estimate">Get a Free Estimate</a>
+      <a href="/insights/video/building-relationships-february-vendor-fair-2025/">Vendor Fair Video</a>
+      <a href="/expertise/">Expertise &amp; Preconstruction</a>
+    </body></html>
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=home_html, headers={"content-type": "text/html"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        hit = lookup_website_bid_desk("https://www.acmebuilders.com", client=client)
+
+    assert hit is None

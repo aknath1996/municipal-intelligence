@@ -8,7 +8,7 @@ import { createCompany, getAccount, saveVerifiedLicense } from "@/server/queries
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Creates the signed-in user's company, starts the 30-day trial, and optionally verifies a TDLR license. */
+/** Creates the signed-in user's company, starts the 14-day trial, and optionally verifies a TDLR license. */
 export async function POST(request: Request) {
   try {
     const parsed = OnboardingSchema.safeParse(await request.json().catch(() => null));

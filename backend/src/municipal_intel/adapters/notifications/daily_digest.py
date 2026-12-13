@@ -62,10 +62,20 @@ def _format_size(value_usd: Optional[float], area_sqft: Optional[float]) -> str:
     return ""
 
 
+def unsubscribe_url_for(recipient_email: Optional[str] = None) -> str:
+    from urllib.parse import quote
+
+    if recipient_email and recipient_email.strip():
+        return f"{APP_BASE_URL}/unsubscribe?email={quote(recipient_email.strip().lower(), safe='')}"
+    return f"{APP_BASE_URL}/unsubscribe"
+
+
 def render_digest_email(
     tenant_name: str,
     leads: list[DigestLead],
     today_dfw: date,
+    *,
+    recipient_email: Optional[str] = None,
 ) -> tuple[str, str, str]:
     """Return (subject, html_body, text_body) for a tenant's morning digest."""
     early = [l for l in leads if l.bucket == "early"]
@@ -165,6 +175,7 @@ def render_digest_email(
         )
         sections_text.append(f"{step}. CALL TODAY (ACTIVE PERMITS)\n" + "\n".join(_render_item_text(i) for i in calls) + "\n")
 
+    unsub_url = unsubscribe_url_for(recipient_email)
     html_body = (
         '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
         f'<div style="font-size:12px;font-weight:600;color:#1d4ed8;text-transform:uppercase;letter-spacing:.04em;">MinLane · Morning Brief</div>'
@@ -177,11 +188,13 @@ def render_digest_email(
         '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
         'Leads are compiled from public DFW municipal permit records and Texas TDLR registrations. Verify independently before bidding. '
         f'<a href="{APP_BASE_URL}/data-limitations" style="color:#475569;">Data limitations</a> · '
-        f'<a href="{APP_BASE_URL}/settings" style="color:#475569;">Settings</a>'
+        f'<a href="{APP_BASE_URL}/settings" style="color:#475569;">Settings</a> · '
+        f'<a href="{html.escape(unsub_url)}" style="color:#475569;">Unsubscribe</a>'
         "</p></div>"
     )
 
-    sections_text.append(f"Open Today on MinLane: {APP_BASE_URL}/feed\n")
+    sections_text.append(f"Open Today on MinLane: {APP_BASE_URL}/feed")
+    sections_text.append(f"Unsubscribe: {unsub_url}\n")
     return subject, html_body, "\n".join(sections_text)
 
 
@@ -197,8 +210,13 @@ class RadarLead:
     trades: list[str]
 
 
-def render_trial_ended_email(tenant_name: str) -> tuple[str, str, str]:
+def render_trial_ended_email(
+    tenant_name: str,
+    *,
+    recipient_email: Optional[str] = None,
+) -> tuple[str, str, str]:
     """Automated transition email when a 14-day trial moves to Free Monday Radar."""
+    unsub_url = unsubscribe_url_for(recipient_email)
     subject = "Your 14-day MinLane trial ended — you're now on Free Monday Radar"
     html_body = (
         '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
@@ -210,17 +228,21 @@ def render_trial_ended_email(tenant_name: str) -> tuple[str, str, str]:
         'We never charge you without asking, and you\'ll still receive the top 5 DFW commercial projects every Monday at 7:00 AM.'
         '</p>'
         '<p style="font-size:14px;color:#334155;line-height:1.5;">'
-        'Upgrade anytime for <strong>$79/mo</strong> (month-to-month, cancel in 1 click) to keep daily 7:00 AM alerts and full GC &amp; Estimator contacts.'
+        'Upgrade anytime for <strong>$79/mo</strong> (month-to-month, cancel in 1 click) to keep daily 7:00 AM alerts and full GC &amp; design firm contacts.'
         '</p>'
         '<div style="margin:22px 0;">'
         f'<a href="{APP_BASE_URL}/settings" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Upgrade for $79/mo</a>'
-        '</div></div>'
+        '</div>'
+        '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
+        f'Don\'t want Monday Radar emails? <a href="{html.escape(unsub_url)}" style="color:#475569;">Unsubscribe</a>'
+        '</p></div>'
     )
     text_body = (
         f"Hi {tenant_name},\n\n"
         "Your 14-day trial ended—you're now on our Free Monday Radar. "
-        "Upgrade anytime for $79/mo to keep daily 7:00 AM alerts and full GC contacts.\n\n"
+        "Upgrade anytime for $79/mo to keep daily 7:00 AM alerts and full GC & design firm contacts.\n\n"
         f"Upgrade: {APP_BASE_URL}/settings\n"
+        f"Unsubscribe: {unsub_url}\n"
     )
     return subject, html_body, text_body
 
@@ -234,21 +256,22 @@ def render_monday_radar_email(
 ) -> tuple[str, str, str]:
     """
     Monday 7:00 AM Free Radar email for free_weekly subscribers.
-    Masks GC name, phone, and email and links each item to the $19 single-lead
-    Stripe Payment Link with ?client_reference_id={user_key}_{project_id}.
+    Masks GC name, phone, and email. Links to the $19 Stripe Payment Link only
+    when `stripe_unlock_base_url` is configured; otherwise links to free trial sign-up.
     """
     from urllib.parse import quote
 
     date_str = today_dfw.strftime("%b %d")
     subject = f"DFW Weekly Radar: Top {len(leads)} commercial builds ({date_str})"
     user_key = re.sub(r"[^a-zA-Z0-9_-]+", "_", recipient_email.strip().lower()).strip("_")[:48] or "radar"
+    unsub_url = unsubscribe_url_for(recipient_email)
 
-    def _unlock_url(project_id: str) -> str:
+    def _cta_for(project_id: str) -> tuple[str, str]:
         if stripe_unlock_base_url:
             sep = "&" if "?" in stripe_unlock_base_url else "?"
             ref = quote(f"{user_key}_{project_id}", safe="")
-            return f"{stripe_unlock_base_url}{sep}client_reference_id={ref}"
-        return f"{APP_BASE_URL}/#pricing"
+            return f"{stripe_unlock_base_url}{sep}client_reference_id={ref}", "Unlock This GC Contact ($19)"
+        return f"{APP_BASE_URL}/sign-up", "Unlock in 14-Day Free Trial"
 
     items_html: list[str] = []
     items_text: list[str] = []
@@ -257,7 +280,7 @@ def render_monday_radar_email(
         trades = ", ".join(_TRADE_LABELS.get(t, t) for t in item.trades)
         city = item.jurisdiction.replace(", TX", "")
         meta = " · ".join(p for p in [size, city, f"Open for {trades}" if trades else ""] if p)
-        unlock_href = _unlock_url(item.project_id)
+        unlock_href, unlock_label = _cta_for(item.project_id)
         badge = (
             '<span style="display:inline-block;margin-right:6px;padding:2px 7px;border-radius:999px;'
             'background:#e0f2fe;color:#0369a1;font-size:11px;font-weight:700;">Early Bid Window</span>'
@@ -269,29 +292,40 @@ def render_monday_radar_email(
             f'<div style="font-size:15px;font-weight:600;color:#0f172a;">{badge}{html.escape(item.title)}</div>'
             f'<div style="font-size:13px;color:#475569;margin-top:3px;">{html.escape(meta)}</div>'
             '<div style="font-size:13px;color:#64748b;margin-top:6px;">'
-            'GC &amp; Estimator: <span style="background:#e2e8f0;color:#64748b;padding:1px 6px;border-radius:4px;">████████ Builders LLC · (214) ███-████ · ████@██████.com</span>'
+            'GC &amp; Contact: <span style="background:#e2e8f0;color:#64748b;padding:1px 6px;border-radius:4px;">████████ Builders LLC · (214) ███-████</span>'
             '</div>'
-            f'<div style="margin-top:8px;"><a href="{html.escape(unlock_href)}" style="display:inline-block;background:#0f172a;color:#ffffff;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:600;">Unlock This GC Contact ($19)</a></div>'
+            f'<div style="margin-top:8px;"><a href="{html.escape(unlock_href)}" style="display:inline-block;background:#0f172a;color:#ffffff;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:600;">{html.escape(unlock_label)}</a></div>'
             '</li>'
         )
         items_text.append(
-            f"- {item.title} ({meta})\n  GC & Estimator: [Masked — unlock for $19]\n  Unlock: {unlock_href}"
+            f"- {item.title} ({meta})\n  GC & Contact: [Masked]\n  {unlock_label}: {unlock_href}"
         )
 
+    intro_copy = (
+        "Unlock any single GC contact for $19, or start a free 14-day trial for daily 7:00 AM calls and full GC contacts ($79/mo after trial)."
+        if stripe_unlock_base_url
+        else "Start a free 14-day trial (no card required) to see full GC office phones, websites, and bid portals every morning at 7:00 AM."
+    )
     html_body = (
         '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
         '<div style="font-size:12px;font-weight:600;color:#1d4ed8;text-transform:uppercase;letter-spacing:.04em;">MinLane · Free Monday Radar</div>'
         f'<h1 style="font-size:20px;margin:4px 0 4px;">Top {len(leads)} DFW commercial builds this week</h1>'
-        '<p style="font-size:13px;color:#475569;margin:0 0 16px;">Unlock any single GC contact for $19 (and apply your $19 toward unlimited access — $60 for your first month), or upgrade for $79/mo.</p>'
+        f'<p style="font-size:13px;color:#475569;margin:0 0 16px;">{html.escape(intro_copy)}</p>'
         f'<ul style="padding:0;margin:0;">{"".join(items_html)}</ul>'
         '<div style="margin:22px 0;">'
-        f'<a href="{APP_BASE_URL}/sign-up" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Get Unlimited Daily Calls ($79/mo)</a>'
-        '</div></div>'
+        f'<a href="{APP_BASE_URL}/sign-up" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Start Free 14-Day Trial ($79/mo after)</a>'
+        '</div>'
+        '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
+        'Leads are compiled from public DFW municipal permit records and Texas TDLR registrations. Verify independently before bidding. '
+        f'<a href="{APP_BASE_URL}/data-limitations" style="color:#475569;">Data limitations</a> · '
+        f'<a href="{html.escape(unsub_url)}" style="color:#475569;">Unsubscribe</a>'
+        '</p></div>'
     )
     text_body = (
         f"DFW Weekly Radar — {today_dfw.strftime('%A, %b %d, %Y')}\n\n"
         + "\n".join(items_text)
-        + f"\n\nApply any $19 unlock toward unlimited access ($60 for your first month), or upgrade anytime at {APP_BASE_URL}/sign-up\n"
+        + f"\n\nStart a free 14-day trial at {APP_BASE_URL}/sign-up\n"
+        + f"Unsubscribe: {unsub_url}\n"
     )
     return subject, html_body, text_body
 
@@ -305,23 +339,27 @@ def send_via_resend(
     text_body: str,
     from_addr: str = DEFAULT_FROM,
     reply_to: str = DEFAULT_REPLY_TO,
+    unsubscribe_url: Optional[str] = None,
     client: Optional[httpx.Client] = None,
 ) -> str:
     """Send one email via Resend REST API and return the provider message ID."""
     owns = client is None
     sess = client or httpx.Client(timeout=20.0)
+    payload: dict[str, object] = {
+        "from": from_addr,
+        "to": [to_email],
+        "reply_to": reply_to,
+        "subject": subject,
+        "html": html_body,
+        "text": text_body,
+    }
+    if unsubscribe_url:
+        payload["headers"] = {"List-Unsubscribe": f"<{unsubscribe_url}>"}
     try:
         r = sess.post(
             RESEND_EMAILS_URL,
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "from": from_addr,
-                "to": [to_email],
-                "reply_to": reply_to,
-                "subject": subject,
-                "html": html_body,
-                "text": text_body,
-            },
+            json=payload,
         )
         r.raise_for_status()
         data = r.json()

@@ -59,20 +59,23 @@ def test_render_digest_email_puts_early_bid_window_first_and_renders_bid_desk_co
     assert 'href="https://commerceconst.com/subcontractors"' in html_body
     assert "Example Architects" in html_body
     assert "https://minlane.com/feed" in html_body
+    assert "https://minlane.com/unsubscribe" in html_body
     assert "bids@commerceconst.com" in text_body
+    assert "Unsubscribe:" in text_body
 
 
 def test_render_trial_ended_and_monday_radar_emails():
-    subj, html_body, text_body = render_trial_ended_email("Acme HVAC")
+    subj, html_body, text_body = render_trial_ended_email("Acme HVAC", recipient_email="boss@acmehvac.com")
     assert "Free Monday Radar" in subj
     assert "$79/mo" in html_body
+    assert "https://minlane.com/unsubscribe?email=boss%40acmehvac.com" in html_body
     assert "$79/mo" in text_body
 
     radar_leads = [
         RadarLead(
-            project_id="plano_tx:100 legacy west",
+            project_id="dallas_tx:100 main st",
             title="Legacy West Restaurant Finish-Out",
-            jurisdiction="Plano, TX",
+            jurisdiction="Dallas, TX",
             value_usd=1_400_000,
             area_sqft=8_200,
             stage="EARLY_TDLR_REGISTRATION",
@@ -89,5 +92,11 @@ def test_render_trial_ended_and_monday_radar_emails():
     assert "DFW Weekly Radar" in r_subj
     assert "Unlock This GC Contact ($19)" in r_html
     assert "client_reference_id=" in r_html
-    assert "$60 for your first month" in r_html
+    assert "https://minlane.com/unsubscribe?email=estimator%40acmehvac.com" in r_html
     assert "Masked" in r_text
+    assert "Unsubscribe:" in r_text
+
+    # When Stripe link is not configured, fall back to free trial sign-up instead of a broken $19 button.
+    _, no_stripe_html, _ = render_monday_radar_email("estimator@acmehvac.com", radar_leads, date(2026, 12, 14))
+    assert "Unlock in 14-Day Free Trial" in no_stripe_html
+    assert "$19" not in no_stripe_html

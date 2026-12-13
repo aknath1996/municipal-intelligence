@@ -47,6 +47,7 @@ from municipal_intel.adapters.notifications.daily_digest import (
     render_monday_radar_email,
     render_trial_ended_email,
     send_via_resend,
+    unsubscribe_url_for,
 )
 from municipal_intel.domain.errors import MunicipalIntelError
 from municipal_intel.domain.models import LeadStage, PermitSourceSystem, TradeVertical
@@ -622,8 +623,10 @@ def send_digest(
                 skipped_empty += len(members)
                 continue
 
-            subject, html_body, text_body = render_digest_email(tname, leads, today_dfw)
             for _, email in members:
+                subject, html_body, text_body = render_digest_email(
+                    tname, leads, today_dfw, recipient_email=email
+                )
                 already = conn.execute(
                     sa_text(
                         "SELECT 1 FROM digest_deliveries "
@@ -648,6 +651,7 @@ def send_digest(
                     html_body=html_body,
                     text_body=text_body,
                     from_addr=from_addr,
+                    unsubscribe_url=unsubscribe_url_for(email),
                 )
                 conn.execute(
                     sa_text(
@@ -707,7 +711,7 @@ def expire_trials(
             if not api_key:
                 typer.echo(f"  [downgraded, no RESEND_API_KEY] {tname} ({email}) -> FREE_WEEKLY")
                 continue
-            subject, html_body, text_body = render_trial_ended_email(tname)
+            subject, html_body, text_body = render_trial_ended_email(tname, recipient_email=email)
             pid = send_via_resend(
                 api_key=api_key,
                 to_email=email,
@@ -715,6 +719,7 @@ def expire_trials(
                 html_body=html_body,
                 text_body=text_body,
                 from_addr=from_addr,
+                unsubscribe_url=unsubscribe_url_for(email),
             )
             sent += 1
             typer.echo(f"  [downgraded+sent] {tname} ({email}) -> FREE_WEEKLY (id={pid})")
@@ -779,7 +784,12 @@ def send_monday_radar(
             return
 
         subs = conn.execute(
-            sa_text("SELECT email FROM radar_subscribers WHERE plan = 'free_weekly' AND unsubscribed_at IS NULL ORDER BY email")
+            sa_text(
+                "SELECT r.email FROM radar_subscribers r "
+                "WHERE r.plan = 'free_weekly' AND r.unsubscribed_at IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM email_unsubscribes u WHERE u.email = lower(btrim(r.email))) "
+                "ORDER BY r.email"
+            )
         ).all()
         if not subs:
             typer.echo("No active free_weekly radar subscribers.")
@@ -807,6 +817,7 @@ def send_monday_radar(
                 html_body=html_body,
                 text_body=text_body,
                 from_addr=from_addr,
+                unsubscribe_url=unsubscribe_url_for(email),
             )
             conn.execute(
                 sa_text(

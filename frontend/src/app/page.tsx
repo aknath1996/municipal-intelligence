@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, Building2, CheckCircle2, Clock, FileSearch, Mail, MapPin, MapPinned, Phone, ShieldCheck, Sparkles, UserCheck, Zap } from "lucide-react";
+import { BadgeCheck, Building2, CheckCircle2, Clock, ExternalLink, FileSearch, Mail, MapPin, MapPinned, Phone, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { MondayRadarSignup } from "@/components/marketing/monday-radar-signup";
 import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
@@ -67,14 +67,14 @@ const WHY_SWITCH = [
 const FREE_RADAR_FEATURES = [
   "Top 5 new DFW commercial builds & TDLR filings every Monday at 7:00 AM",
   "Project scope, square footage, city & stated dollar value",
-  "General Contractor & Estimator contacts blurred (unlock any single lead for $19 or upgrade anytime)",
+  "General Contractor & design firm contacts blurred (upgrade anytime for full access)",
   "No credit card or password required",
 ];
 
 const PLAN_FEATURES = [
   "All 3 trades included (Commercial HVAC, Electrical & Plumbing)",
   "All 8 DFW cities + early TDLR pre-permit filings",
-  "Verified GC & Estimator names, direct phones & emails",
+  "Verified GC & design firm office phones, bid-desk emails & subcontractor portals",
   "7:00 AM daily 5-call digest, pre-built call openers & follow-up reminders",
   "Unlimited estimators & seats on one company account",
 ];
@@ -94,7 +94,7 @@ const faq = () => [
   },
   {
     q: "Which trades and areas do you cover?",
-    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 8 DFW cities. In Dallas and Fort Worth, we cross-check separate trade permits to flag open scopes. In Plano, Frisco, McKinney, Allen, Arlington, and Richardson—where cities don't publish separate trade permits online—we surface early commercial building permits and TDLR filings that most lead tools miss completely.",
+    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 8 DFW cities. In Dallas and Fort Worth, we cross-check separate trade permits to flag open scopes. In Plano, Frisco, McKinney, Allen, Arlington, and Richardson—where cities don't publish separate trade permits online—we surface commercial building permits and early TDLR filings so you can check with the project team early.",
   },
   {
     q: "Do I need a credit card for the trial?",
@@ -102,7 +102,7 @@ const faq = () => [
   },
   {
     q: "What happens when the trial ends?",
-    a: `We never charge you without asking. To keep daily 7:00 AM calls and full GC/Estimator contacts, subscribe for $${PRICE_MONTHLY_USD}/month—month-to-month with one-click cancellation. If you don't subscribe after ${TRIAL_DAYS} days, your account automatically switches to our Free Monday Radar so you still see 5 top DFW projects every Monday morning.`,
+    a: `We never charge you without asking. To keep daily 7:00 AM calls and full GC & design firm contacts, subscribe for $${PRICE_MONTHLY_USD}/month—month-to-month with one-click cancellation. If you don't subscribe after ${TRIAL_DAYS} days, your account automatically switches to our Free Monday Radar so you still see 5 top DFW projects every Monday morning.`,
   },
   {
     q: "Can I cancel?",
@@ -160,10 +160,11 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
           </ul>
           <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-left text-sm text-slate-800">
             <p>
-              <strong className="text-sky-950">Suburban Growth Advantage:</strong> While Dallas and Fort Worth show
+              <strong className="text-sky-950">Suburban Growth Advantage:</strong> While Dallas and Fort Worth publish
               separate trade permits, fast-growing Collin and Tarrant suburbs (Plano, Frisco, McKinney, Allen,
-              Arlington, and Richardson) do not publish separate MEP trade permits online. Most lead tools miss these
-              jobs—giving you a head start on booming North Texas commercial builds.
+              Arlington, and Richardson) do not publish separate MEP trade permits online. We still surface their
+              commercial building permits and early TDLR registrations—giving you a head start on booming North Texas
+              commercial builds.
             </p>
           </div>
         </>
@@ -193,11 +194,11 @@ function SampleHeroLeadCard() {
                 </span>
               </div>
               <h3 className="mt-2 text-lg font-bold leading-snug text-slate-900 sm:text-xl">
-                Restaurant Tenant Finish-Out — Legacy West
+                Restaurant Tenant Finish-Out — Uptown Dallas
               </h3>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600">
                 <span className="inline-flex items-center gap-1">
-                  <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" /> Plano, TX 75024
+                  <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" /> Dallas, TX 75201
                 </span>
                 <span aria-hidden>·</span>
                 <span className="font-medium text-slate-800">8,200 sq ft</span>
@@ -209,17 +210,17 @@ function SampleHeroLeadCard() {
             </div>
           </div>
 
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-950">
+          <div className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-950">
             <p>
-              <strong>Call first:</strong> Registered with TDLR 4 days ago (pre-permit stage). Bids are typically open
-              before the city building permit is issued.
+              <strong>Early Bid Window:</strong> Registered with TDLR 4 days ago (pre-permit stage). A state
+              registration doesn&rsquo;t tell you when bidding starts—reach out early to ask when trade bids open.
             </p>
           </div>
         </div>
 
         <section aria-label="Enriched Contact Path" className="py-4 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <p className="font-semibold text-slate-900">Enriched Contact Path</p>
+            <p className="font-semibold text-slate-900">Contact Path</p>
             <span className="text-xs font-medium text-emerald-700">Verified business contact</span>
           </div>
           <dl className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
@@ -231,28 +232,28 @@ function SampleHeroLeadCard() {
               </div>
             </div>
             <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
-              <UserCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-              <div>
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Verified Contact</dt>
-                <dd className="font-medium text-slate-900">Marcus Vance, Chief Estimator</dd>
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
               <Phone aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               <div>
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Direct Phone</dt>
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Office Phone</dt>
                 <dd className="font-semibold text-emerald-700">
-                  (469) 555-0148 <span className="font-normal text-slate-500">(Google Verified)</span>
+                  (214) 555-0148 <span className="font-normal text-slate-500">(Google Verified)</span>
                 </dd>
               </div>
             </div>
             <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
               <Mail aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
               <div className="min-w-0">
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Direct Email</dt>
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Bid Desk Email</dt>
                 <dd className="truncate font-semibold text-primary-700">
-                  mvance@lonestarretailbuilders.com <span className="font-normal text-slate-500">(Verified)</span>
+                  bids@lonestarretailbuilders.com <span className="font-normal text-slate-500">(Company Website)</span>
                 </dd>
+              </div>
+            </div>
+            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
+              <ExternalLink aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
+              <div className="min-w-0">
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Subcontractor Portal</dt>
+                <dd className="truncate font-medium text-primary-700">lonestarretailbuilders.com/subcontractors</dd>
               </div>
             </div>
           </dl>
@@ -261,7 +262,7 @@ function SampleHeroLeadCard() {
         <section aria-label="Trade gap and scope" className="space-y-1.5 py-4 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-              No HVAC or Plumbing permits pulled yet
+              No matching HVAC or Plumbing permits found in Dallas records
             </span>
           </div>
           <p className="text-slate-700">
@@ -273,9 +274,9 @@ function SampleHeroLeadCard() {
         <section aria-label="Pre-built call opener" className="pt-4 text-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pre-Built Call Opener</p>
           <blockquote className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-slate-800">
-            &ldquo;Hi Marcus, this is [Your Name] with [Your Company]. I saw the TDLR filing this week for the 8,200 sq
-            ft restaurant finish-out at Legacy West. Are you still taking HVAC and plumbing numbers for that
-            project?&rdquo;
+            &ldquo;Hi, this is [Your Name] with [Your Company]. I saw the Texas project registration this week for the
+            8,200 sq ft restaurant finish-out in Uptown Dallas. Could you point me to whoever handles HVAC and plumbing
+            quotes and let me know when you expect to take numbers?&rdquo;
           </blockquote>
         </section>
       </div>
@@ -295,11 +296,11 @@ export default async function HomePage() {
           <Zap aria-hidden className="h-4 w-4" /> For DFW commercial HVAC, electrical, and plumbing contractors
         </p>
         <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-          Catch unadvertised DFW commercial jobs before 40 subs bid on them
+          Catch DFW commercial jobs early—before the bid boards get crowded
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
           We monitor early TDLR filings and city permits across 8 DFW cities, strip out dead records, and send your top
-          5 GC calls—with verified estimator contacts—every morning at 7:00 AM.
+          5 GC calls—with verified office phones, bid-desk emails, and subcontractor portals—every morning at 7:00 AM.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <TrialCta label="Start free 14-day trial" />

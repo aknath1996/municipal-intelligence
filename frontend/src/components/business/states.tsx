@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { LogIn, RefreshCw, SearchX, UserX } from "lucide-react";
 import { AppError } from "@/lib/api-client";
+import { TRIAL_DAYS } from "@/lib/legal";
 import { Button } from "../ui/button";
 
 export function ListSkeleton({ rows = 3 }: { rows?: number }) {
@@ -47,7 +48,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => 
   }
   if (code === "NO_TENANT") {
     return (
-      <Notice icon={<UserX aria-hidden className="mx-auto mb-3 h-8 w-8 text-slate-400" />} title="Start your free 30-day trial">
+      <Notice icon={<UserX aria-hidden className="mx-auto mb-3 h-8 w-8 text-slate-400" />} title={`Start your free ${TRIAL_DAYS}-day trial`}>
         <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
           Tell us about your company and the trades you bid on. Your leads appear right away.
         </p>

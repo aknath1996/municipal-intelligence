@@ -59,9 +59,16 @@ _BID_EMAIL_PREFIXES: tuple[str, ...] = (
     "contact",
 )
 
-# Internal link keywords indicating a bid desk / subcontractor / contact page.
+# High-precision commercial bid-portal link matcher (avoids consumer "free estimate",
+# ACH/vendor payment forms, blog/video posts, and generic marketing pages).
 _BID_LINK_RE = re.compile(
-    r"(?:subcontract|bid(?:ding|s|desk)?|precon|pre-con|estimat|plan-?room|vendor|trade-?partner|invite)",
+    r"(?:subcontract|trade-?partner|plan-?room|bid-?desk|bid-?room|projects-for-bid|"
+    r"current-?bids|open-?bids|bidding|prequal|pre-?qual|preconstruction|pre-?con|invite-?to-?bid)",
+    re.IGNORECASE,
+)
+_BID_LINK_EXCLUDE_RE = re.compile(
+    r"(?:free-?estimate|request-?an?-?estimate|get-?a-?quote|ach|payment|billing|invoice|"
+    r"blog|news|insights|video|careers|jobs|privacy|terms|vendor-?fair|/expertise/?$|/services/?$)",
     re.IGNORECASE,
 )
 _CONTACT_LINK_RE = re.compile(r"(?:contact|about|team|leadership)", re.IGNORECASE)
@@ -179,7 +186,9 @@ def _discover_internal_links(html_text: str, base_url: str, domain: str) -> tupl
             continue
         label = " ".join(_TAG_RE.sub(" ", html_lib.unescape(inner)).split())
         haystack = f"{parsed.path} {label}"
-        if _BID_LINK_RE.search(haystack):
+        if _BID_LINK_EXCLUDE_RE.search(parsed.path) or _BID_LINK_EXCLUDE_RE.search(label):
+            continue
+        if _BID_LINK_RE.search(parsed.path) or _BID_LINK_RE.search(label):
             seen.add(norm)
             bid_urls.append(resolved)
         elif _CONTACT_LINK_RE.search(haystack):
