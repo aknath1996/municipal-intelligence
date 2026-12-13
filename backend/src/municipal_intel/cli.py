@@ -859,13 +859,20 @@ def send_monday_radar(
 @app.command("run-metro")
 def run_metro(config_name: str = _CONFIG_ARG, database_url: str | None = _DB_OPTION) -> None:
     """
-    Fetch, then build. The build always runs on the best stored data, even
-    when some sources failed to fetch (exit code 2 reports that).
+    Fetch, build, then audit (on PostgreSQL). The build always runs on the best
+    stored data, even when some sources failed to fetch (exit code 2 reports that).
     """
     config = _load_metro_config(config_name)
-    repo = _repo(database_url)
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+    repo = MetroRepository(create_session_factory(engine))
     failed = _fetch(config, repo)
     _build(config, repo)
+    if engine.dialect.name == "postgresql":
+        report = run_metro_audit(engine, config)
+        typer.echo(format_audit_markdown(report))
+        if report.has_critical_issues:
+            typer.echo("CRITICAL: data-integrity audit failed.", err=True)
+            raise typer.Exit(code=1)
     if failed:
         typer.echo(f"PARTIAL: these sources kept their previous data: {', '.join(sorted(failed))}", err=True)
         raise typer.Exit(code=2)
