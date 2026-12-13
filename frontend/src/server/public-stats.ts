@@ -1,5 +1,6 @@
 import "server-only";
 import { pool } from "./db";
+import { cleanDallasDescription, headline } from "./lead-shape";
 
 export interface PublicStats {
   openJobs: number;
@@ -72,6 +73,57 @@ export async function getPublicCoverage(): Promise<PublicCity[]> {
     }));
   } catch (err) {
     console.error("Public coverage unavailable", err instanceof Error ? err.message : err);
+    return [];
+  }
+}
+
+export interface PublicPreviewItem {
+  project_title: string;
+  city: string;
+  zip_code: string | null;
+  estimated_value: number | null;
+  sqft: number | null;
+  source: "TDLR Pre-Permit" | "City Building Permit";
+  filed_date: string;
+}
+
+// Defensive scrub so a street number inside a permit description never leaks publicly.
+const STREET_ADDRESS_RE = /\b\d{2,6}\s+[A-Za-z0-9.\s]{2,35}\b(?:st|street|ave|avenue|rd|road|dr|drive|blvd|boulevard|pkwy|parkway|ln|lane|ct|court|way|hwy|highway|fwy|freeway)\b\.?/gi;
+
+function sanitizePublicTitle(raw: string): string {
+  const cleaned = cleanDallasDescription(raw) ?? raw;
+  const withoutAddr = cleaned.replace(STREET_ADDRESS_RE, "").replace(/\s+/g, " ").trim();
+  const text = withoutAddr.length >= 4 ? withoutAddr : "Commercial project";
+  return headline(text);
+}
+
+/**
+ * 3 most recent active commercial projects ($100K+ or 2,500+ sq ft), TDLR first,
+ * with strictly masked public fields (migration 0026, municipal_public_preview()).
+ */
+export async function getPublicPreview(limit = 3): Promise<PublicPreviewItem[]> {
+  try {
+    const { rows } = await pool().query<{
+      project_title: string;
+      city: string;
+      zip_code: string | null;
+      estimated_value: number | null;
+      sqft: number | null;
+      source: string;
+      filed_date: Date;
+    }>("SELECT * FROM municipal_public_preview($1)", [limit]);
+
+    return rows.map((r) => ({
+      project_title: sanitizePublicTitle(r.project_title),
+      city: r.city,
+      zip_code: r.zip_code,
+      estimated_value: r.estimated_value !== null ? Number(r.estimated_value) : null,
+      sqft: r.sqft !== null ? Number(r.sqft) : null,
+      source: r.source === "TDLR Pre-Permit" ? "TDLR Pre-Permit" : "City Building Permit",
+      filed_date: r.filed_date.toISOString(),
+    }));
+  } catch (err) {
+    console.error("Public preview unavailable", err instanceof Error ? err.message : err);
     return [];
   }
 }

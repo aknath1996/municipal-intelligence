@@ -2,10 +2,11 @@ import Link from "next/link";
 import { BadgeCheck, Building2, CheckCircle2, Clock, ExternalLink, FileSearch, Mail, MapPin, MapPinned, Phone, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { MondayRadarSignup } from "@/components/marketing/monday-radar-signup";
+import { PublicPreviewStrip } from "@/components/marketing/public-preview-strip";
 import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
 import { formatDate } from "@/lib/format";
 import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
-import { getPublicCoverage, getPublicStats, PublicCity, PublicStats } from "@/server/public-stats";
+import { getPublicCoverage, getPublicPreview, getPublicStats, PublicCity, PublicStats } from "@/server/public-stats";
 
 // Live, aggregate-only numbers; refreshed at most hourly.
 export const revalidate = 3600;
@@ -56,7 +57,7 @@ const WHY_SWITCH = [
   },
   {
     title: "Commercial Signal — Not 500-Permit Dumps",
-    body: "Cheap daily permit emails blast 400–500 raw residential and commercial rows into your inbox. We filter strictly to $100K+ commercial jobs, strip out void/closed permits, and check missing trade permits.",
+    body: "Generic daily permit emails blast 400–500 raw residential pool, fence, and roof rows into your inbox. We filter strictly to $100K+ commercial jobs, strip out void/closed permits, and check missing trade permits.",
   },
   {
     title: "Early Finish-Outs, 15-Minute Routine",
@@ -82,7 +83,7 @@ const PLAN_FEATURES = [
 const faq = () => [
   {
     q: "Where does the data come from?",
-    a: "We use public building permit records (from the appraisal district for Collin County cities) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
+    a: "We use public building permit records (from municipal building-permit portals and open-data feeds across our 8 DFW cities) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
   },
   {
     q: "Is this allowed?",
@@ -285,7 +286,11 @@ function SampleHeroLeadCard() {
 }
 
 export default async function HomePage() {
-  const [stats, coverage] = await Promise.all([getPublicStats(), getPublicCoverage()]);
+  const [stats, coverage, preview] = await Promise.all([
+    getPublicStats(),
+    getPublicCoverage(),
+    getPublicPreview(3),
+  ]);
   const FAQ = faq();
 
   return (
@@ -367,6 +372,9 @@ export default async function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* Fresh From Our DFW Feed This Week */}
+      <PublicPreviewStrip initialItems={preview} />
 
       {/* Pricing */}
       <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 pt-8">
