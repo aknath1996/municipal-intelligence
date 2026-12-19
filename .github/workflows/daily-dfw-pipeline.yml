@@ -18,7 +18,7 @@ concurrency:
 jobs:
   refresh-leads:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: backend
@@ -52,16 +52,22 @@ jobs:
         continue-on-error: true
         run: municipal-intel sync-dallas-report tx_dallas_metro --no-rebuild
 
+      - name: Step 2b - Bulk sync Fort Worth Accela Building Permits PDF report (status + licensed GCs)
+        env:
+          INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+        continue-on-error: true
+        run: municipal-intel sync-fort-worth-report tx_dallas_metro --days 30 --no-rebuild
+
       - name: Step 3 - Politely hydrate Fort Worth, McKinney, Allen & Frisco permits (GCs + statuses)
         env:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
         continue-on-error: true
         run: |
           LIMIT="${{ github.event.inputs.fw_hydrate_limit || '20' }}"
-          municipal-intel hydrate-permits tx_dallas_metro --city "Fort Worth" --limit "$LIMIT" --delay 8.0
-          municipal-intel hydrate-permits tx_dallas_metro --city "McKinney" --limit 25 --delay 2.0
-          municipal-intel hydrate-permits tx_dallas_metro --city "Allen" --limit 25 --delay 2.0
-          municipal-intel hydrate-permits tx_dallas_metro --city "Frisco" --limit 25 --delay 2.0
+          municipal-intel hydrate-permits tx_dallas_metro --city "Fort Worth" --limit "$LIMIT" --delay 2.0 || echo "::warning::Fort Worth hydration failed"
+          municipal-intel hydrate-permits tx_dallas_metro --city "McKinney" --limit 25 --delay 2.0 || echo "::warning::McKinney hydration failed"
+          municipal-intel hydrate-permits tx_dallas_metro --city "Allen" --limit 25 --delay 2.0 || echo "::warning::Allen hydration failed"
+          municipal-intel hydrate-permits tx_dallas_metro --city "Frisco" --limit 25 --delay 2.0 || echo "::warning::Frisco hydration failed"
 
       - name: Step 4 - Enrich cached contractors (TDLR, Google Places, website bid-desk & optional Hunter/Apollo)
         env:
@@ -70,12 +76,13 @@ jobs:
           HUNTER_API_KEY: ${{ secrets.HUNTER_API_KEY }}
           APOLLO_API_KEY: ${{ secrets.APOLLO_API_KEY }}
         continue-on-error: true
-        run: municipal-intel enrich-contractors --limit 100
+        run: municipal-intel enrich-contractors --limit 50
 
       - name: Step 5 - Rebuild projects, scores, timing, and tenant leads (stored data only)
         env:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
-        run: municipal-intel build-leads tx_dallas_metro
+        run: |
+          municipal-intel build-leads tx_dallas_metro || (sleep 15 && municipal-intel build-leads tx_dallas_metro)
 
       - name: Step 5b - Automated data-integrity audit (freshness, zero-leak, contact hygiene)
         env:

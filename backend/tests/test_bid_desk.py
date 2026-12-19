@@ -50,6 +50,22 @@ def test_lookup_website_bid_desk_extracts_same_domain_bid_email_portal_and_phone
     assert hit.source == "website"
 
 
+def test_lookup_website_bid_desk_rejects_dated_blog_post_bid_portal_urls():
+    home_html = """
+    <html><body>
+      <a href="/2022/06/30/fort-worth-magazine-selected-subcontractor/">Selected Subcontractor Award</a>
+    </body></html>
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=home_html, headers={"content-type": "text/html"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        hit = lookup_website_bid_desk("https://www.acmebuilders.com", client=client)
+
+    assert hit is None or hit.bid_portal_url is None
+
+
 def test_lookup_hunter_estimator_requires_verified_same_domain_match():
     payload = {
         "data": {

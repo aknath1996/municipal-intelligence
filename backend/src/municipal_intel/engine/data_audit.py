@@ -310,6 +310,28 @@ def run_metro_audit(engine: Engine, config: dict[str, Any], *, now: Optional[dat
         if personal_emails > 0:
             warnings.append(f"CRITICAL: {personal_emails} contractor(s) have a personal webmail domain in estimating_email")
 
+        # Warn (non-critical) if bulk Accela report syncs stop updating for >3 days.
+        hyd_rows = conn.execute(
+            sa_text(
+                """
+                SELECT portal_family, max(hydrated_at)
+                  FROM permit_hydration
+                 WHERE portal_family IN ('DALLASNOW_REPORT', 'FORTWORTH_REPORT')
+                   AND last_error IS NULL
+                 GROUP BY portal_family
+                """
+            )
+        ).fetchall()
+        for family, newest_hyd in hyd_rows:
+            if newest_hyd is None:
+                continue
+            hyd_dt = newest_hyd if newest_hyd.tzinfo else newest_hyd.replace(tzinfo=timezone.utc)
+            age_days = max(0, (ts - hyd_dt).days)
+            if age_days > 3:
+                warnings.append(
+                    f"WARN: bulk report `{family}` has not hydrated any permits in {age_days}d"
+                )
+
     return AuditReport(
         checked_at=ts,
         sources=sources,

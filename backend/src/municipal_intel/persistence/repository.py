@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from municipal_intel.adapters.geocoding.census import AddressInput
 from municipal_intel.adapters.hydrators.accela import AccelaHydrationResult, normalize_company_name
 from municipal_intel.adapters.hydrators.dallas_reports import DallasReportRow
+from municipal_intel.adapters.hydrators.fort_worth_reports import FortWorthReportRow
 from municipal_intel.domain.models import PermitFiling, PermitSourceSystem, Project, TradeLead
 from municipal_intel.engine.permit_status import CANCELLED_STATUSES
 from municipal_intel.persistence.tables import (
@@ -509,6 +510,81 @@ class MetroRepository:
                 )
             session.commit()
         return matched, with_app, val_filled
+
+    def apply_fort_worth_report_rows(self, rows: list[FortWorthReportRow]) -> tuple[int, int, int]:
+        """
+        Bulk-hydrate stored Fort Worth building permits from Accela's public
+        Building Permits PDF report (`reportID=761`).
+        Updates permit_hydration (status, licensed contractor name, contractor_id)
+        and caches each GC business in `contractors`.
+        Returns (matched_filings, with_gc, valuations_backfilled).
+        """
+        if not rows:
+            return 0, 0, 0
+        by_num = {r.permit_number: r for r in rows}
+        now = datetime.now(timezone.utc)
+        matched = 0
+        with_gc = 0
+        val_filled = 0
+        with self._session_factory() as session:
+            filings = (
+                session.query(PermitFilingTable)
+                .filter(
+                    PermitFilingTable.source == PermitSourceSystem.CITY_OPEN_DATA.value,
+                    PermitFilingTable.city == "Fort Worth",
+                    PermitFilingTable.external_permit_number.in_(list(by_num.keys())),
+                )
+                .all()
+            )
+            existing_hyd = {
+                h.filing_id: h
+                for h in session.query(PermitHydrationTable)
+                .filter(PermitHydrationTable.filing_id.in_([f.filing_id for f in filings]))
+                .all()
+            }
+            for f in filings:
+                r = by_num.get(f.external_permit_number)
+                if r is None:
+                    continue
+                matched += 1
+                if f.valuation_usd is None and r.valuation_usd is not None:
+                    f.valuation_usd = r.valuation_usd
+                    val_filled += 1
+                if f.area_sqft is None and r.area_sqft is not None:
+                    f.area_sqft = r.area_sqft
+                prev = existing_hyd.get(f.filing_id)
+                gc_name = r.licensed_contractor_name or (prev.licensed_contractor_name if prev else None)
+                contractor_id: Optional[str] = prev.contractor_id if prev else None
+                if r.licensed_contractor_name:
+                    with_gc += 1
+                    norm = normalize_company_name(r.licensed_contractor_name)
+                    contractor_id = norm
+                    session.merge(
+                        ContractorTable(
+                            contractor_id=contractor_id,
+                            company_name=r.licensed_contractor_name,
+                            normalized_name=norm,
+                            source="FORTWORTH_REPORT",
+                            updated_at=now,
+                        )
+                    )
+                session.merge(
+                    PermitHydrationTable(
+                        filing_id=f.filing_id,
+                        portal_family="FORTWORTH_REPORT",
+                        portal_record_url=prev.portal_record_url if prev else None,
+                        portal_status=r.portal_status or (prev.portal_status if prev else None),
+                        licensed_contractor_name=gc_name,
+                        licensed_contractor_role=prev.licensed_contractor_role if prev else None,
+                        licensed_contractor_license=prev.licensed_contractor_license if prev else None,
+                        applicant_company=prev.applicant_company if prev else None,
+                        contractor_id=contractor_id,
+                        hydrated_at=now,
+                        last_error=None,
+                    )
+                )
+            session.commit()
+        return matched, with_gc, val_filled
 
     def contractors_needing_tdlr_enrichment(self, *, limit: int = 100) -> list[tuple[str, str]]:
         """

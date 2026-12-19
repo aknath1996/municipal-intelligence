@@ -68,7 +68,7 @@ _BID_LINK_RE = re.compile(
 )
 _BID_LINK_EXCLUDE_RE = re.compile(
     r"(?:free-?estimate|request-?an?-?estimate|get-?a-?quote|ach|payment|billing|invoice|"
-    r"blog|news|insights|video|careers|jobs|privacy|terms|vendor-?fair|/expertise/?$|/services/?$)",
+    r"blog|news|insights|video|careers|jobs|privacy|terms|vendor-?fair|/20[0-9]{2}/[0-9]{2}/|/expertise/?$|/services/?$)",
     re.IGNORECASE,
 )
 _CONTACT_LINK_RE = re.compile(r"(?:contact|about|team|leadership)", re.IGNORECASE)

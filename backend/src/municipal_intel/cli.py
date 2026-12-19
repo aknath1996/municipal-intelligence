@@ -37,6 +37,12 @@ from municipal_intel.adapters.hydrators.dallas_reports import (
 )
 from municipal_intel.adapters.hydrators.energov import ENERGOV_AGENCIES, EnerGovHydrator
 from municipal_intel.adapters.hydrators.etrakit import ETRAKIT_AGENCIES, ETrakitHydrator
+from municipal_intel.adapters.hydrators.fort_worth_reports import (
+    FORT_WORTH_AGENCIES,
+    FortWorthReportHydrator,
+    fetch_fort_worth_building_report_rows,
+    parse_fort_worth_building_report_pdf,
+)
 from municipal_intel.adapters.hydrators.google_places import lookup_google_place_business
 from municipal_intel.adapters.hydrators.tdlr_licenses import lookup_tdlr_business
 from municipal_intel.adapters.notifications.daily_digest import (
@@ -367,6 +373,7 @@ def hydrate_permits(
             f"(delay={delay:.1f}s)..."
         )
         accela = AccelaHydrator(delay_seconds=delay)
+        fort_worth = FortWorthReportHydrator(delay_seconds=min(delay, 2.0))
         energov = EnerGovHydrator(delay_seconds=min(delay, 2.0))
         etrakit = ETrakitHydrator(delay_seconds=min(delay, 2.0))
         ok_count = 0
@@ -376,7 +383,9 @@ def hydrate_permits(
         hit_429 = False
         try:
             for filing_id, jurisdiction, permit_number in queue:
-                if jurisdiction in ENERGOV_AGENCIES:
+                if jurisdiction in FORT_WORTH_AGENCIES:
+                    result = fort_worth.hydrate_permit(filing_id, jurisdiction, permit_number)
+                elif jurisdiction in ENERGOV_AGENCIES:
                     result = energov.hydrate_permit(filing_id, jurisdiction, permit_number)
                 elif jurisdiction in ETRAKIT_AGENCIES:
                     result = etrakit.hydrate_permit(filing_id, jurisdiction, permit_number)
@@ -402,6 +411,7 @@ def hydrate_permits(
                     )
         finally:
             accela.close()
+            fort_worth.close()
             energov.close()
             etrakit.close()
 
@@ -450,6 +460,39 @@ def sync_dallas_report(
     typer.echo(
         f"Applied to Neon: {matched} matched stored Dallas permits "
         f"({with_app} with Applicant Business Name, {val_filled} valuations backfilled)."
+    )
+    if rebuild and matched > 0:
+        _build(config, repo)
+
+
+@app.command("sync-fort-worth-report")
+def sync_fort_worth_report(
+    config_name: str = _CONFIG_ARG,
+    days: int = typer.Option(30, help="Lookback window in days (chunked in 30-day PDF pulls)"),
+    file: Path | None = typer.Option(None, help="Optional local DEV_Web_Pbuild.pdf; omit to download live"),
+    rebuild: bool = typer.Option(True, help="Run build-leads after importing the report"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Bulk-hydrate Fort Worth commercial building permits from Accela's public
+    Building Permits PDF report (`reportID=761`, bypassing Cloudflare-blocked
+    CapDetail.aspx) for official status and licensed GC business names.
+    """
+    config = _load_metro_config(config_name)
+    repo = _repo(database_url)
+    if file is not None:
+        pdf_bytes = file.read_bytes()
+        typer.echo(f"Loaded local Fort Worth report: {file} ({len(pdf_bytes):,} bytes)")
+        rows = parse_fort_worth_building_report_pdf(pdf_bytes)
+    else:
+        typer.echo(f"Downloading Fort Worth Building Permits PDF report (reportID=761, last {days} days)...")
+        rows = fetch_fort_worth_building_report_rows(days=days)
+
+    typer.echo(f"Parsed {len(rows)} commercial building rows from Fort Worth report")
+    matched, with_gc, val_filled = repo.apply_fort_worth_report_rows(rows)
+    typer.echo(
+        f"Applied to Neon: {matched} matched stored Fort Worth permits "
+        f"({with_gc} with licensed GC, {val_filled} valuations backfilled)."
     )
     if rebuild and matched > 0:
         _build(config, repo)
