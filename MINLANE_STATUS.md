@@ -16,6 +16,7 @@
 | `0028_austin_coverage_area.sql` | Add Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` | Applied in Neon (verified Dec 20, 2026) |
 | `0029_houston_sa_coverage_areas.sql` | Add Houston + San Antonio to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | Applied in Neon (verified Dec 20, 2026) |
 | `0030_el_paso_irving_coverage_areas.sql` | Add El Paso + Irving to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | **Needs to be applied in Neon** |
+| `0031_san_antonio_full_trade_verification.sql` | Flip San Antonio `verifies_trade_permits` FALSE→TRUE (new `ckan_permits` connector gives separate MEP permits) | **Needs to be applied in Neon** |
 
 ---
 
@@ -139,7 +140,7 @@ New page showing Saved → In Progress → Won/Lost columns with job counts and 
 
 **Houston shipped (2026-12-20):** `tx_houston_tdlr_tabs` entry in `tx_dallas_metro.yaml`, `location_city_id=785` (verified). Generates `EARLY_TDLR_REGISTRATION` leads. No city permit feed available — `verifies_trade_permits=FALSE`.
 
-**San Antonio shipped (2026-12-20):** `tx_san_antonio_tdlr_tabs` entry in `tx_dallas_metro.yaml`, `location_city_id=1537` (verified). Currently TDLR-only, `verifies_trade_permits=FALSE`.
+**San Antonio shipped (2026-12-20):** Now a **full trade-verification city.** Two sources: `tx_san_antonio_ckan` (new `ckan_permits` connector → City of SA "Permits Issued" CSV with separate MEP permits) + `tx_san_antonio_tdlr_tabs` (early signal, id=1537). Smoke-tested live: 289 commercial building permits + 831 matched trade permits over 180 days. `verifies_trade_permits=TRUE` via migration `0031`.
 
 **El Paso + Irving shipped (2026-12-20):** `tx_el_paso_tdlr_tabs` (id=522) and `tx_irving_tdlr_tabs` (id=821), reusing SpecRoute's verified TABS IDs. Both TDLR-only, `verifies_trade_permits=FALSE`. Migration `0030`.
 
@@ -149,9 +150,9 @@ Investigated record-level permit open data for the 4 TDLR-only cities:
 
 | City | Feed type | Trade (MEP) permits? | Verdict |
 |---|---|---|---|
-| **San Antonio** | CKAN CSV (`data.sanantonio.gov`, dataset `05012dcb-…`) | **YES — "all building, trade (MEP) and garage sale permits"** | **Build a CKAN connector → upgrade SA to full MISSING_TRADE_PERMIT.** High value. |
+| **San Antonio** | CKAN CSV (`data.sanantonio.gov`, dataset `05012dcb-…`) | **YES** | ✅ **DONE — `ckan_permits` connector built & live-tested. SA is now a full MISSING_TRADE_PERMIT city.** |
 | Houston | CKAN (aggregate only) | No | Not usable — only monthly residential summaries, no record-level commercial. Stay TDLR-only. |
 | El Paso | ArcGIS Hub | Unclear | Needs manual portal check at `city-of-el-paso-open-data-coepgis.hub.arcgis.com`. Stay TDLR-only until verified. |
 | Irving | None accessible | — | No public machine-readable permit feed. Stay TDLR-only. |
 
-**Next build opportunity:** San Antonio has full MEP trade permits in a CKAN CSV feed. A new `ckan_permits` connector (parse CSV, map trade columns) would make SA a full-signal city like Dallas/Fort Worth/Austin — the single highest-leverage coverage upgrade available.
+**`ckan_permits` connector (shipped 2026-12-20):** `backend/src/municipal_intel/adapters/connectors/ckan_permits.py`. Config-driven like Socrata/ArcGIS — downloads one CKAN CSV, filters by permit type + issue date in memory, parses SA's embedded "STREET, City of …, ST ZIP" address, and includes the permit type in `filing_id` so trade sub-permits (which reuse the parent building permit number) stay distinct. Registered in `cli.py` `_CONNECTORS` + `_SOURCE_SYSTEMS`. Reusable for any other city that publishes a single CKAN permit CSV.

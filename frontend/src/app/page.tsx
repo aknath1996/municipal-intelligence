@@ -95,7 +95,7 @@ const faq = () => [
   },
   {
     q: "Which trades and areas do you cover?",
-    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 13 Texas cities. Dallas, Fort Worth, and Austin publish separate trade permits, so we can flag open scopes with high confidence. Plano, Frisco, McKinney, Allen, Arlington, Richardson, and Irving surface commercial building permits and early TDLR registrations. Houston, San Antonio, and El Paso are covered by TDLR early-registration signals that catch projects before the city permit is even filed.",
+    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 13 Texas cities. Dallas, Fort Worth, Austin, and San Antonio publish separate trade permits, so we can flag open scopes with high confidence. Plano, Frisco, McKinney, Allen, Arlington, Richardson, and Irving surface commercial building permits and early TDLR registrations. Houston and El Paso are covered by TDLR early-registration signals that catch projects before the city permit is even filed.",
   },
   {
     q: "Do I need a credit card for the trial?",

@@ -287,8 +287,43 @@ permit_sources:
     page_size: 100
 
   # ---- San Antonio, TX ------------------------------------------------------
-  # San Antonio uses CKAN DataStore API (not Socrata) — a permit connector
-  # would need new code. TDLR TABS only for now.
+  # Verified live 2026-12-20: City of San Antonio "Permits Issued" CKAN extract
+  # (data.sanantonio.gov dataset 05012dcb-…). The single ongoing CSV covers
+  # 2025-present and includes SEPARATE Mechanical/Electrical/Plumbing trade
+  # permits, so MISSING_TRADE_PERMIT detection works exactly as in Dallas.
+  # Trade permits are filed under the parent building permit number
+  # (COM-BLG-PMT…), joined to the building permit by address.
+  - id: tx_san_antonio_ckan
+    connector: ckan_permits
+    jurisdiction: "San Antonio, TX"
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 180
+    page_size: 5000
+    options:
+      dataset_url: https://data.sanantonio.gov/dataset/05012dcb-ba1b-4ade-b5f3-7403bc7f52eb/resource/c21106f9-3ef5-4f3a-8604-f992b4db7512/download/permits_issued.csv
+      dataset_page: https://data.sanantonio.gov/dataset/building-permits
+      city: San Antonio
+      fields:
+        permit_number: "PERMIT #"
+        permit_type: "PERMIT TYPE"
+        filed_date: "DATE ISSUED"       # ISO date, e.g. 2026-12-11
+        address: "ADDRESS"              # "STREET, City of San Antonio, TX 78245"
+        value: "DECLARED VALUATION"
+        area: "AREA (SF)"
+        description_parts: ["WORK TYPE", "PROJECT NAME"]
+      min_area_sqft_when_value_missing: 2500
+      building_types:
+        - Comm New Building Permit
+        - Comm Remodel Permit
+        - Comm Finish Out Permit
+        - Comm Addition Permit
+        - Comm Shell Permit
+      trade_types:
+        Mechanical Permit: COMMERCIAL_HVAC
+        Electrical General Permit: ELECTRICAL_UPGRADE
+        Plumbing General Permit: PLUMBING
+
   - id: tx_san_antonio_tdlr_tabs
     connector: tdlr_tabs
     jurisdiction: "San Antonio, TX"

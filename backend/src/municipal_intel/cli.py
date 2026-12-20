@@ -21,6 +21,7 @@ import yaml
 from dotenv import load_dotenv
 
 from municipal_intel.adapters.connectors.arcgis_permits import ArcGisPermitConnector
+from municipal_intel.adapters.connectors.ckan_permits import CkanPermitConnector
 from municipal_intel.adapters.connectors.dallas_opendata import DallasOpenDataConnector
 from municipal_intel.adapters.connectors.socrata_permits import SocrataPermitConnector
 from municipal_intel.adapters.connectors.tdlr_tabs import TdlrTabsConnector
@@ -72,6 +73,7 @@ _CONNECTORS = {
     "tdlr_tabs": TdlrTabsConnector,
     "arcgis_permits": ArcGisPermitConnector,
     "socrata_permits": SocrataPermitConnector,
+    "ckan_permits": CkanPermitConnector,
 }
 
 # The record source each connector writes (Socrata layers declare theirs in config).
@@ -79,6 +81,7 @@ _SOURCE_SYSTEMS = {
     DallasOpenDataConnector: PermitSourceSystem.DALLAS_OPENDATA,
     ArcGisPermitConnector: PermitSourceSystem.CITY_OPEN_DATA,
     TdlrTabsConnector: PermitSourceSystem.TDLR_TABS,
+    CkanPermitConnector: PermitSourceSystem.CITY_OPEN_DATA,
 }
 
 
