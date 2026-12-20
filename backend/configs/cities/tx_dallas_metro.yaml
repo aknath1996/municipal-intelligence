@@ -261,6 +261,17 @@ permit_sources:
         PP: PLUMBING
       min_area_sqft_when_value_missing: 2500
 
+  - id: tx_austin_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Austin, TX"
+    options:
+      location_city_id: 77  # TABS Lookup.CITIES id for "Austin" (verified 2026-12-20)
+      city_name: Austin
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
 missing_permit_detection:
   watched_trades: [COMMERCIAL_HVAC, ELECTRICAL_UPGRADE, PLUMBING]
   min_days_since_building_permit: 5

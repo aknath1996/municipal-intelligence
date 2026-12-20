@@ -133,7 +133,7 @@ New page showing Saved → In Progress → Won/Lost columns with job counts and 
 - `backend/migrations/0028_austin_coverage_area.sql`: Adds Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` (same-feed M/E/P means MISSING_TRADE_PERMIT detection is fully live for Austin).
 - **Existing `daily-dfw-pipeline.yml` picks Austin up automatically** — no workflow changes needed.
 
-**Still needed (TDLR early-signal):** Austin's `location_city_id` for TDLR TABS is not publicly accessible without browser network inspection. To add it: open the Network tab on `tdlr.texas.gov/TABS/Search`, select "Austin" in the city dropdown, and capture the `LocationCity` value from the `SearchProjects` POST payload. Then add a `tdlr_tabs` entry to `tx_dallas_metro.yaml` mirroring the Arlington/Dallas pattern.
+**TDLR early-signal added:** `tx_austin_tdlr_tabs` entry in `tx_dallas_metro.yaml` with `location_city_id: 77` (verified 2026-12-20 via browser network inspection). Austin now has both Socrata permit data AND TDLR pre-permit registrations — full signal stack identical to Dallas and Fort Worth.
 
 **Houston (deferred):** No record-level commercial permit open data on `data.houstontx.gov`. TDLR TABS city_id unverified. Skip until a permit feed is found.
 
