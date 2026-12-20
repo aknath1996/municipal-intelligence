@@ -458,18 +458,18 @@ function TodayItem({
   return (
     <li className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="space-y-2 p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-base font-semibold leading-snug text-slate-900">{lead.title}</h3>
             {lead.stage === "EARLY_TDLR_REGISTRATION" && (
-              <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+              <span className="mt-0.5 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
                 Early Bid Window
               </span>
             )}
-            <h3 className="min-w-0 text-base font-semibold leading-snug text-slate-900">{lead.title}</h3>
           </div>
-          <p className="text-sm text-slate-600">
+          <p className="shrink-0 text-sm text-slate-500">
             {[size, lead.jurisdiction.replace(/,\s*TX$/, ""), age !== null && (age === 0 ? "today" : `${age}d old`)].filter(Boolean).join(" · ")}
-            {status && <span className="ml-2 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">{STATUS_LABELS[status]}</span>}
+            {status && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-700">{STATUS_LABELS[status]}</span>}
           </p>
         </div>
         <p className="text-sm text-slate-800">{why}</p>
@@ -548,17 +548,17 @@ function TodayItem({
           <button
             type="button"
             onClick={copy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-50 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
           >
-            <Copy aria-hidden className="h-4 w-4" /> {copied ? "Copied" : "Copy opener"}
+            <Copy aria-hidden className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy opener"}
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={onLater}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-400 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
           >
-            <CalendarClock aria-hidden className="h-4 w-4" /> Later
+            <CalendarClock aria-hidden className="h-3.5 w-3.5" /> Later
           </button>
           <button
             type="button"

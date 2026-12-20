@@ -147,9 +147,9 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
               </li>
             ))}
           </ul>
-          <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-left text-sm text-slate-800">
+          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm text-slate-700">
             <p>
-              <strong className="text-sky-950">Suburban Growth Advantage:</strong> While Dallas and Fort Worth publish
+              <strong className="text-slate-900">Suburban Growth Advantage:</strong> While Dallas and Fort Worth publish
               separate trade permits, fast-growing Collin and Tarrant suburbs (Plano, Frisco, McKinney, Allen,
               Arlington, and Richardson) do not publish separate MEP trade permits online. We still surface their
               commercial building permits and early TDLR registrations—giving you a head start on booming North Texas
@@ -372,7 +372,7 @@ export default async function HomePage() {
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {WHY_SWITCH.map(({ title, body }) => (
-            <div key={title} className="rounded-xl border border-primary-200 bg-primary-50/40 p-5">
+            <div key={title} className="rounded-xl border border-slate-200 bg-white p-5">
               <h3 className="font-semibold text-slate-900">{title}</h3>
               <p className="mt-1.5 text-sm text-slate-700">{body}</p>
             </div>
