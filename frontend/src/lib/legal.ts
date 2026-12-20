@@ -18,7 +18,7 @@ export const TERMS_VERSION = "2026-12-05";
 
 export const TRIAL_DAYS = 14;
 
-/** Single plan, shown on the home page and in onboarding (billing not yet connected). */
+/** Single flat team plan ($79/mo via Stripe Checkout + Customer Portal). */
 export const PRICE_MONTHLY_USD = 79;
 export const SINGLE_LEAD_UNLOCK_USD = 19;
 export const FIRST_MONTH_AFTER_CREDIT_USD = PRICE_MONTHLY_USD - SINGLE_LEAD_UNLOCK_USD;

@@ -117,18 +117,6 @@ function compactUsd(value: number): string {
   return `$${Math.round(value).toLocaleString()}`;
 }
 
-function Reassurance({ center = true }: { center?: boolean }) {
-  return (
-    <ul className={`flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600 ${center ? "justify-center" : ""}`}>
-      {REASSURANCE.map((item) => (
-        <li key={item} className="inline-flex items-center gap-1.5">
-          <CheckCircle2 aria-hidden className="h-4 w-4 text-emerald-600" /> {item}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCity[] }) {
   const items = [
     { value: stats.openJobs.toLocaleString(), label: "tracked DFW commercial projects" },
@@ -295,26 +283,45 @@ export default async function HomePage() {
 
   return (
     <AppShell showBanner={false}>
-      {/* Hero */}
-      <section className="pb-4 pt-6 text-center sm:pt-12">
-        <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full bg-primary-50 px-3 py-1 text-sm font-medium text-primary-800 ring-1 ring-primary-200">
-          <Zap aria-hidden className="h-4 w-4" /> For DFW commercial HVAC, electrical, and plumbing contractors
-        </p>
-        <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-          Catch DFW commercial jobs early—before the bid boards get crowded
-        </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-lg text-slate-600">
-          We monitor early TDLR filings and city permits across 8 DFW cities, strip out dead records, and send your top
-          5 GC calls—with verified office phones, bid-desk emails, and subcontractor portals—every morning at 7:00 AM.
-        </p>
-        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <TrialCta label="Start free 14-day trial" />
-          <a href="#free-radar" className="rounded-lg px-5 py-3 font-medium text-primary-700 hover:bg-primary-50">
-            Or get free Monday job alerts &rarr;
-          </a>
-        </div>
-        <div className="mt-4">
-          <Reassurance />
+      {/* Hero — Deep Slate Blueprint */}
+      <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 px-6 py-10 text-center text-white shadow-xl sm:px-10 sm:py-14">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-20"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)",
+            backgroundSize: "32px 32px",
+          }}
+        />
+        <div className="relative z-10">
+          <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-500/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wide text-sky-200">
+            <Zap aria-hidden className="h-3.5 w-3.5 text-sky-400" /> DFW Commercial HVAC · Electrical · Plumbing
+          </p>
+          <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight text-white sm:text-5xl">
+            Catch DFW commercial jobs early—before the bid boards get crowded
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
+            We monitor early TDLR filings and city permits across 8 DFW cities, strip out dead records, and send your
+            top 5 GC calls—with verified office phones, bid-desk emails, and subcontractor portals—every morning at 7:00
+            AM.
+          </p>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <TrialCta label="Start free 14-day trial" />
+            <a
+              href="#free-radar"
+              className="rounded-lg border border-slate-700 bg-slate-900/80 px-5 py-3 text-sm font-medium text-slate-200 hover:bg-slate-800"
+            >
+              Or get free Monday job alerts &rarr;
+            </a>
+          </div>
+          <ul className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-xs text-slate-300">
+            {REASSURANCE.map((item) => (
+              <li key={item} className="inline-flex items-center gap-1.5">
+                <CheckCircle2 aria-hidden className="h-3.5 w-3.5 text-emerald-400" /> {item}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 

@@ -25,9 +25,9 @@ function verifyStripeSignature(payload: string, header: string | null, secret: s
 }
 
 /**
- * Stripe webhook handler for $19 single-lead unlocks.
- * Expects Stripe Payment Link `?client_reference_id={user_key}_{project_id}`
- * and listens for `checkout.session.completed`.
+ * Stripe webhook handler for:
+ * 1. $79/mo company subscriptions (`client_reference_id = "sub:{tenant_id}"` + subscription lifecycle events)
+ * 2. $19 single-lead unlocks (`client_reference_id = "{user_key}_{project_id}"`)
  */
 export async function POST(request: Request) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
@@ -40,25 +40,64 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid Stripe signature" }, { status: 400 });
   }
 
-  let event: { type?: string; data?: { object?: { id?: string; client_reference_id?: string | null; amount_total?: number | null } } };
+  let event: {
+    type?: string;
+    data?: {
+      object?: {
+        id?: string;
+        client_reference_id?: string | null;
+        amount_total?: number | null;
+        customer?: string | null;
+        subscription?: string | null;
+        status?: string | null;
+      };
+    };
+  };
   try {
     event = JSON.parse(rawBody);
   } catch {
     return Response.json({ error: "Invalid JSON payload" }, { status: 400 });
   }
 
-  if (event.type === "checkout.session.completed") {
-    const session = event.data?.object;
-    const ref = session?.client_reference_id?.trim() ?? "";
-    const splitAt = ref.indexOf("_");
-    if (splitAt > 0 && splitAt < ref.length - 1) {
-      const userKey = ref.slice(0, splitAt);
-      const projectId = ref.slice(splitAt + 1);
-      await pool().query(
-        "SELECT municipal_record_lead_unlock($1, $2, $3, $4)",
-        [userKey, projectId, session?.id ?? "", session?.amount_total ?? 1900]
-      );
+  const obj = event.data?.object;
+  if (event.type === "checkout.session.completed" && obj) {
+    const ref = obj.client_reference_id?.trim() ?? "";
+    if (ref.startsWith("sub:")) {
+      const tenantId = ref.slice(4).trim();
+      if (tenantId) {
+        await pool().query(
+          "SELECT municipal_sync_tenant_billing($1::uuid, 'ACTIVE', $2, $3)",
+          [tenantId, obj.customer ?? null, obj.subscription ?? null]
+        );
+      }
+    } else {
+      const splitAt = ref.indexOf("_");
+      if (splitAt > 0 && splitAt < ref.length - 1) {
+        const userKey = ref.slice(0, splitAt);
+        const projectId = ref.slice(splitAt + 1);
+        await pool().query(
+          "SELECT municipal_record_lead_unlock($1, $2, $3, $4)",
+          [userKey, projectId, obj.id ?? "", obj.amount_total ?? 1900]
+        );
+      }
     }
+  } else if (event.type === "customer.subscription.updated" && obj?.customer) {
+    const stripeStatus = (obj.status ?? "").toLowerCase();
+    const mapped =
+      stripeStatus === "active" || stripeStatus === "trialing"
+        ? "ACTIVE"
+        : stripeStatus === "past_due" || stripeStatus === "unpaid"
+          ? "PAST_DUE"
+          : "FREE_WEEKLY";
+    await pool().query(
+      "SELECT municipal_sync_tenant_billing_by_customer($1, $2, $3)",
+      [obj.customer, mapped, obj.id ?? null]
+    );
+  } else if (event.type === "customer.subscription.deleted" && obj?.customer) {
+    await pool().query(
+      "SELECT municipal_sync_tenant_billing_by_customer($1, 'FREE_WEEKLY', $2)",
+      [obj.customer, obj.id ?? null]
+    );
   }
 
   return Response.json({ received: true });

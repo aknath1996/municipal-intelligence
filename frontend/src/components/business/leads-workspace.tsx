@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { List, Map as MapIcon, Search, Undo2 } from "lucide-react";
+import { Download, List, Map as MapIcon, Search, Sparkles, Undo2 } from "lucide-react";
 import { useAccount, useLeadCounts, useLeadPages, useSetOutreachProfile, useSetServiceArea, useSetStatus, useUpdateTrades } from "@/lib/hooks";
 import {
   Account,
   LEAD_STAGES,
   LEAD_VIEWS,
   LeadFilters,
+  LeadProject,
   LeadStage,
   LeadStatus,
   LeadView,
@@ -29,8 +30,124 @@ import { CityPicker, cityListLabel } from "./city-picker";
 import { LeadCard } from "./lead-card";
 import { LeadMap } from "./lead-map";
 import { LicenseBadge } from "./onboarding";
+import { SubscriptionBar } from "./subscription-bar";
 import { TradePicker } from "./trade-picker";
 import { EmptyState, ErrorState, ListSkeleton } from "./states";
+
+const DFW_CITY_TOKENS: Record<string, string> = {
+  dallas: "Dallas, TX",
+  "fort worth": "Fort Worth, TX",
+  ftworth: "Fort Worth, TX",
+  plano: "Plano, TX",
+  frisco: "Frisco, TX",
+  mckinney: "McKinney, TX",
+  allen: "Allen, TX",
+  arlington: "Arlington, TX",
+  richardson: "Richardson, TX",
+};
+
+function parseSmartLeadQuery(raw: string): {
+  text: string;
+  city?: string;
+  trade?: Trade;
+  stage?: LeadStage;
+  sizeBand?: SizeBand;
+} {
+  let text = raw.trim();
+  if (!text) return { text: "" };
+
+  let city: string | undefined;
+  for (const [alias, full] of Object.entries(DFW_CITY_TOKENS)) {
+    const re = new RegExp(`\\b${alias}\\b`, "i");
+    if (re.test(text)) {
+      city = full;
+      text = text.replace(re, " ");
+      break;
+    }
+  }
+
+  let trade: Trade | undefined;
+  if (/\bhvac\b/i.test(text)) {
+    trade = "COMMERCIAL_HVAC";
+    text = text.replace(/\bhvac\b/i, " ");
+  } else if (/\b(?:electrical|electric)\b/i.test(text)) {
+    trade = "ELECTRICAL_UPGRADE";
+    text = text.replace(/\b(?:electrical|electric)\b/i, " ");
+  } else if (/\b(?:plumbing|plumb)\b/i.test(text)) {
+    trade = "PLUMBING";
+    text = text.replace(/\b(?:plumbing|plumb)\b/i, " ");
+  }
+
+  let stage: LeadStage | undefined;
+  if (/\b(?:tdlr|early)\b/i.test(text)) {
+    stage = "EARLY_TDLR_REGISTRATION";
+    text = text.replace(/\b(?:tdlr|early)\b/i, " ");
+  }
+
+  let sizeBand: SizeBand | undefined;
+  const valMatch = text.match(/>=?\s*\$?(\d+(?:\.\d+)?)\s*([km])?\b/i);
+  if (valMatch) {
+    const num = Number(valMatch[1]);
+    const mult = valMatch[2]?.toLowerCase() === "m" ? 1_000_000 : valMatch[2]?.toLowerCase() === "k" ? 1_000 : 1;
+    const usd = num * mult;
+    if (usd >= 5_000_000) sizeBand = "MEGA";
+    else if (usd >= 500_000) sizeBand = "LARGE";
+    else if (usd >= 100_000) sizeBand = "CORE";
+    text = text.replace(valMatch[0], " ");
+  }
+
+  return { text: text.replace(/\s+/g, " ").trim(), city, trade, stage, sizeBand };
+}
+
+function exportWorkedLeadsCsv(leads: LeadProject[]) {
+  const esc = (v: unknown) => {
+    const s = String(v ?? "").replace(/"/g, '""');
+    return /[",\n\r]/.test(s) ? `"${s}"` : s;
+  };
+  const header = [
+    "Project ID",
+    "Status",
+    "Title",
+    "City",
+    "Address",
+    "Value USD",
+    "Sq Ft",
+    "Stage",
+    "Trades",
+    "Score",
+    "GC / Party",
+    "Phone",
+    "Bid Desk Email",
+    "Call Note",
+  ];
+  const rows = leads.map((l) => {
+    const gc = l.project_parties?.[0];
+    return [
+      l.project_id,
+      l.status,
+      l.title,
+      l.jurisdiction,
+      l.address,
+      l.value_usd ?? "",
+      l.area_sqft ?? "",
+      l.stage,
+      l.trades.map((t) => TRADE_LABELS[t.trade]).join("; "),
+      l.priority,
+      gc?.name ?? l.contractor ?? "",
+      gc?.estimating_phone ?? gc?.phone ?? "",
+      gc?.estimating_email ?? "",
+      l.note ?? "",
+    ];
+  });
+  const csv = [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `minlane-worked-pipeline-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const fieldClass =
   "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600";
@@ -79,15 +196,17 @@ export function LeadsWorkspace() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const smart = useMemo(() => parseSmartLeadQuery(debounced), [debounced]);
+
   const pages = useLeadPages(
     {
       view,
       outreach: view === "inbox" ? outreach : undefined,
-      q: debounced || undefined,
-      stage: stage || undefined,
-      trade: trade || undefined,
-      city: city || undefined,
-      sizeBand: sizeBand || undefined,
+      q: smart.text || undefined,
+      stage: stage || smart.stage || undefined,
+      trade: trade || smart.trade || undefined,
+      city: city || smart.city || undefined,
+      sizeBand: sizeBand || smart.sizeBand || undefined,
     },
     ready
   );
@@ -108,16 +227,60 @@ export function LeadsWorkspace() {
   const { coverage, cities } = account.data;
   const cityOptions = cities === null ? coverage : coverage.filter((c) => cities.includes(c.jurisdiction));
   const showCity = cityOptions.length > 1;
+  const canExportWorked = account.data.plan_status === "ACTIVE" && view !== "inbox" && view !== "dismissed" && leads.length > 0;
 
   return (
     <div className="space-y-5">
-      <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate-600">
-        <span>
-          {account.data.tenant_name} · {account.data.trades.map((t) => TRADE_LABELS[t]).join(", ")} ·{" "}
-          {cityListLabel(coverage, cities)}
-        </span>
-        <Link href="/settings" className="font-medium text-primary-700 underline underline-offset-2">Change in Settings</Link>
-      </p>
+      <SubscriptionBar account={account.data} />
+
+      {counts.data && (
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {([
+            { key: "inbox", label: "Open Inbox", val: counts.data.inbox, accent: "text-slate-950" },
+            { key: "saved", label: "Saved / Tracking", val: counts.data.saved, accent: "text-primary-800" },
+            { key: "active", label: "Contacted & Bidding", val: counts.data.active, accent: "text-amber-700" },
+            { key: "closed", label: "Won / Closed", val: counts.data.closed, accent: "text-emerald-700" },
+          ] as const).map((card) => (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => {
+                setView(card.key);
+                setSelectedId(null);
+              }}
+              className={`rounded-xl border bg-white p-3.5 text-left transition hover:border-primary-300 ${
+                view === card.key ? "border-primary-500 ring-1 ring-primary-200" : "border-slate-200"
+              }`}
+            >
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{card.label}</dt>
+              <dd className={`mt-1 text-2xl font-bold tabular-nums ${card.accent}`}>{card.val.toLocaleString()}</dd>
+            </button>
+          ))}
+        </dl>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+        <p className="flex flex-wrap items-center gap-x-2">
+          <span>
+            {account.data.tenant_name} · {account.data.trades.map((t) => TRADE_LABELS[t]).join(", ")} ·{" "}
+            {cityListLabel(coverage, cities)}
+          </span>
+          <Link href="/settings" className="font-medium text-primary-700 underline underline-offset-2">Change in Settings</Link>
+        </p>
+        {canExportWorked ? (
+          <button
+            type="button"
+            onClick={() => exportWorkedLeadsCsv(leads)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+          >
+            <Download aria-hidden className="h-3.5 w-3.5" /> Export worked pipeline CSV ({leads.length})
+          </button>
+        ) : (
+          view !== "inbox" && view !== "dismissed" && leads.length > 0 && (
+            <span className="text-xs text-slate-500">Worked-pipeline CSV export unlocks on Active plan</span>
+          )
+        )}
+      </div>
 
       <div role="tablist" aria-label="Lead status" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {LEAD_VIEWS.map((v) => {
@@ -191,10 +354,20 @@ export function LeadsWorkspace() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Address, GC / company, project or permit #"
+              placeholder='Try "dallas hvac >1m", "tdlr frisco", or GC name'
               className={`${fieldClass} pl-9`}
             />
           </div>
+          {(smart.city || smart.trade || smart.stage || smart.sizeBand) && (
+            <p className="mt-1 inline-flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-primary-700">
+              <Sparkles aria-hidden className="h-3 w-3" />
+              Smart filter:
+              {smart.city && <span className="rounded bg-primary-50 px-1.5 py-0.5">{smart.city}</span>}
+              {smart.trade && <span className="rounded bg-primary-50 px-1.5 py-0.5">{TRADE_LABELS[smart.trade]}</span>}
+              {smart.stage && <span className="rounded bg-primary-50 px-1.5 py-0.5">Early TDLR</span>}
+              {smart.sizeBand && <span className="rounded bg-primary-50 px-1.5 py-0.5">{SIZE_BAND_LABELS[smart.sizeBand]}</span>}
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor="stage" className="mb-1 block text-xs font-medium text-slate-600">
@@ -366,28 +539,16 @@ export function LeadsWorkspace() {
 }
 
 export function AccountStrip({ account }: { account: Account }) {
-  const daysLeft =
-    account.plan_status === "TRIALING" && account.trial_ends_at
-      ? Math.max(0, Math.ceil((new Date(account.trial_ends_at).getTime() - Date.now()) / 86_400_000))
-      : null;
-  if (daysLeft === null && account.license) return <LicenseBadge license={account.license} />;
-  if (daysLeft === null && !account.license) {
-    return (
-      <p className="text-sm text-slate-600">
-        <Link href="/onboarding" className="font-medium text-primary-700 underline">Verify your TDLR license</Link> to add a
-        Verified badge to your account.
-      </p>
-    );
-  }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm text-primary-900">
-      <span>
-        <span className="font-semibold">Free trial</span> · {daysLeft} day{daysLeft === 1 ? "" : "s"} left
-      </span>
+    <div className="space-y-3">
+      <SubscriptionBar account={account} />
       {account.license ? (
         <LicenseBadge license={account.license} />
       ) : (
-        <Link href="/onboarding" className="font-medium underline">Verify your TDLR license</Link>
+        <p className="text-sm text-slate-600">
+          <Link href="/onboarding" className="font-medium text-primary-700 underline">Verify your TDLR license</Link> to add a
+          Verified badge to your account.
+        </p>
       )}
     </div>
   );

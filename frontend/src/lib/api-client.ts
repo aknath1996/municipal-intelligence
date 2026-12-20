@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isNextFiveCandidate, NEXT_FIVE_LIMIT } from "./next-five";
 import { outreachGuidance, recordAge } from "./priority";
 import { SAMPLE_COVERAGE, SAMPLE_LEADS } from "./sample-data";
+import { dfwDate } from "./today";
 import {
   Account,
   AccountSchema,
@@ -165,7 +166,7 @@ export class SampleGateway implements LeadsGateway {
   }
 
   async getLeads(f: LeadFilters = {}): Promise<LeadPage> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dfwDate(new Date());
     const visible = f.snoozed === "hide"
       ? this.leads().filter((l) => (this.snoozes.get(l.project_id) ?? "") <= today)
       : this.leads();

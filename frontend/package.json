@@ -1,7 +1,7 @@
 {
   "name": "municipal-intelligence-frontend",
   "version": "1.0.0",
-  "description": "AI-powered municipal permit and zoning intelligence for commercial brokers",
+  "description": "MinLane — Daily commercial HVAC, electrical, and plumbing permit & TDLR lead intelligence for DFW contractors",
   "scripts": {
     "predev": "node scripts/copy-maplibre-worker.mjs",
     "prebuild": "node scripts/copy-maplibre-worker.mjs",
