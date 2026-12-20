@@ -62,7 +62,7 @@
 
 ## 5. Product Capabilities (Parity with SpecRoute)
 
-* **8 DFW Cities + Early TDLR Filings:** Dallas, Fort Worth (via unblocked Accela PDF reports `reportID=761` & `821`), Plano, Frisco, McKinney, Allen, Arlington, Richardson.
+* **11 Texas Cities + Early TDLR Filings:** Dallas, Fort Worth (via unblocked Accela PDF reports `reportID=761` & `821`), Plano, Frisco, McKinney, Allen, Arlington, Richardson (DFW); Austin (Socrata + TDLR, full trade verification); Houston + San Antonio (TDLR early-registration signals).
 * **Daily 5-Call `Today` Queue & Follow-Ups:** Auto-surfaces overdue contacted/bidding jobs and post-save trade permit filings; DFW-timezone-accurate snooze.
 * **Smart Multi-Token Search:** Instant parsing of queries like `dallas hvac >1m` or `tdlr frisco` on `/leads`.
 * **Self-Serve Billing (`$79/mo` flat team plan):** `/api/billing/checkout`, `/api/billing/portal`, and `/api/webhooks/stripe` (supports both `$79/mo` subscriptions and `$19` single-lead unlocks, with graceful downgrade to Free Monday Radar on cancellation).

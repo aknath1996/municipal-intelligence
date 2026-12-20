@@ -20,7 +20,7 @@ const REASSURANCE = [
 const STEPS = [
   {
     title: "Pick your trades & cities",
-    body: "Set up your company in 2 minutes for commercial HVAC, electrical, or plumbing across 8 DFW cities.",
+    body: "Set up your company in 2 minutes for commercial HVAC, electrical, or plumbing across 11 Texas cities — DFW, Austin, Houston & San Antonio.",
   },
   {
     title: "We verify city permits & GCs daily",
@@ -66,7 +66,7 @@ const WHY_SWITCH = [
 ];
 
 const FREE_RADAR_FEATURES = [
-  "Top 5 new DFW commercial builds & TDLR filings every Monday at 7:00 AM",
+  "Top 5 new Texas commercial builds & TDLR filings every Monday at 7:00 AM",
   "Project scope, square footage, city & stated dollar value",
   "General Contractor & design firm contacts blurred (upgrade anytime for full access)",
   "No credit card or password required",
@@ -74,7 +74,7 @@ const FREE_RADAR_FEATURES = [
 
 const PLAN_FEATURES = [
   "All 3 trades included (Commercial HVAC, Electrical & Plumbing)",
-  "All 8 DFW cities + early TDLR pre-permit filings",
+  "All 11 Texas cities + early TDLR pre-permit filings (DFW, Austin, Houston & San Antonio)",
   "Verified GC & design firm office phones, bid-desk emails & subcontractor portals",
   "7:00 AM daily 5-call digest, pre-built call openers & follow-up reminders",
   "Unlimited estimators & seats on one company account",
@@ -83,7 +83,7 @@ const PLAN_FEATURES = [
 const faq = () => [
   {
     q: "Where does the data come from?",
-    a: "We use public building permit records (from municipal building-permit portals and open-data feeds across our 8 DFW cities) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
+    a: "We use public building permit records (from municipal building-permit portals and open-data feeds across our 11 Texas cities — DFW, Austin, Houston, and San Antonio) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
   },
   {
     q: "Is this allowed?",
@@ -95,7 +95,7 @@ const faq = () => [
   },
   {
     q: "Which trades and areas do you cover?",
-    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 8 DFW cities. In Dallas and Fort Worth, we cross-check separate trade permits to flag open scopes. In Plano, Frisco, McKinney, Allen, Arlington, and Richardson—where cities don't publish separate trade permits online—we surface commercial building permits and early TDLR filings so you can check with the project team early.",
+    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 11 Texas cities. Dallas, Fort Worth, and Austin publish separate trade permits, so we can flag open scopes with high confidence. Plano, Frisco, McKinney, Allen, Arlington, and Richardson surface commercial building permits and early TDLR registrations. Houston and San Antonio are covered by TDLR early-registration signals — their city permit feeds don't have enough commercial record-level data yet.",
   },
   {
     q: "Do I need a credit card for the trial?",
@@ -103,7 +103,7 @@ const faq = () => [
   },
   {
     q: "What happens when the trial ends?",
-    a: `We never charge you without asking. To keep daily 7:00 AM calls and full GC & design firm contacts, subscribe for $${PRICE_MONTHLY_USD}/month—month-to-month with one-click cancellation. If you don't subscribe after ${TRIAL_DAYS} days, your account automatically switches to our Free Monday Radar so you still see 5 top DFW projects every Monday morning.`,
+    a: `We never charge you without asking. To keep daily 7:00 AM calls and full GC & design firm contacts, subscribe for $${PRICE_MONTHLY_USD}/month—month-to-month with one-click cancellation. If you don't subscribe after ${TRIAL_DAYS} days, your account automatically switches to our Free Monday Radar so you still see 5 top Texas commercial projects every Monday morning.`,
   },
   {
     q: "Can I cancel?",
@@ -119,7 +119,7 @@ function compactUsd(value: number): string {
 
 function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCity[] }) {
   const items = [
-    { value: stats.openJobs.toLocaleString(), label: "tracked DFW commercial projects" },
+    { value: stats.openJobs.toLocaleString(), label: "tracked Texas commercial projects" },
     { value: stats.newThisWeek.toLocaleString(), label: "projects with a filing in the last 7 days" },
     { value: compactUsd(stats.statedValueUsd), label: "in stated project value" },
   ];
@@ -149,11 +149,11 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
           </ul>
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm text-slate-700">
             <p>
-              <strong className="text-slate-900">Suburban Growth Advantage:</strong> While Dallas and Fort Worth publish
-              separate trade permits, fast-growing Collin and Tarrant suburbs (Plano, Frisco, McKinney, Allen,
-              Arlington, and Richardson) do not publish separate MEP trade permits online. We still surface their
-              commercial building permits and early TDLR registrations—giving you a head start on booming North Texas
-              commercial builds.
+              <strong className="text-slate-900">Coverage by signal strength:</strong> Dallas, Fort Worth, and Austin
+              publish separate trade permits — we flag open HVAC, electrical, and plumbing scopes with high confidence.
+              The DFW suburbs (Plano, Frisco, McKinney, Allen, Arlington, Richardson) surface commercial building permits
+              and early TDLR registrations. Houston and San Antonio are covered by TDLR early-registration signals,
+              giving you a pre-permit head start before bid boards see the project.
             </p>
           </div>
         </>
@@ -296,15 +296,15 @@ export default async function HomePage() {
         />
         <div className="relative z-10">
           <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-500/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wide text-sky-200">
-            <Zap aria-hidden className="h-3.5 w-3.5 text-sky-400" /> DFW Commercial HVAC · Electrical · Plumbing
+            <Zap aria-hidden className="h-3.5 w-3.5 text-sky-400" /> Texas Commercial HVAC · Electrical · Plumbing
           </p>
           <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight text-white sm:text-5xl">
             Catch DFW commercial jobs early—before the bid boards get crowded
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-            We monitor early TDLR filings and city permits across 8 DFW cities, strip out dead records, and send your
-            top 5 GC calls—with verified office phones, bid-desk emails, and subcontractor portals—every morning at 7:00
-            AM.
+            We monitor early TDLR filings and city permits across 11 Texas cities — DFW, Austin, Houston & San Antonio
+            — strip out dead records, and send your top 5 GC calls—with verified office phones, bid-desk emails, and
+            subcontractor portals—every morning at 7:00 AM.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <TrialCta label="Start free 14-day trial" />
@@ -424,7 +424,7 @@ export default async function HomePage() {
             <p className="text-xs font-bold uppercase tracking-wide text-primary-700">
               Full Access · All 3 Trades
             </p>
-            <h3 className="mt-2 text-xl font-bold text-slate-900">MinLane DFW — Whole Company Access</h3>
+            <h3 className="mt-2 text-xl font-bold text-slate-900">MinLane Texas — Whole Company Access</h3>
             <p className="mt-3">
               <span className="text-4xl font-bold tabular-nums text-slate-900">${PRICE_MONTHLY_USD}</span>
               <span className="text-slate-600"> / month</span>
@@ -477,12 +477,12 @@ export default async function HomePage() {
       {/* Closing CTA */}
       <section className="my-8 rounded-2xl bg-primary-700 px-6 py-10 text-center text-white sm:px-10">
         <h2 className="text-2xl font-bold sm:text-3xl">
-          Find your next DFW commercial job before the bid board gets crowded
+          Find your next Texas commercial job before the bid board gets crowded
         </h2>
         <p className="mx-auto mt-2 max-w-xl text-primary-100">
           {stats && stats.openJobs > 0
-            ? `Explore ${stats.openJobs.toLocaleString()} tracked DFW commercial projects free for ${TRIAL_DAYS} days—or start with our free Monday digest.`
-            : `Explore tracked DFW commercial projects free for ${TRIAL_DAYS} days—or start with our free Monday digest.`}
+            ? `Explore ${stats.openJobs.toLocaleString()} tracked Texas commercial projects free for ${TRIAL_DAYS} days—or start with our free Monday digest.`
+            : `Explore tracked Texas commercial projects free for ${TRIAL_DAYS} days—or start with our free Monday digest.`}
         </p>
         <div className="mt-6 flex justify-center">
           <TrialCta tone="light" label="Start Free 14-Day Trial" />
