@@ -12,7 +12,7 @@
 | Migration | Purpose | Status |
 |---|---|---|
 | `0001` – `0026` | Core RLS schema, 8 DFW cities, TDLR parties/schedule, Fort Worth/Accela hydration, Google Places + Bid Desk enrichment, Call Notes, Free Monday Radar, `$19` unlocks, Public Preview | Applied in Neon |
-| `0027_stripe_billing_and_bid_value.sql` | `tenants.stripe_customer_id` / `stripe_subscription_id`, `municipal_sync_tenant_billing*` RPCs, and `tenant_project_status.bid_value_usd` ROI column/RPC | **Pending — paste & run once as `neondb_owner` in Neon SQL Editor** |
+| `0027_stripe_billing_and_bid_value.sql` | `tenants.stripe_customer_id` / `stripe_subscription_id`, `municipal_sync_tenant_billing*` RPCs, and `tenant_project_status.bid_value_usd` ROI column/RPC | Applied in Neon (verified Dec 19, 2026) |
 
 ---
 
