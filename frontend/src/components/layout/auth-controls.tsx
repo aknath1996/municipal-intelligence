@@ -25,7 +25,23 @@ function SignedOutLinks() {
 
 function ClerkAuthControls() {
   const { isLoaded, isSignedIn } = useAuth();
-  return isLoaded && isSignedIn ? <UserButton /> : <SignedOutLinks />;
+  if (!isLoaded || !isSignedIn) return <SignedOutLinks />;
+
+  return (
+    <UserButton
+      showName
+      appearance={{
+        elements: {
+          userButtonTrigger:
+            "!rounded-full !border !border-primary-200 !bg-primary-50 !py-1 !pl-3 !pr-1.5 !shadow-sm transition-colors hover:!bg-primary-100 focus:!shadow-none focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-primary-600 focus-visible:!ring-offset-2",
+          userButtonBox: "!flex-row !items-center !gap-2",
+          userButtonOuterIdentifier:
+            "!max-w-[140px] !truncate !pl-0 !text-xs !font-semibold !text-primary-900 sm:!max-w-[200px] sm:!text-sm",
+          avatarBox: "!h-7 !w-7",
+        },
+      }}
+    />
+  );
 }
 
 export function AuthControls() {
