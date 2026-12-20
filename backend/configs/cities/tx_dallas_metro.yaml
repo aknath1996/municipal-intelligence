@@ -214,6 +214,53 @@ permit_sources:
     lookback_days: 90
     page_size: 100
 
+  # ---- Austin, TX -----------------------------------------------------------
+  # Verified live 2026-12-20: City of Austin Building Permit dataset (Socrata
+  # 3syk-w9eu, data.austintexas.gov). All field names confirmed against the
+  # live API. original_city value is "AUSTIN" (all caps). Full permit coverage:
+  # Building (BP), Mechanical (MP), Electrical (EP), Plumbing (PP). The
+  # extra_where clause filters to Commercial at the API layer.
+  # verifies_trade_permits=TRUE: M/E/P are in the same feed, so
+  # MISSING_TRADE_PERMIT detection works exactly as in Dallas.
+  #
+  # TDLR TABS not yet added: Austin's location_city_id is not publicly
+  # accessible without browser network inspection at tdlr.texas.gov/TABS/Search.
+  # Add a tdlr_tabs entry (like tx_arlington_tdlr_tabs above) once confirmed.
+  #
+  # Houston and San Antonio: Houston has no commercial permit record-level open
+  # data; San Antonio uses CKAN (not Socrata), needs a new connector. Both
+  # need TDLR city IDs verified before TDLR entries can be added.
+  - id: tx_austin_opendata
+    connector: socrata_permits
+    jurisdiction: "Austin, TX"
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 180
+    page_size: 5000
+    options:
+      dataset_url: https://data.austintexas.gov/resource/3syk-w9eu.json
+      dataset_page: https://data.austintexas.gov/Building-and-Development/Issued-Construction-Permits/3syk-w9eu
+      city_field: original_city
+      city_map:
+        AUSTIN: Austin
+      extra_where: "permit_class_mapped='Commercial'"
+      fields:
+        permit_number: permit_number
+        permit_type: permittype
+        filed_date: issue_date
+        address: original_address1
+        zip_code: original_zip
+        value: total_job_valuation
+        area: total_new_add_sqft
+        description_parts: [work_class, description]
+      building_types:
+        - BP
+      trade_types:
+        MP: COMMERCIAL_HVAC
+        EP: ELECTRICAL_UPGRADE
+        PP: PLUMBING
+      min_area_sqft_when_value_missing: 2500
+
 missing_permit_detection:
   watched_trades: [COMMERCIAL_HVAC, ELECTRICAL_UPGRADE, PLUMBING]
   min_days_since_building_permit: 5

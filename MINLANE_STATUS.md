@@ -13,6 +13,7 @@
 |---|---|---|
 | `0001` – `0026` | Core RLS schema, 8 DFW cities, TDLR parties/schedule, Fort Worth/Accela hydration, Google Places + Bid Desk enrichment, Call Notes, Free Monday Radar, `$19` unlocks, Public Preview | Applied in Neon |
 | `0027_stripe_billing_and_bid_value.sql` | `tenants.stripe_customer_id` / `stripe_subscription_id`, `municipal_sync_tenant_billing*` RPCs, and `tenant_project_status.bid_value_usd` ROI column/RPC | Applied in Neon (verified Dec 19, 2026) |
+| `0028_austin_coverage_area.sql` | Add Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` | **Needs to be applied in Neon** |
 
 ---
 
@@ -125,6 +126,15 @@ New page showing Saved → In Progress → Won/Lost columns with job counts and 
 
 ---
 
-### P3 — Texas Statewide Expansion (deferred)
+### P3 — Texas Statewide Expansion (Austin live; Houston + SA deferred)
 
-Austin (Austin OpenData/Socrata), Houston (Harris County), and San Antonio (City of SA) all expose Socrata/ArcGIS endpoints that the existing connectors already speak. Adding them is a new YAML entry in `backend/configs/cities/` per city + a new `coverage_areas` DB row. No connector code changes required. Deferred until DFW subscriber base is proven.
+**Austin shipped (2026-12-20):**
+- `backend/configs/cities/tx_dallas_metro.yaml`: `tx_austin_opendata` Socrata entry — dataset `3syk-w9eu` on `data.austintexas.gov`. Fields verified live: `permittype` (BP/MP/EP/PP), `permit_class_mapped='Commercial'` extra-where filter, `original_city='AUSTIN'`, `issue_date`, `original_address1`, `original_zip`, `total_job_valuation`, `total_new_add_sqft`.
+- `backend/migrations/0028_austin_coverage_area.sql`: Adds Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` (same-feed M/E/P means MISSING_TRADE_PERMIT detection is fully live for Austin).
+- **Existing `daily-dfw-pipeline.yml` picks Austin up automatically** — no workflow changes needed.
+
+**Still needed:** Apply `0028` in Neon. TDLR TABS city_id for Austin is not publicly accessible without browser network inspection; add a `tdlr_tabs` entry in the YAML once confirmed by opening the Network tab on `tdlr.texas.gov/TABS/Search`.
+
+**Houston (deferred):** No record-level commercial permit open data on `data.houstontx.gov`. TDLR TABS city_id unverified. Skip until a permit feed is found.
+
+**San Antonio (deferred):** Uses CKAN DataStore API (not Socrata) — needs a new connector. TDLR TABS city_id unverified. Skip until CKAN connector is built.
