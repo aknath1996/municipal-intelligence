@@ -13,7 +13,7 @@
 |---|---|---|
 | `0001` – `0026` | Core RLS schema, 8 DFW cities, TDLR parties/schedule, Fort Worth/Accela hydration, Google Places + Bid Desk enrichment, Call Notes, Free Monday Radar, `$19` unlocks, Public Preview | Applied in Neon |
 | `0027_stripe_billing_and_bid_value.sql` | `tenants.stripe_customer_id` / `stripe_subscription_id`, `municipal_sync_tenant_billing*` RPCs, and `tenant_project_status.bid_value_usd` ROI column/RPC | Applied in Neon (verified Dec 19, 2026) |
-| `0028_austin_coverage_area.sql` | Add Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` | **Needs to be applied in Neon** |
+| `0028_austin_coverage_area.sql` | Add Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` | Applied in Neon (verified Dec 20, 2026) |
 
 ---
 
@@ -133,7 +133,7 @@ New page showing Saved → In Progress → Won/Lost columns with job counts and 
 - `backend/migrations/0028_austin_coverage_area.sql`: Adds Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` (same-feed M/E/P means MISSING_TRADE_PERMIT detection is fully live for Austin).
 - **Existing `daily-dfw-pipeline.yml` picks Austin up automatically** — no workflow changes needed.
 
-**Still needed:** Apply `0028` in Neon. TDLR TABS city_id for Austin is not publicly accessible without browser network inspection; add a `tdlr_tabs` entry in the YAML once confirmed by opening the Network tab on `tdlr.texas.gov/TABS/Search`.
+**Still needed (TDLR early-signal):** Austin's `location_city_id` for TDLR TABS is not publicly accessible without browser network inspection. To add it: open the Network tab on `tdlr.texas.gov/TABS/Search`, select "Austin" in the city dropdown, and capture the `LocationCity` value from the `SearchProjects` POST payload. Then add a `tdlr_tabs` entry to `tx_dallas_metro.yaml` mirroring the Arlington/Dallas pattern.
 
 **Houston (deferred):** No record-level commercial permit open data on `data.houstontx.gov`. TDLR TABS city_id unverified. Skip until a permit feed is found.
 
