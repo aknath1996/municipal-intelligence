@@ -25,8 +25,10 @@
 | `CLERK_SECRET_KEY` | Secret | Configured |
 | `NEXT_PUBLIC_APP_URL` | Config (`https://minlane.com`) | Configured |
 | `STRIPE_SECRET_KEY` | Secret | Pending Stripe entity setup (Checkout safely falls back to `mailto:admin@minlane.com`) |
-| `STRIPE_PRICE_ID_MONTHLY` | Config (`$79/mo` recurring Price ID) | Pending Stripe entity setup |
+| `STRIPE_PRICE_ID_MONTHLY` | Config (`$79/mo` recurring Stripe Price ID, `interval=month`) | Pending Stripe entity setup |
+| `STRIPE_PRICE_ID_6MO` | Config (`$395 / 6-month prepay` Stripe Price ID, `interval=month interval_count=6`) | Pending Stripe entity setup |
 | `STRIPE_WEBHOOK_SECRET` | Secret (`/api/webhooks/stripe`) | Pending Stripe entity setup |
+| `ANTHROPIC_API_KEY` | Secret (for `/api/leads/analyze` AI insight) | **Needs to be added to Vercel** |
 
 ---
 
@@ -63,3 +65,66 @@
 * **Smart Multi-Token Search:** Instant parsing of queries like `dallas hvac >1m` or `tdlr frisco` on `/leads`.
 * **Self-Serve Billing (`$79/mo` flat team plan):** `/api/billing/checkout`, `/api/billing/portal`, and `/api/webhooks/stripe` (supports both `$79/mo` subscriptions and `$19` single-lead unlocks, with graceful downgrade to Free Monday Radar on cancellation).
 * **Anti-Dump Worked-Pipeline CSV Export:** Available to `ACTIVE` subscribers on worked tabs (`Saved`, `Active`, `Closed`) only—raw Inbox bulk exports are disabled.
+
+---
+
+## 6. Gap Closures vs SpecRoute (shipped 2026-12-20)
+
+### P0 — Stripe 6-Month Prepay Tier
+
+**Stripe Price to create:** `interval=month`, `interval_count=6`, `unit_amount=39500` ($395.00 USD). Set resulting Price ID as `STRIPE_PRICE_ID_6MO` in Vercel. The existing `/api/webhooks/stripe` subscription handler works unchanged.
+
+**What shipped:**
+- `lib/legal.ts`: `PRICE_6MO_USD=395`, `PRICE_6MO_MONTHS=6`, `PRICE_6MO_SAVINGS_USD=79`
+- `api/billing/checkout/route.ts`: accepts `{"plan": "monthly" | "6mo"}` body; routes to correct Stripe Price ID
+- `components/business/subscription-bar.tsx`: two side-by-side buttons — `$79/mo` (primary) + `$395/6mo (save $79)` (secondary)
+- `app/page.tsx`: prepay callout badge in the pricing card
+
+**Still needed:** Stripe entity setup + both Price IDs set in Vercel. Checkout falls back to `mailto:admin@minlane.com` until keys are live.
+
+---
+
+### P1 — Persistent Top-5-Free Lead Gating (replaces 14-day hard cutoff)
+
+Expired-trial / free-radar users now see 5 leads (addresses, project info, priority scores) instead of a 402 error page. GC contact paths are stripped. A "5 of N leads shown" upgrade wall renders after the last visible card.
+
+**What shipped:**
+- `api/leads/route.ts`: uses `getAccount` (not `getAccountWithAccess`); when `!has_access`, enforces `limit=5, offset=0` and strips `project_parties`; returns `{gated: true, gated_total: N}`
+- `api/leads/counts/route.ts`: uses `getAccount` — expired users see real tab counts (conversion pressure)
+- `lib/validators.ts`: `LeadPageSchema` gains optional `gated` and `gated_total` fields (fully backwards compatible)
+- `components/business/leads-workspace.tsx`: upgrade wall after the 5 cards; links to `/#pricing`
+- `lib/legal.ts`: `FREE_LEAD_PREVIEW_COUNT = 5`
+
+---
+
+### P1 — AI Bid-Opportunity Insight (Claude Haiku)
+
+Active subscribers see an "AI insight" button on each lead card. On click, calls Claude Haiku with the project's stage, trades, stated value, and scope to generate a 2-3 sentence practical bid-approach summary.
+
+**What shipped:**
+- `api/leads/analyze/route.ts`: POST `{project_id}` → queries project from DB → calls `claude-haiku-4-5-20251001` → returns `{analysis: string}`
+- `components/business/lead-card.tsx`: `showAiInsight` prop; self-contained local state; inline analysis panel with dismiss
+
+**Still needed:** Add `ANTHROPIC_API_KEY` to Vercel. Route returns `503 NOT_CONFIGURED` gracefully until set.
+
+---
+
+### P2 — Kanban Pipeline View (`/pipeline`)
+
+New page showing Saved → In Progress → Won/Lost columns with job counts and total stated value. Active subscribers only; gated users see upgrade CTA.
+
+**What shipped:**
+- `app/pipeline/page.tsx`: 3-column Kanban using existing `useLeads` per view; full `LeadCard` per row with status actions
+- `components/layout/site-header.tsx`: "Pipeline" nav link added between "All leads" and "Daily digest"
+
+---
+
+### P2 — Live Data Inventory Counts (homepage)
+
+**Already live** via `LiveStats` component (`getPublicStats()` + `getPublicCoverage()`). Shows open jobs, weekly filings, stated value, and per-trade breakdown. No code change needed.
+
+---
+
+### P3 — Texas Statewide Expansion (deferred)
+
+Austin (Austin OpenData/Socrata), Houston (Harris County), and San Antonio (City of SA) all expose Socrata/ArcGIS endpoints that the existing connectors already speak. Adding them is a new YAML entry in `backend/configs/cities/` per city + a new `coverage_areas` DB row. No connector code changes required. Deferred until DFW subscriber base is proven.

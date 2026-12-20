@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CreditCard, ShieldCheck, Sparkles } from "lucide-react";
-import { PRICE_MONTHLY_USD } from "@/lib/legal";
+import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD } from "@/lib/legal";
 import { Account } from "@/lib/validators";
 
 export function SubscriptionBar({ account }: { account: Account }) {
@@ -14,11 +14,15 @@ export function SubscriptionBar({ account }: { account: Account }) {
       ? Math.max(0, Math.ceil((new Date(account.trial_ends_at).getTime() - Date.now()) / 86_400_000))
       : null;
 
-  async function launchBilling(endpoint: "/api/billing/checkout" | "/api/billing/portal") {
+  async function launchBilling(endpoint: "/api/billing/checkout" | "/api/billing/portal", plan?: "monthly" | "6mo") {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(endpoint, { method: "POST" });
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: plan ? JSON.stringify({ plan }) : undefined,
+      });
       const data = (await res.json()) as {
         configured?: boolean;
         url?: string;
@@ -78,15 +82,28 @@ export function SubscriptionBar({ account }: { account: Account }) {
           ${PRICE_MONTHLY_USD}/mo flat for your whole team · All 3 MEP trades · 8 DFW cities · Cancel anytime.
         </p>
       </div>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => launchBilling("/api/billing/checkout")}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-primary-800 disabled:opacity-60"
-      >
-        <CreditCard aria-hidden className="h-3.5 w-3.5" />
-        {busy ? "Redirecting…" : `Upgrade ($${PRICE_MONTHLY_USD}/mo)`}
-      </button>
+      <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => launchBilling("/api/billing/checkout", "monthly")}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-primary-800 disabled:opacity-60"
+        >
+          <CreditCard aria-hidden className="h-3.5 w-3.5" />
+          {busy ? "Redirecting…" : `$${PRICE_MONTHLY_USD}/mo`}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => launchBilling("/api/billing/checkout", "6mo")}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-primary-300 bg-white px-3.5 py-2 text-xs font-semibold text-primary-800 hover:bg-primary-50 disabled:opacity-60"
+        >
+          ${PRICE_6MO_USD} / {PRICE_6MO_MONTHS} mo
+          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+            save ${PRICE_6MO_SAVINGS_USD}
+          </span>
+        </button>
+      </div>
       {error && <p className="w-full text-xs text-red-700">{error}</p>}
     </div>
   );

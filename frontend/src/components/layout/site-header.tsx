@@ -7,6 +7,7 @@ import { AuthControls } from "./auth-controls";
 const LINKS = [
   { href: "/feed", label: "Today" },
   { href: "/leads", label: "All leads" },
+  { href: "/pipeline", label: "Pipeline" },
   { href: "/digest", label: "Daily digest" },
   { href: "/settings", label: "Settings" },
 ];

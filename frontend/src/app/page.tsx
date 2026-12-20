@@ -5,7 +5,7 @@ import { MondayRadarSignup } from "@/components/marketing/monday-radar-signup";
 import { PublicPreviewStrip } from "@/components/marketing/public-preview-strip";
 import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
 import { formatDate } from "@/lib/format";
-import { PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
+import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { getPublicCoverage, getPublicPreview, getPublicStats, PublicCity, PublicStats } from "@/server/public-stats";
 
 // Live, aggregate-only numbers; refreshed at most hourly.
@@ -431,6 +431,9 @@ export default async function HomePage() {
             </p>
             <p className="mt-1 text-sm text-slate-600">
               After your {TRIAL_DAYS}-day free trial · Month-to-month · Cancel in 1 click
+            </p>
+            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+              or ${PRICE_6MO_USD} / {PRICE_6MO_MONTHS} months — save ${PRICE_6MO_SAVINGS_USD} (1 month free)
             </p>
             <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-700">
               {PLAN_FEATURES.map((f) => (

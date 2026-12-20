@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Download, List, Map as MapIcon, Search, Sparkles, Undo2 } from "lucide-react";
+import { CreditCard, Download, List, Lock, Map as MapIcon, Search, Sparkles, Undo2 } from "lucide-react";
 import { useAccount, useLeadCounts, useLeadPages, useSetOutreachProfile, useSetServiceArea, useSetStatus, useUpdateTrades } from "@/lib/hooks";
 import {
   Account,
@@ -212,6 +212,8 @@ export function LeadsWorkspace() {
   );
   const leads = useMemo(() => pages.data?.pages.flatMap((p) => p.projects) ?? [], [pages.data]);
   const total = pages.data?.pages[0]?.total ?? 0;
+  const isGated = pages.data?.pages[0]?.gated ?? false;
+  const gatedTotal = pages.data?.pages[0]?.gated_total ?? 0;
 
   if (account.error) return <ErrorState error={account.error} onRetry={() => account.refetch()} />;
   if (!account.data) return <ListSkeleton />;
@@ -490,8 +492,29 @@ export function LeadsWorkspace() {
                   company={account.data}
                   busy={setStatus.isPending}
                   onStatus={(s) => change(lead.project_id, lead.title, lead.status, s)}
+                  showAiInsight={account.data?.has_access === true}
                 />
               ))}
+              {isGated && (
+                <div className="rounded-2xl border-2 border-dashed border-primary-200 bg-primary-50/60 px-6 py-8 text-center">
+                  <Lock aria-hidden className="mx-auto mb-3 h-8 w-8 text-primary-400" />
+                  <p className="text-base font-semibold text-slate-900">
+                    {gatedTotal > leads.length
+                      ? `${leads.length} of ${gatedTotal.toLocaleString()} leads shown`
+                      : "Upgrade to unlock full GC contacts & daily calls"}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    GC phones, bid-desk emails, and subcontractor portals unlock on a paid plan. Use the bar above to subscribe.
+                  </p>
+                  <Link
+                    href="/#pricing"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary-700 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-800"
+                  >
+                    <CreditCard aria-hidden className="h-4 w-4" />
+                    View pricing &amp; subscribe
+                  </Link>
+                </div>
+              )}
             </div>
           )}
 

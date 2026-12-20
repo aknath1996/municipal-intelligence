@@ -23,5 +23,13 @@ export const PRICE_MONTHLY_USD = 79;
 export const SINGLE_LEAD_UNLOCK_USD = 19;
 export const FIRST_MONTH_AFTER_CREDIT_USD = PRICE_MONTHLY_USD - SINGLE_LEAD_UNLOCK_USD;
 
+/** 6-month prepay: 1 month free (save $79 vs 6×$79=$474). */
+export const PRICE_6MO_USD = 395;
+export const PRICE_6MO_MONTHS = 6;
+export const PRICE_6MO_SAVINGS_USD = PRICE_MONTHLY_USD * PRICE_6MO_MONTHS - PRICE_6MO_USD;
+
+/** Persistent free tier: show this many leads without a subscription (top by priority). */
+export const FREE_LEAD_PREVIEW_COUNT = 5;
+
 export const DATA_DISCLAIMER =
   "Leads are compiled from public city building-permit records and Texas Department of Licensing and Regulation (TDLR) registrations. MinLane is not affiliated with or endorsed by any city government or TDLR. Records can be incomplete, delayed or out of date; a permit or registration does not mean a job is still open for bids. Verify independently before you bid.";

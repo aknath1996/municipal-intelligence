@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Ban, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, MapPin, RefreshCw } from "lucide-react";
+import { Ban, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, Loader2, MapPin, RefreshCw, Sparkles } from "lucide-react";
 import { dataSource } from "@/lib/api-client";
 import { useHydrateLead } from "@/lib/hooks";
 import {
@@ -52,6 +52,8 @@ interface LeadCardProps {
   company?: OpenerCompany;
   /** Render incremental details only (when expanded inside a Today row). */
   compactDetails?: boolean;
+  /** Show the AI-powered bid-opportunity insight button (active subscribers only). */
+  showAiInsight?: boolean;
 }
 
 /** Web searches for a company named on the record; nothing is looked up or stored by MinLane. */
@@ -79,9 +81,31 @@ function CompanySearchLinks({ name, jurisdiction }: { name: string; jurisdiction
   );
 }
 
-export function LeadCard({ lead, onStatus, busy, company, compactDetails = false }: LeadCardProps) {
+export function LeadCard({ lead, onStatus, busy, company, compactDetails = false, showAiInsight = false }: LeadCardProps) {
   const [open, setOpen] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
   const hydrate = useHydrateLead();
+
+  async function fetchAiInsight() {
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const res = await fetch("/api/leads/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: lead.project_id }),
+      });
+      const data = (await res.json()) as { analysis?: string; message?: string };
+      if (!res.ok) throw new Error(data.message ?? "Analysis failed");
+      setAiAnalysis(data.analysis ?? null);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "Could not load analysis");
+    } finally {
+      setAiLoading(false);
+    }
+  }
   const panelId = useId();
   const statusId = useId();
   const age = recordAge(lead.signal_date);
@@ -535,6 +559,19 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
             </>
           )}
 
+          {showAiInsight && !aiAnalysis && (
+            <button
+              type="button"
+              disabled={aiLoading}
+              onClick={fetchAiInsight}
+              className="inline-flex items-center gap-1 rounded text-sm font-medium text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
+            >
+              {aiLoading
+                ? <><Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" /> Analyzing…</>
+                : <><Sparkles aria-hidden className="h-3.5 w-3.5" /> AI insight</>}
+            </button>
+          )}
+
           <button
             type="button"
             aria-expanded={open}
@@ -546,6 +583,25 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
             <ChevronDown aria-hidden className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
           </button>
         </div>
+
+        {aiAnalysis && (
+          <div className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-3 text-sm text-sky-950">
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-700">
+              <Sparkles aria-hidden className="h-3.5 w-3.5" /> AI bid-opportunity insight
+            </p>
+            <p>{aiAnalysis}</p>
+            <button
+              type="button"
+              onClick={() => setAiAnalysis(null)}
+              className="mt-1.5 text-xs text-sky-600 underline hover:text-sky-800"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+        {aiError && (
+          <p className="text-xs text-red-700">{aiError}</p>
+        )}
 
         {/* Level 3: evidence on demand */}
         {open && (

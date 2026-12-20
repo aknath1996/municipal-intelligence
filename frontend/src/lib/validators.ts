@@ -229,6 +229,10 @@ export const SnoozeSchema = z.object({
 export const LeadPageSchema = z.object({
   projects: z.array(LeadProjectSchema),
   total: z.number().int().min(0),
+  /** True when the user is on the free tier and results are capped. */
+  gated: z.boolean().optional(),
+  /** Actual uncapped total shown in the upgrade prompt (only present when gated=true). */
+  gated_total: z.number().int().min(0).optional(),
 });
 
 export const CoverageCitySchema = z.object({
