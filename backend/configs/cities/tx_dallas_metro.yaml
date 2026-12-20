@@ -272,6 +272,34 @@ permit_sources:
     lookback_days: 90
     page_size: 100
 
+  # ---- Houston, TX ----------------------------------------------------------
+  # No record-level commercial permit open data on data.houstontx.gov.
+  # TDLR TABS only: gives EARLY_TDLR_REGISTRATION leads for projects >= $50K.
+  - id: tx_houston_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Houston, TX"
+    options:
+      location_city_id: 785  # TABS Lookup.CITIES id for "Houston" (verified 2026-12-20)
+      city_name: Houston
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  # ---- San Antonio, TX ------------------------------------------------------
+  # San Antonio uses CKAN DataStore API (not Socrata) — a permit connector
+  # would need new code. TDLR TABS only for now.
+  - id: tx_san_antonio_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "San Antonio, TX"
+    options:
+      location_city_id: 1537  # TABS Lookup.CITIES id for "San Antonio" (verified 2026-12-20)
+      city_name: San Antonio
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
 missing_permit_detection:
   watched_trades: [COMMERCIAL_HVAC, ELECTRICAL_UPGRADE, PLUMBING]
   min_days_since_building_permit: 5

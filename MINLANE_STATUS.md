@@ -14,6 +14,7 @@
 | `0001` – `0026` | Core RLS schema, 8 DFW cities, TDLR parties/schedule, Fort Worth/Accela hydration, Google Places + Bid Desk enrichment, Call Notes, Free Monday Radar, `$19` unlocks, Public Preview | Applied in Neon |
 | `0027_stripe_billing_and_bid_value.sql` | `tenants.stripe_customer_id` / `stripe_subscription_id`, `municipal_sync_tenant_billing*` RPCs, and `tenant_project_status.bid_value_usd` ROI column/RPC | Applied in Neon (verified Dec 19, 2026) |
 | `0028_austin_coverage_area.sql` | Add Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` | Applied in Neon (verified Dec 20, 2026) |
+| `0029_houston_sa_coverage_areas.sql` | Add Houston + San Antonio to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | **Needs to be applied in Neon** |
 
 ---
 
@@ -135,6 +136,6 @@ New page showing Saved → In Progress → Won/Lost columns with job counts and 
 
 **TDLR early-signal added:** `tx_austin_tdlr_tabs` entry in `tx_dallas_metro.yaml` with `location_city_id: 77` (verified 2026-12-20 via browser network inspection). Austin now has both Socrata permit data AND TDLR pre-permit registrations — full signal stack identical to Dallas and Fort Worth.
 
-**Houston (deferred):** No record-level commercial permit open data on `data.houstontx.gov`. TDLR TABS city_id unverified. Skip until a permit feed is found.
+**Houston shipped (2026-12-20):** `tx_houston_tdlr_tabs` entry in `tx_dallas_metro.yaml`, `location_city_id=785` (verified). Generates `EARLY_TDLR_REGISTRATION` leads. No city permit feed available — `verifies_trade_permits=FALSE`.
 
-**San Antonio (deferred):** Uses CKAN DataStore API (not Socrata) — needs a new connector. TDLR TABS city_id unverified. Skip until CKAN connector is built.
+**San Antonio shipped (2026-12-20):** `tx_san_antonio_tdlr_tabs` entry in `tx_dallas_metro.yaml`, `location_city_id=1537` (verified). Same as Houston — TDLR-only, `verifies_trade_permits=FALSE`. SA uses CKAN API (not Socrata); a full permit connector is future work.
