@@ -300,6 +300,34 @@ permit_sources:
     lookback_days: 90
     page_size: 100
 
+  # ---- El Paso, TX ----------------------------------------------------------
+  # TDLR-only for now (city permit feed not yet evaluated). City id reused from
+  # the SpecRoute project's verified TABS lookup table.
+  - id: tx_el_paso_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "El Paso, TX"
+    options:
+      location_city_id: 522  # TABS Lookup.CITIES id for "El Paso" (verified via SpecRoute)
+      city_name: El Paso
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
+  # ---- Irving, TX (DFW) -----------------------------------------------------
+  # TDLR-only for now (city permit feed not yet evaluated). City id reused from
+  # the SpecRoute project's verified TABS lookup table.
+  - id: tx_irving_tdlr_tabs
+    connector: tdlr_tabs
+    jurisdiction: "Irving, TX"
+    options:
+      location_city_id: 821  # TABS Lookup.CITIES id for "Irving" (verified via SpecRoute)
+      city_name: Irving
+    zip_codes: null
+    min_valuation_usd: 100000
+    lookback_days: 90
+    page_size: 100
+
 missing_permit_detection:
   watched_trades: [COMMERCIAL_HVAC, ELECTRICAL_UPGRADE, PLUMBING]
   min_days_since_building_permit: 5

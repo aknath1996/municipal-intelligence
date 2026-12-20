@@ -15,6 +15,7 @@
 | `0027_stripe_billing_and_bid_value.sql` | `tenants.stripe_customer_id` / `stripe_subscription_id`, `municipal_sync_tenant_billing*` RPCs, and `tenant_project_status.bid_value_usd` ROI column/RPC | Applied in Neon (verified Dec 19, 2026) |
 | `0028_austin_coverage_area.sql` | Add Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` | Applied in Neon (verified Dec 20, 2026) |
 | `0029_houston_sa_coverage_areas.sql` | Add Houston + San Antonio to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | Applied in Neon (verified Dec 20, 2026) |
+| `0030_el_paso_irving_coverage_areas.sql` | Add El Paso + Irving to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | **Needs to be applied in Neon** |
 
 ---
 
@@ -62,7 +63,7 @@
 
 ## 5. Product Capabilities (Parity with SpecRoute)
 
-* **11 Texas Cities + Early TDLR Filings:** Dallas, Fort Worth (via unblocked Accela PDF reports `reportID=761` & `821`), Plano, Frisco, McKinney, Allen, Arlington, Richardson (DFW); Austin (Socrata + TDLR, full trade verification); Houston + San Antonio (TDLR early-registration signals).
+* **13 Texas Cities + Early TDLR Filings:** Dallas, Fort Worth (via unblocked Accela PDF reports `reportID=761` & `821`), Plano, Frisco, McKinney, Allen, Arlington, Richardson, Irving (DFW); Austin (Socrata + TDLR, full trade verification); El Paso, Houston + San Antonio (TDLR early-registration signals).
 * **Daily 5-Call `Today` Queue & Follow-Ups:** Auto-surfaces overdue contacted/bidding jobs and post-save trade permit filings; DFW-timezone-accurate snooze.
 * **Smart Multi-Token Search:** Instant parsing of queries like `dallas hvac >1m` or `tdlr frisco` on `/leads`.
 * **Self-Serve Billing (`$79/mo` flat team plan):** `/api/billing/checkout`, `/api/billing/portal`, and `/api/webhooks/stripe` (supports both `$79/mo` subscriptions and `$19` single-lead unlocks, with graceful downgrade to Free Monday Radar on cancellation).
@@ -138,4 +139,19 @@ New page showing Saved → In Progress → Won/Lost columns with job counts and 
 
 **Houston shipped (2026-12-20):** `tx_houston_tdlr_tabs` entry in `tx_dallas_metro.yaml`, `location_city_id=785` (verified). Generates `EARLY_TDLR_REGISTRATION` leads. No city permit feed available — `verifies_trade_permits=FALSE`.
 
-**San Antonio shipped (2026-12-20):** `tx_san_antonio_tdlr_tabs` entry in `tx_dallas_metro.yaml`, `location_city_id=1537` (verified). Same as Houston — TDLR-only, `verifies_trade_permits=FALSE`. SA uses CKAN API (not Socrata); a full permit connector is future work.
+**San Antonio shipped (2026-12-20):** `tx_san_antonio_tdlr_tabs` entry in `tx_dallas_metro.yaml`, `location_city_id=1537` (verified). Currently TDLR-only, `verifies_trade_permits=FALSE`.
+
+**El Paso + Irving shipped (2026-12-20):** `tx_el_paso_tdlr_tabs` (id=522) and `tx_irving_tdlr_tabs` (id=821), reusing SpecRoute's verified TABS IDs. Both TDLR-only, `verifies_trade_permits=FALSE`. Migration `0030`.
+
+### P3 follow-up — city permit feed audit (2026-12-20)
+
+Investigated record-level permit open data for the 4 TDLR-only cities:
+
+| City | Feed type | Trade (MEP) permits? | Verdict |
+|---|---|---|---|
+| **San Antonio** | CKAN CSV (`data.sanantonio.gov`, dataset `05012dcb-…`) | **YES — "all building, trade (MEP) and garage sale permits"** | **Build a CKAN connector → upgrade SA to full MISSING_TRADE_PERMIT.** High value. |
+| Houston | CKAN (aggregate only) | No | Not usable — only monthly residential summaries, no record-level commercial. Stay TDLR-only. |
+| El Paso | ArcGIS Hub | Unclear | Needs manual portal check at `city-of-el-paso-open-data-coepgis.hub.arcgis.com`. Stay TDLR-only until verified. |
+| Irving | None accessible | — | No public machine-readable permit feed. Stay TDLR-only. |
+
+**Next build opportunity:** San Antonio has full MEP trade permits in a CKAN CSV feed. A new `ckan_permits` connector (parse CSV, map trade columns) would make SA a full-signal city like Dallas/Fort Worth/Austin — the single highest-leverage coverage upgrade available.

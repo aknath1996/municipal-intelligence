@@ -20,7 +20,7 @@ const REASSURANCE = [
 const STEPS = [
   {
     title: "Pick your trades & cities",
-    body: "Set up your company in 2 minutes for commercial HVAC, electrical, or plumbing across 11 Texas cities — DFW, Austin, Houston & San Antonio.",
+    body: "Set up your company in 2 minutes for commercial HVAC, electrical, or plumbing across 13 Texas cities — DFW, Austin, Houston, San Antonio & El Paso.",
   },
   {
     title: "We verify city permits & GCs daily",
@@ -74,7 +74,7 @@ const FREE_RADAR_FEATURES = [
 
 const PLAN_FEATURES = [
   "All 3 trades included (Commercial HVAC, Electrical & Plumbing)",
-  "All 11 Texas cities + early TDLR pre-permit filings (DFW, Austin, Houston & San Antonio)",
+  "All 13 Texas cities + early TDLR pre-permit filings (DFW, Austin, Houston, San Antonio & El Paso)",
   "Verified GC & design firm office phones, bid-desk emails & subcontractor portals",
   "7:00 AM daily 5-call digest, pre-built call openers & follow-up reminders",
   "Unlimited estimators & seats on one company account",
@@ -83,7 +83,7 @@ const PLAN_FEATURES = [
 const faq = () => [
   {
     q: "Where does the data come from?",
-    a: "We use public building permit records (from municipal building-permit portals and open-data feeds across our 11 Texas cities — DFW, Austin, Houston, and San Antonio) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
+    a: "We use public building permit records (from municipal building-permit portals and open-data feeds across our 13 Texas cities — DFW, Austin, Houston, San Antonio, and El Paso) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
   },
   {
     q: "Is this allowed?",
@@ -95,7 +95,7 @@ const faq = () => [
   },
   {
     q: "Which trades and areas do you cover?",
-    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 11 Texas cities. Dallas, Fort Worth, and Austin publish separate trade permits, so we can flag open scopes with high confidence. Plano, Frisco, McKinney, Allen, Arlington, and Richardson surface commercial building permits and early TDLR registrations. Houston and San Antonio are covered by TDLR early-registration signals — their city permit feeds don't have enough commercial record-level data yet.",
+    a: "Commercial HVAC, electrical, and plumbing jobs for projects of $100K+ or 2,500+ sq ft across 13 Texas cities. Dallas, Fort Worth, and Austin publish separate trade permits, so we can flag open scopes with high confidence. Plano, Frisco, McKinney, Allen, Arlington, Richardson, and Irving surface commercial building permits and early TDLR registrations. Houston, San Antonio, and El Paso are covered by TDLR early-registration signals that catch projects before the city permit is even filed.",
   },
   {
     q: "Do I need a credit card for the trial?",
@@ -302,9 +302,9 @@ export default async function HomePage() {
             Catch DFW commercial jobs early—before the bid boards get crowded
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-            We monitor early TDLR filings and city permits across 11 Texas cities — DFW, Austin, Houston & San Antonio
-            — strip out dead records, and send your top 5 GC calls—with verified office phones, bid-desk emails, and
-            subcontractor portals—every morning at 7:00 AM.
+            We monitor early TDLR filings and city permits across 13 Texas cities — DFW, Austin, Houston, San Antonio
+            & El Paso — strip out dead records, and send your top 5 GC calls—with verified office phones, bid-desk
+            emails, and subcontractor portals—every morning at 7:00 AM.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <TrialCta label="Start free 14-day trial" />
