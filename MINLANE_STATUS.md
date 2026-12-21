@@ -15,8 +15,8 @@
 | `0027_stripe_billing_and_bid_value.sql` | `tenants.stripe_customer_id` / `stripe_subscription_id`, `municipal_sync_tenant_billing*` RPCs, and `tenant_project_status.bid_value_usd` ROI column/RPC | Applied in Neon (verified Dec 19, 2026) |
 | `0028_austin_coverage_area.sql` | Add Austin, TX to `coverage_areas` with `verifies_trade_permits=TRUE` | Applied in Neon (verified Dec 20, 2026) |
 | `0029_houston_sa_coverage_areas.sql` | Add Houston + San Antonio to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | Applied in Neon (verified Dec 20, 2026) |
-| `0030_el_paso_irving_coverage_areas.sql` | Add El Paso + Irving to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | **Needs to be applied in Neon** |
-| `0031_san_antonio_full_trade_verification.sql` | Flip San Antonio `verifies_trade_permits` FALSE→TRUE (new `ckan_permits` connector gives separate MEP permits) | **Needs to be applied in Neon** |
+| `0030_el_paso_irving_coverage_areas.sql` | Add El Paso + Irving to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | Applied in Neon (verified Dec 20, 2026) |
+| `0031_san_antonio_full_trade_verification.sql` | Flip San Antonio `verifies_trade_permits` FALSE→TRUE (new `ckan_permits` connector gives separate MEP permits) | Applied in Neon (verified Dec 20, 2026) |
 
 ---
 
