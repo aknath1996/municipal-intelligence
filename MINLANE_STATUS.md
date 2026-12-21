@@ -42,6 +42,8 @@
 * `INGEST_DATABASE_URL` — Synced
 * `GOOGLE_PLACES_API_KEY` — Synced
 * `HUNTER_API_KEY` — Synced
+* `RESEND_API_KEY` — Synced (verified live Dec 20, 2026)
+* `DIGEST_FROM_EMAIL` — Synced (`MinLane <hello@minlane.com>`)
 
 ---
 
