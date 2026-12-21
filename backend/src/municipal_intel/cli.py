@@ -623,17 +623,19 @@ def enrich_contractors(
 @app.command("send-digest")
 def send_digest(
     dry_run: bool = typer.Option(False, help="Render and print digest summary without sending emails"),
-    max_call: int = typer.Option(5, help="Max Call-today leads per email"),
-    max_early: int = typer.Option(3, help="Max Early-TDLR leads per email"),
+    force: bool = typer.Option(False, help="Send even on weekends (Saturday/Sunday CT)"),
+    max_call: int = typer.Option(5, help="Max total daily leads per email (matches Today's 5-job goal)"),
+    max_early: int = typer.Option(2, help="Max Early-TDLR leads included in the 5-job daily digest"),
     database_url: str | None = _DB_OPTION,
 ) -> None:
     """
-    Send the 7:00 AM Daily Digest email (matching Today) to every active or
-    trialing tenant member via Resend. Deduplicates by (tenant, email, DFW date).
+    Send the Mon-Fri 7:00 AM Daily Digest email (matching Today 1-for-1) to every
+    active or trialing tenant member via Resend. Deduplicates by (tenant, email, CT date).
     """
     import os
     from zoneinfo import ZoneInfo
     from sqlalchemy import text as sa_text
+    from municipal_intel.adapters.notifications.daily_digest import clean_digest_title
 
     load_dotenv(BACKEND_ROOT / ".env")
     api_key = os.getenv("RESEND_API_KEY", "").strip()
@@ -644,6 +646,9 @@ def send_digest(
 
     engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
     today_dfw = datetime.now(ZoneInfo("America/Chicago")).date()
+    if not force and not dry_run and today_dfw.weekday() >= 5:
+        typer.echo(f"Today ({today_dfw}) is a weekend CT — skipping weekday Daily Digest (pass --force to override).")
+        return
     sent_count = 0
     skipped_already = 0
     skipped_empty = 0
@@ -667,13 +672,13 @@ def send_digest(
                     "contact_email, estimator_name, bid_portal_url, record_url "
                     "FROM municipal_tenant_digest_leads(:tid, :mc, :me)"
                 ),
-                {"tid": str(tid), "mc": max_call, "me": max_early},
+                {"tid": str(tid), "mc": max_call * 3, "me": max_early * 3},
             ).all()
-            leads = [
+            raw_leads = [
                 DigestLead(
                     bucket=r[0],
                     project_id=r[1],
-                    title=r[2] or r[3],
+                    title=clean_digest_title(r[2], r[3]),
                     address=r[3],
                     jurisdiction=r[4],
                     value_usd=r[5],
@@ -689,7 +694,15 @@ def send_digest(
                     record_url=r[15],
                 )
                 for r in rows
+                if (r[9] or "").strip()  # Require a named company, matching Today
             ]
+            # Cap combined digest to max_call (5) leads: up to max_early (2) early + remaining direct calls.
+            early_picked = [l for l in raw_leads if l.bucket == "early"][:max_early]
+            seen_ids = {l.project_id for l in early_picked}
+            call_picked = [l for l in raw_leads if l.bucket == "call" and l.project_id not in seen_ids][
+                : max(0, max_call - len(early_picked))
+            ]
+            leads = early_picked + call_picked
             if not leads:
                 skipped_empty += len(members)
                 continue

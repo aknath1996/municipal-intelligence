@@ -48,7 +48,7 @@ def test_render_digest_email_puts_early_bid_window_first_and_renders_bid_desk_co
         ),
     ]
     subject, html_body, text_body = render_digest_email("Acme Mechanical", leads, date(2026, 12, 9))
-    assert "1 early bid window + 1 DFW call" in subject
+    assert "1 early bid window + 1 Texas call" in subject
     assert html_body.index("Early Bid Window (Pre-Permit TDLR)") < html_body.index("Call today (Active Permits)")
     assert text_body.index("1. EARLY BID WINDOW (PRE-PERMIT TDLR)") < text_body.index("2. CALL TODAY (ACTIVE PERMITS)")
     assert "Retail &lt;Finish Out&gt;" in html_body
@@ -89,7 +89,7 @@ def test_render_trial_ended_and_monday_radar_emails():
         date(2026, 12, 14),
         stripe_unlock_base_url="https://buy.stripe.com/test_19unlock",
     )
-    assert "DFW Weekly Radar" in r_subj
+    assert "Texas Weekly Radar" in r_subj
     assert "Unlock This GC Contact ($19)" in r_html
     assert "client_reference_id=" in r_html
     assert "https://minlane.com/unsubscribe?email=estimator%40acmehvac.com" in r_html

@@ -50,6 +50,29 @@ class DigestLead:
     bid_portal_url: Optional[str] = None
 
 
+_DALLAS_LOC_SCOPE_RE = re.compile(r"^Location\s+Address\s*:.*?\bScope\s+of\s+Work\s*:\s*", re.IGNORECASE)
+_DALLAS_EMPTY_LOC_RE = re.compile(r"^Location\s+Address\s*:\s*$", re.IGNORECASE)
+_DALLAS_ROUTING_RE = re.compile(
+    r"^(?:[^\w(]+|in\s+person\b|q\s*-?\s*team(?:\s+(?:meeting|inhouse|in\s*house|project|review|qr|migrated))?\b|"
+    r"meeting\b|tbd\b|(?:zo|bc|bu|mcr|dsst)\b|expedited?\b|standard\s+review\b|project\s+name\b)+\s*",
+    re.IGNORECASE,
+)
+
+
+def clean_digest_title(raw: Optional[str], fallback: str) -> str:
+    """Strip DallasNow routing prefixes & Location Address boilerplate so email matches Today."""
+    text = " ".join((raw or "").split()).strip()
+    for _ in range(4):
+        prev = text
+        text = _DALLAS_ROUTING_RE.sub("", text).strip()
+        text = _DALLAS_LOC_SCOPE_RE.sub("", text).strip()
+        if text == prev:
+            break
+    if not text or _DALLAS_EMPTY_LOC_RE.match(text) or len(text) < 4:
+        return fallback
+    return text[0].upper() + text[1:]
+
+
 def _format_size(value_usd: Optional[float], area_sqft: Optional[float]) -> str:
     if value_usd is not None and value_usd > 0:
         if value_usd >= 1_000_000:
@@ -85,12 +108,12 @@ def render_digest_email(
     if early and calls:
         subject = (
             f"MinLane Today: {len(early)} early bid window{'s' if len(early) != 1 else ''} + "
-            f"{len(calls)} DFW call{'s' if len(calls) != 1 else ''} ({date_str})"
+            f"{len(calls)} Texas call{'s' if len(calls) != 1 else ''} ({date_str})"
         )
     elif early:
-        subject = f"MinLane Today: {len(early)} early bid window{'s' if len(early) != 1 else ''} in DFW ({date_str})"
+        subject = f"MinLane Today: {len(early)} early bid window{'s' if len(early) != 1 else ''} in Texas ({date_str})"
     else:
-        subject = f"MinLane Today: {len(calls)} DFW commercial job{'s' if len(calls) != 1 else ''} to call ({date_str})"
+        subject = f"MinLane Today: {len(calls)} Texas commercial job{'s' if len(calls) != 1 else ''} to call ({date_str})"
 
     def _render_item_html(item: DigestLead) -> str:
         size = _format_size(item.value_usd, item.area_sqft)
@@ -262,7 +285,7 @@ def render_monday_radar_email(
     from urllib.parse import quote
 
     date_str = today_dfw.strftime("%b %d")
-    subject = f"DFW Weekly Radar: Top {len(leads)} commercial builds ({date_str})"
+    subject = f"Texas Weekly Radar: Top {len(leads)} commercial builds ({date_str})"
     user_key = re.sub(r"[^a-zA-Z0-9_-]+", "_", recipient_email.strip().lower()).strip("_")[:48] or "radar"
     unsub_url = unsubscribe_url_for(recipient_email)
 
@@ -322,7 +345,7 @@ def render_monday_radar_email(
         '</p></div>'
     )
     text_body = (
-        f"DFW Weekly Radar — {today_dfw.strftime('%A, %b %d, %Y')}\n\n"
+        f"Texas Weekly Radar — {today_dfw.strftime('%A, %b %d, %Y')}\n\n"
         + "\n".join(items_text)
         + f"\n\nStart a free 7-day trial at {APP_BASE_URL}/sign-up\n"
         + f"Unsubscribe: {unsub_url}\n"
