@@ -95,9 +95,18 @@ export function TodayWorkspace() {
   const worked = [saved, active, closed, dismissed].flatMap((q) => q.data?.projects ?? []);
   const done = Math.min(workedToday(worked, now), DAILY_CALL_GOAL);
   const callSlots = Math.max(0, DAILY_CALL_GOAL - done);
-  const calls = (call.data?.projects ?? []).filter(hasNamedCompany).slice(0, callSlots);
+  const directCalls = (call.data?.projects ?? []).filter(hasNamedCompany);
+  const earlyLeads = (research.data?.projects ?? []).filter(hasNamedCompany);
+  const seenIds = new Set<string>();
+  const newCalls: LeadProject[] = [];
+  // Mix top early-bid TDLR leads (up to 2) + top direct city-permit calls into one prioritized queue capped at callSlots.
+  for (const lead of [...earlyLeads.slice(0, Math.min(2, callSlots)), ...directCalls, ...earlyLeads]) {
+    if (newCalls.length >= callSlots) break;
+    if (seenIds.has(lead.project_id)) continue;
+    seenIds.add(lead.project_id);
+    newCalls.push(lead);
+  }
   const followUps = pickFollowUps([...(saved.data?.projects ?? []), ...(active.data?.projects ?? [])], now);
-  const early = (research.data?.projects ?? []).filter(hasNamedCompany).slice(0, TODAY_RESEARCH_LIMIT);
   const busy = setStatus.isPending || snooze.isPending;
 
   const act = (lead: LeadProject, next: LeadStatus, label: string) =>
@@ -119,7 +128,7 @@ export function TodayWorkspace() {
       { onSuccess: () => setUndo({ label: `Moved to tomorrow: ${lead.title}`, run: () => snooze.mutate({ projectId: lead.project_id, until: null }) }) }
     );
 
-  const totalToday = calls.length + followUps.length + early.length;
+  const totalToday = newCalls.length + followUps.length;
   const dateLabel = now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "America/Chicago" });
 
   return (
@@ -138,11 +147,10 @@ export function TodayWorkspace() {
         </div>
         <p className="mt-2 text-sm text-slate-700">
           {totalToday === 0
-            ? "Nothing waiting right now."
+            ? "All caught up for today."
             : [
-                early.length && `${early.length} early bid window${early.length === 1 ? "" : "s"}`,
-                calls.length && `${calls.length} to call`,
-                followUps.length && `${followUps.length} to follow up`,
+                newCalls.length && `${newCalls.length} new call${newCalls.length === 1 ? "" : "s"} left`,
+                followUps.length && `${followUps.length} follow-up${followUps.length === 1 ? "" : "s"} due`,
               ].filter(Boolean).join(" · ")}
         </p>
       </section>
@@ -197,43 +205,15 @@ export function TodayWorkspace() {
         onSelect={setTab}
         sections={[
           {
-            id: "early",
-            step: 1,
-            title: "Early Bid Window",
-            shortTitle: "Early Bid",
-            subtitle: "Pre-permit Texas registrations — reach the design firm or GC before trade bidding closes.",
-            empty: { text: "No new Early Bid Window projects right now." },
-            items: early.map((lead) => {
-              const direct = hasDirectContact(lead);
-              const projectDetail = lead.scope?.trim() || outreachGuidance(lead, recordAge(lead.signal_date, now)).detail;
-              return (
-                <TodayItem
-                  key={lead.project_id}
-                  lead={lead}
-                  company={account.data}
-                  why={projectDetail}
-                  busy={busy}
-                  actions={[
-                    { label: "Mark contacted", icon: Phone, primary: direct, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                    { label: "Save", icon: Bookmark, primary: !direct, onClick: () => act(lead, "SAVED", "Saved") },
-                    { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                  ]}
-                  onLater={() => later(lead)}
-                />
-              );
-            }),
-          },
-
-          {
             id: "call",
-            step: 2,
-            title: "Call today",
-            subtitle: "Recent building permits still inside the usual window before trade permits are filed.",
+            title: "New calls today",
+            shortTitle: "New calls",
+            subtitle: "Your top pre-permit TDLR registrations and open building permits — each action clears the job from Today.",
             empty:
               callSlots === 0
-                ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in Leads.` }
-                : { text: "No Call first leads right now. New records arrive with each data refresh." },
-            items: calls.map((lead) => {
+                ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or browse more in Leads.` }
+                : { text: "No new callable leads right now. Fresh records arrive with each daily refresh." },
+            items: newCalls.map((lead) => {
               const direct = hasDirectContact(lead);
               const projectDetail = lead.scope?.trim() || outreachGuidance(lead, recordAge(lead.signal_date, now)).detail;
               return (
@@ -244,9 +224,9 @@ export function TodayWorkspace() {
                   why={projectDetail}
                   busy={busy}
                   actions={[
-                    { label: "Mark contacted", icon: Phone, primary: direct, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                    { label: "Save", icon: Bookmark, primary: !direct, onClick: () => act(lead, "SAVED", "Saved") },
-                    { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                    { label: "Mark contacted", icon: Phone, primary: direct, onClick: () => act(lead, "CONTACTED", "Moved to In progress") },
+                    { label: "Save", icon: Bookmark, primary: !direct, onClick: () => act(lead, "SAVED", "Saved to Pipeline") },
+                    { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Archived (Not a fit)") },
                   ]}
                   onLater={() => later(lead)}
                 />
@@ -256,10 +236,9 @@ export function TodayWorkspace() {
 
           {
             id: "followup",
-            step: 3,
-            title: "Follow up",
-            subtitle: "Jobs you're working that changed or haven't moved in a while.",
-            empty: { text: "No follow-ups due. Jobs you mark contacted come back here after 3 days without an update." },
+            title: "Follow ups",
+            subtitle: "Saved or contacted jobs that changed or haven't moved in 3+ days.",
+            empty: { text: "No follow-ups due. Jobs you mark contacted return here after 3 days without an update." },
             items: followUps.map(({ lead, reason }: FollowUp) => (
               <TodayItem
                 key={lead.project_id}
@@ -271,12 +250,12 @@ export function TodayWorkspace() {
                 actions={
                   lead.status === "SAVED"
                     ? [
-                        { label: "Mark contacted", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                        { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                        { label: "Mark contacted", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Moved to In progress") },
+                        { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Archived (Not a fit)") },
                       ]
                     : [
                         { label: "Log follow-up", icon: Phone, primary: true, onClick: () => act(lead, lead.status, "Follow-up logged") },
-                        ...(lead.status === "CONTACTED" ? [{ label: "Bidding", icon: ArrowRight, onClick: () => act(lead, "BIDDING", "Marked Bidding") }] : []),
+                        ...(lead.status === "CONTACTED" ? [{ label: "Bidding", icon: ArrowRight, onClick: () => act(lead, "BIDDING", "Moved to Bidding") }] : []),
                         { label: "Won", icon: Check, onClick: () => act(lead, "WON", "Marked Won") },
                         { label: "Lost", icon: Ban, onClick: () => act(lead, "LOST", "Marked Lost") },
                       ]
@@ -325,11 +304,10 @@ export function TodayWorkspace() {
   );
 }
 
-type SectionId = "call" | "followup" | "early";
+type SectionId = "call" | "followup";
 
 interface TodaySectionConfig {
   id: SectionId;
-  step: number;
   title: string;
   shortTitle?: string;
   subtitle: string;
@@ -338,8 +316,7 @@ interface TodaySectionConfig {
 }
 
 /**
- * One kind of work open at a time (like an inbox's tabs): the first tab with
- * work opens by default; a finished tab offers the next one.
+ * Two clean queues: New calls today (capped 1-for-1 to remaining daily slots) and Follow ups.
  */
 function TodayTabs({
   sections,
@@ -354,7 +331,7 @@ function TodayTabs({
   const next = sections.find((s) => s.id !== current.id && s.items.length > 0);
   return (
     <section aria-label="Today's work" className="space-y-3">
-      <div role="tablist" aria-label="Today's work" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+      <div role="tablist" aria-label="Today's work" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
         {sections.map((s) => {
           const active = s.id === current.id;
           return (
@@ -366,13 +343,10 @@ function TodayTabs({
               aria-selected={active}
               aria-controls={`today-panel-${s.id}`}
               onClick={() => onSelect(s.id)}
-              className={`flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:justify-start sm:px-3 ${
+              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 ${
                 active ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <span className={`hidden h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold sm:flex ${active ? "bg-slate-900 text-white" : "bg-slate-300 text-slate-700"}`}>
-                {s.step}
-              </span>
               <span className="truncate">
                 {s.shortTitle ? (
                   <>
