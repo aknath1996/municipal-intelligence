@@ -18,7 +18,7 @@
 | `0030_el_paso_irving_coverage_areas.sql` | Add El Paso + Irving to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | Applied in Neon (verified Dec 20, 2026) |
 | `0031_san_antonio_full_trade_verification.sql` | Flip San Antonio `verifies_trade_permits` FALSE→TRUE (new `ckan_permits` connector gives separate MEP permits) | Applied in Neon (verified Dec 20, 2026) |
 | `0032_seven_day_trial.sql` | Shorten self-serve trial in `municipal_create_my_company` from 14 days → 7 days | Applied in Neon (verified Dec 20, 2026) |
-| `0033_gc_quote_desk_rfqs.sql` | Add `minlane_rfqs` table for `/rfq` GC Quote Desk (inbound commercial MEP bid requests routed to active paid subscribers) | **Needs to be applied in Neon** |
+| `0033_gc_quote_desk_rfqs.sql` | Add `minlane_rfqs` table for `/rfq` GC Quote Desk (inbound commercial MEP bid requests routed to active paid subscribers) | Applied in Neon (verified Dec 21, 2026) |
 
 ---
 
