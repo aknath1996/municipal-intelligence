@@ -814,7 +814,7 @@ def expire_trials(
 def send_monday_radar(
     dry_run: bool = typer.Option(False, help="Render and print Monday Radar without sending emails"),
     force: bool = typer.Option(False, help="Send even if today is not Monday (CT)"),
-    max_leads: int = typer.Option(5, help="Top DFW projects to include"),
+    max_leads: int = typer.Option(3, help="Top Texas projects to include in Free Monday Radar"),
     database_url: str | None = _DB_OPTION,
 ) -> None:
     """

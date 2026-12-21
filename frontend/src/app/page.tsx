@@ -90,7 +90,7 @@ const COMPARISON_ROWS = [
 ];
 
 const FREE_RADAR_FEATURES = [
-  "Top 5 new Texas commercial builds & TDLR filings every Monday at 7:00 AM",
+  "Top 3 new Texas commercial builds & TDLR filings every Monday at 7:00 AM",
   "Project scope, square footage, city & stated dollar value",
   "General Contractor & design firm contacts blurred (upgrade anytime for full access)",
   "No credit card or password required",
@@ -127,7 +127,7 @@ const faq = () => [
   },
   {
     q: "What happens when the trial ends?",
-    a: `We never charge you without asking. To keep daily 7:00 AM calls and full GC & design firm contacts, subscribe for $${PRICE_MONTHLY_USD}/month—month-to-month with one-click cancellation. If you don't subscribe after ${TRIAL_DAYS} days, your account automatically switches to our Free Monday Radar so you still see 5 top Texas commercial projects every Monday morning.`,
+    a: `We never charge you without asking. To keep daily 7:00 AM calls and full GC & design firm contacts, subscribe for $${PRICE_MONTHLY_USD}/month—month-to-month with one-click cancellation. If you don't subscribe after ${TRIAL_DAYS} days, your account automatically switches to our Free Monday Radar so you still see 3 masked Texas commercial project previews every Monday morning (GC contacts locked until you upgrade).`,
   },
   {
     q: "Can I cancel?",
