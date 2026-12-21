@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Ban, Bookmark, CalendarClock, Check, ChevronDown, Copy, NotebookPen, PartyPopper, Phone, Undo2 } from "lucide-react";
+import { ArrowRight, Ban, Bookmark, CalendarClock, Check, ChevronDown, Copy, MapPin, NotebookPen, PartyPopper, Phone, Undo2 } from "lucide-react";
 import { useAccount, useLeadCounts, useLeads, useSetNote, useSetStatus, useSnooze } from "@/lib/hooks";
 import { callOpener } from "@/lib/next-five";
 import { outreachGuidance, recordAge } from "@/lib/priority";
@@ -440,18 +440,28 @@ function TodayItem({
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <div className="min-w-0 flex-1">
             <h3 className="text-base font-semibold leading-snug text-slate-900">{lead.title}</h3>
-            {lead.stage === "EARLY_TDLR_REGISTRATION" && (
-              <span className="mt-0.5 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
-                Early Bid Window
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                {lead.address ? `${lead.address}, ${lead.jurisdiction}` : lead.jurisdiction}
               </span>
-            )}
+              {lead.stage === "EARLY_TDLR_REGISTRATION" && (
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                  Early Bid Window
+                </span>
+              )}
+            </div>
           </div>
           <p className="shrink-0 text-sm text-slate-500">
-            {[size, lead.jurisdiction.replace(/,\s*TX$/, ""), age !== null && (age === 0 ? "today" : `${age}d old`)].filter(Boolean).join(" · ")}
+            {size && <span className="font-semibold text-slate-900">{size}</span>}
+            {size && age !== null && " · "}
+            {age !== null && (age === 0 ? "today" : `${age}d old`)}
             {status && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-700">{STATUS_LABELS[status]}</span>}
           </p>
         </div>
-        <p className="text-sm text-slate-800">{why}</p>
+        {why.trim().toLowerCase() !== lead.title.trim().toLowerCase() && (
+          <p className="text-sm text-slate-800">{why}</p>
+        )}
         {lead.note && (
           <p className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-xs text-amber-950 ring-1 ring-amber-200/80">
             <NotebookPen aria-hidden className="h-3.5 w-3.5 shrink-0 text-amber-700" />
