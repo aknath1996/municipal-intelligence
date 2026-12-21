@@ -19,7 +19,6 @@ import {
   SIZE_BAND_LABELS,
   SIZE_BANDS,
   SizeBand,
-  STAGE_LABELS,
   STATUS_LABELS,
   TRADE_LABELS,
   TRADES,
@@ -33,6 +32,12 @@ import { LicenseBadge } from "./onboarding";
 import { SubscriptionBar } from "./subscription-bar";
 import { TradePicker } from "./trade-picker";
 import { EmptyState, ErrorState, ListSkeleton } from "./states";
+
+const BID_TIMING_LABELS: Record<LeadStage, string> = {
+  EARLY_TDLR_REGISTRATION: "Early Bid Window (TDLR)",
+  MISSING_TRADE_PERMIT: "Open Trade Scope (No MEP)",
+  NEW_COMMERCIAL_PERMIT: "Building Permit Filed",
+};
 
 const CITY_SEARCH_TOKENS: Record<string, string> = {
   dallas: "Dallas, TX",
@@ -240,7 +245,7 @@ export function LeadsWorkspace() {
 
   return (
     <div className="space-y-5">
-      <SubscriptionBar account={account.data} />
+      {account.data.plan_status !== "ACTIVE" && <SubscriptionBar account={account.data} />}
 
       {counts.data && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -380,13 +385,13 @@ export function LeadsWorkspace() {
         </div>
         <div>
           <label htmlFor="stage" className="mb-1 block text-xs font-medium text-slate-600">
-            Stage
+            Bid timing
           </label>
           <select id="stage" value={stage} onChange={(e) => setStage(e.target.value as LeadStage | "")} className={fieldClass}>
-            <option value="">All stages</option>
+            <option value="">All timings</option>
             {LEAD_STAGES.map((s) => (
               <option key={s} value={s}>
-                {STAGE_LABELS[s]}
+                {BID_TIMING_LABELS[s]}
               </option>
             ))}
           </select>
@@ -396,7 +401,7 @@ export function LeadsWorkspace() {
             Trade
           </label>
           <select id="trade" value={trade} onChange={(e) => setTrade(e.target.value as Trade | "")} className={fieldClass}>
-            <option value="">All my trades</option>
+            <option value="">All trades</option>
             {TRADES.filter((t) => account.data.trades.includes(t)).map((t) => (
               <option key={t} value={t}>
                 {TRADE_LABELS[t]}
@@ -410,7 +415,7 @@ export function LeadsWorkspace() {
               City
             </label>
             <select id="city" value={city} onChange={(e) => setCity(e.target.value)} className={fieldClass}>
-              <option value="">All my cities</option>
+              <option value="">All cities</option>
               {cityOptions.map((c) => (
                 <option key={c.jurisdiction} value={c.jurisdiction}>
                   {c.name}
