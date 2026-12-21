@@ -5,6 +5,7 @@ import { MondayRadarSignup } from "@/components/marketing/monday-radar-signup";
 import { PublicPreviewStrip } from "@/components/marketing/public-preview-strip";
 import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
 import { formatDate } from "@/lib/format";
+import { DFW_TIME_ZONE } from "@/lib/priority";
 import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { getPublicCoverage, getPublicPreview, getPublicStats, PublicCity, PublicStats } from "@/server/public-stats";
 
@@ -185,7 +186,7 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
       <p className="mt-4 text-center text-xs text-slate-500">
         HVAC {stats.hvacJobs.toLocaleString()} · Electrical {stats.electricalJobs.toLocaleString()} · Plumbing{" "}
         {stats.plumbingJobs.toLocaleString()} tracked projects by trade
-        {stats.dataAsOf && ` · Latest import: ${formatDate(stats.dataAsOf)}`}
+        {stats.dataAsOf && ` · Latest import: ${formatDate(stats.dataAsOf, DFW_TIME_ZONE)}`}
       </p>
     </section>
   );

@@ -5,6 +5,14 @@ import { Lock } from "lucide-react";
 import { formatCompactUsd, formatDate } from "@/lib/format";
 import type { PublicPreviewItem } from "@/server/public-stats";
 
+const MASKED_TDLR_SUFFIXES = ["Architects", "Design Group", "Development LP"];
+const MASKED_GC_SUFFIXES = ["Construction LP", "Builders LLC", "General Contractors"];
+
+function maskedEntityLabel(isTdlr: boolean, idx: number): string {
+  const list = isTdlr ? MASKED_TDLR_SUFFIXES : MASKED_GC_SUFFIXES;
+  return `████████ ${list[idx % list.length]}`;
+}
+
 export function PublicPreviewStrip({ initialItems }: { initialItems: PublicPreviewItem[] }) {
   const [items, setItems] = useState<PublicPreviewItem[]>(initialItems);
 
@@ -83,7 +91,7 @@ export function PublicPreviewStrip({ initialItems }: { initialItems: PublicPrevi
                       <div className="flex flex-col items-start gap-1">
                         <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-500 select-none">
                           <Lock aria-hidden className="h-3 w-3 shrink-0 text-slate-400" />
-                          <span className="blur-[2px]">████████ Builders LLC</span>
+                          <span className="blur-[2px]">{maskedEntityLabel(isTdlr, idx)}</span>
                         </span>
                         <a
                           href="#pricing"
