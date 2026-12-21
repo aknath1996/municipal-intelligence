@@ -51,7 +51,7 @@ export function SubscriptionBar({ account }: { account: Account }) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-sm text-emerald-950">
         <span className="inline-flex items-center gap-2 font-medium">
           <ShieldCheck aria-hidden className="h-4 w-4 text-emerald-700" />
-          MinLane Active Plan · ${PRICE_MONTHLY_USD}/mo (Full DFW access &amp; worked-pipeline CSV export)
+          MinLane Active Plan · ${PRICE_MONTHLY_USD}/mo (Full Texas access &amp; worked-pipeline CSV export)
         </span>
         <button
           type="button"
@@ -79,7 +79,7 @@ export function SubscriptionBar({ account }: { account: Account }) {
               : "Free Monday Radar — upgrade for daily 7 AM calls & full GC contacts"}
         </p>
         <p className="text-xs text-primary-800">
-          ${PRICE_MONTHLY_USD}/mo flat for your whole team · All 3 MEP trades · 8 DFW cities · Cancel anytime.
+          ${PRICE_MONTHLY_USD}/mo flat for your whole team · All 3 MEP trades · 13 Texas cities · Cancel anytime.
         </p>
       </div>
       <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">

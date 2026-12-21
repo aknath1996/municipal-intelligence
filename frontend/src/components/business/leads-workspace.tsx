@@ -34,7 +34,7 @@ import { SubscriptionBar } from "./subscription-bar";
 import { TradePicker } from "./trade-picker";
 import { EmptyState, ErrorState, ListSkeleton } from "./states";
 
-const DFW_CITY_TOKENS: Record<string, string> = {
+const CITY_SEARCH_TOKENS: Record<string, string> = {
   dallas: "Dallas, TX",
   "fort worth": "Fort Worth, TX",
   ftworth: "Fort Worth, TX",
@@ -44,6 +44,13 @@ const DFW_CITY_TOKENS: Record<string, string> = {
   allen: "Allen, TX",
   arlington: "Arlington, TX",
   richardson: "Richardson, TX",
+  irving: "Irving, TX",
+  austin: "Austin, TX",
+  "san antonio": "San Antonio, TX",
+  sanantonio: "San Antonio, TX",
+  houston: "Houston, TX",
+  "el paso": "El Paso, TX",
+  elpaso: "El Paso, TX",
 };
 
 function parseSmartLeadQuery(raw: string): {
@@ -57,7 +64,7 @@ function parseSmartLeadQuery(raw: string): {
   if (!text) return { text: "" };
 
   let city: string | undefined;
-  for (const [alias, full] of Object.entries(DFW_CITY_TOKENS)) {
+  for (const [alias, full] of Object.entries(CITY_SEARCH_TOKENS)) {
     const re = new RegExp(`\\b${alias}\\b`, "i");
     if (re.test(text)) {
       city = full;
@@ -643,8 +650,8 @@ export function PreferencesBar({ account }: { account: Account }) {
       <label className="block text-sm">
         <span className="font-medium text-slate-900">How you introduce your company</span>
         <span className="block text-xs text-slate-600">
-          Used word for word in every call opener, e.g. &ldquo;We&rsquo;re a licensed DFW mechanical contractor and have
-          crew availability this month.&rdquo; Only include what&rsquo;s true for your company.
+          Used word for word in every call opener, e.g. &ldquo;We&rsquo;re a licensed commercial mechanical contractor and
+          have crew availability this month.&rdquo; Only include what&rsquo;s true for your company.
         </span>
         <textarea
           value={pickedProfile}

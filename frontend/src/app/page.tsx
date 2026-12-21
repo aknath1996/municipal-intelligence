@@ -149,11 +149,11 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
           </ul>
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm text-slate-700">
             <p>
-              <strong className="text-slate-900">Coverage by signal strength:</strong> Dallas, Fort Worth, and Austin
-              publish separate trade permits — we flag open HVAC, electrical, and plumbing scopes with high confidence.
-              The DFW suburbs (Plano, Frisco, McKinney, Allen, Arlington, Richardson) surface commercial building permits
-              and early TDLR registrations. Houston and San Antonio are covered by TDLR early-registration signals,
-              giving you a pre-permit head start before bid boards see the project.
+              <strong className="text-slate-900">Coverage by signal strength:</strong> Dallas, Fort Worth, Austin, and
+              San Antonio publish separate trade permits — we flag open HVAC, electrical, and plumbing scopes with high
+              confidence. The DFW suburbs (Plano, Frisco, McKinney, Allen, Arlington, Richardson) and Irving surface
+              commercial building permits and early TDLR registrations. Houston and El Paso are covered by TDLR
+              early-registration signals, giving you a pre-permit head start before bid boards see the project.
             </p>
           </div>
         </>
@@ -299,7 +299,7 @@ export default async function HomePage() {
             <Zap aria-hidden className="h-3.5 w-3.5 text-sky-400" /> Texas Commercial HVAC · Electrical · Plumbing
           </p>
           <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight text-white sm:text-5xl">
-            Catch DFW commercial jobs early—before the bid boards get crowded
+            Catch Texas commercial jobs early—before the bid boards get crowded
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
             We monitor early TDLR filings and city permits across 13 Texas cities — DFW, Austin, Houston, San Antonio
@@ -380,7 +380,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Fresh From Our DFW Feed This Week */}
+      {/* Fresh From Our Texas Feed This Week */}
       <PublicPreviewStrip initialItems={preview} />
 
       {/* Pricing */}
@@ -399,13 +399,13 @@ export default async function HomePage() {
             <p className="text-xs font-bold uppercase tracking-wide text-slate-600">
               Forever Free · Email Only
             </p>
-            <h3 className="mt-2 text-xl font-bold text-slate-900">DFW Weekly Radar</h3>
+            <h3 className="mt-2 text-xl font-bold text-slate-900">Texas Weekly Radar</h3>
             <p className="mt-3">
               <span className="text-4xl font-bold tabular-nums text-slate-900">$0</span>
               <span className="text-slate-600"> / month</span>
             </p>
             <p className="mt-1 text-sm text-slate-600">
-              Get a pulse on DFW commercial builds in 30 seconds
+              Get a pulse on Texas commercial builds in 30 seconds
             </p>
             <ul className="mt-6 flex-1 space-y-2.5 text-sm text-slate-700">
               {FREE_RADAR_FEATURES.map((f) => (
@@ -419,7 +419,7 @@ export default async function HomePage() {
             </div>
           </div>
 
-          {/* Right Card: MinLane DFW Whole Company */}
+          {/* Right Card: MinLane Texas Whole Company */}
           <div className="flex flex-col rounded-2xl border-2 border-primary-600 bg-white p-6 shadow-sm sm:p-7">
             <p className="text-xs font-bold uppercase tracking-wide text-primary-700">
               Full Access · All 3 Trades

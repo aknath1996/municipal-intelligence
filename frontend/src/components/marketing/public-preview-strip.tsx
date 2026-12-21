@@ -29,14 +29,14 @@ export function PublicPreviewStrip({ initialItems }: { initialItems: PublicPrevi
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h2 id="fresh-feed-title" className="text-2xl font-bold text-slate-900">
-            Fresh From Our DFW Feed This Week
+            Fresh From Our Texas Feed This Week
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             Real commercial filings pulled from our live database—GC contacts unlocked inside your free trial.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden /> Live DFW feed
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden /> Live Texas feed
         </span>
       </div>
 

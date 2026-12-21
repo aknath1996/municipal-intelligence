@@ -73,7 +73,7 @@ export async function POST(request: Request) {
         : "Value not stated";
 
     const userPrompt = [
-      `Analyze this DFW commercial project lead for a commercial MEP contractor (HVAC, electrical, or plumbing specialist):`,
+      `Analyze this Texas commercial project lead for a commercial MEP contractor (HVAC, electrical, or plumbing specialist):`,
       `Location: ${address}, ${jurisdiction}`,
       `Signal: ${stageLabel}`,
       `Trades needed: ${tradeNames}`,

@@ -56,6 +56,12 @@ export default function DataLimitationsPage() {
               A confirmed denial cannot generate leads. The date in the open-data feed is not proof that the permit was issued.
             </li>
             <li>
+              <strong>Austin and San Antonio:</strong> city open-data feeds with building <em>and</em> separate
+              mechanical, electrical and plumbing permits, but <em>no permit status</em>. We flag a building permit with
+              no matching trade permit, but every building-permit lead here is Verify first — confirm the permit is live
+              with the city before calling.
+            </li>
+            <li>
               <strong>Arlington:</strong> commercial building permits with a status, but no separate HVAC, electrical or
               plumbing permits. Every Arlington lead is Verify first.
             </li>
@@ -63,6 +69,11 @@ export default function DataLimitationsPage() {
               <strong>Plano, Frisco, McKinney, Allen and Richardson:</strong> commercial building permits from the Collin
               Central Appraisal District, with <em>no status and no trade permits</em>. They can appear weeks after the
               city issued the permit. Every lead in these cities is Verify first.
+            </li>
+            <li>
+              <strong>Houston, El Paso and Irving:</strong> we have no usable city permit feed for these cities yet, so
+              leads here come only from Texas project registrations (TDLR) — an early planning signal, before any city
+              permit. We can&rsquo;t tell you whether a trade permit has been filed in these cities.
             </li>
             <li>
               <strong>Texas project registrations (TDLR):</strong> a status, project name, scope, owner and design firm,
