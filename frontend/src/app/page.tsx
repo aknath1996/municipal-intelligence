@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, Building2, CheckCircle2, Clock, ExternalLink, FileSearch, Mail, MapPin, MapPinned, Phone, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Building2, CheckCircle2, Clock, ExternalLink, FileSearch, Mail, MapPin, MapPinned, Minus, Phone, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { MondayRadarSignup } from "@/components/marketing/monday-radar-signup";
 import { PublicPreviewStrip } from "@/components/marketing/public-preview-strip";
@@ -50,18 +50,42 @@ const BENEFITS = [
   },
 ];
 
-const WHY_SWITCH = [
+const COMPARISON_ROWS = [
   {
-    title: "No Annual Lock-In or Reveal Caps",
-    body: "Bid boards lock you into $2,400+/year contracts, and contact feeds cap you at 100 reveals or charge per seat. MinLane is $79/month flat for your whole team—cancel in one click.",
+    feature: "Project Focus",
+    minlane: "100% Commercial ($100K+) — HVAC, Electrical & Plumbing only",
+    cheap: "85%+ Residential — floods your inbox with pools, roofs, and fences",
+    enterprise: "Everything — bloated national feeds full of heavy civil and out-of-scope RFPs",
   },
   {
-    title: "Commercial Signal — Not 500-Permit Dumps",
-    body: "Generic daily permit emails blast 400–500 raw residential pool, fence, and roof rows into your inbox. We filter strictly to $100K+ commercial jobs, strip out void/closed permits, and check missing trade permits.",
+    feature: "When You Catch the Job",
+    minlane: "Pre-Permit (TDLR Filings) — weeks before trade bids open",
+    cheap: "Post-Permit — often after the GC already locked in their subs",
+    enterprise: "Crowded Bid Window — blasted to dozens of competing subs at once",
   },
   {
-    title: "Early Finish-Outs, 15-Minute Routine",
-    body: "Catch private commercial finish-outs ($100K–$3M) at the TDLR registration stage before bid boards get crowded, and clear your top 5 GC calls over coffee before 8:00 AM.",
+    feature: "GC Contact Info",
+    minlane: "Verified GC Phones, Bid-Desk Emails & Sub Portals (where published)",
+    cheap: "Raw Public Row Only — often blank contractor fields; you skip-trace",
+    enterprise: "Gated or Capped — extra fees for contact reveals or seat add-ons",
+  },
+  {
+    feature: "Dead & Closed Jobs",
+    minlane: "Stripped Out Automatically — removes void, denied, expired & permitted trades",
+    cheap: "Unfiltered Dump — sends raw city rows regardless of status",
+    enterprise: "Manual Filtering — requires hours of sifting through stale listings",
+  },
+  {
+    feature: "Daily Workflow",
+    minlane: "5-Call Today Queue + 7 AM Digest — finish outreach in 15 mins",
+    cheap: "300–500 Row Spreadsheet — you figure out who to call and what to say",
+    enterprise: "Complex Software — built for full-time bid coordinators, not busy owners",
+  },
+  {
+    feature: "Pricing & Seats",
+    minlane: `$${PRICE_MONTHLY_USD}/mo Flat — unlimited company seats, cancel in 1 click`,
+    cheap: "$20–$49/mo — cheap, but wastes hours of estimator labor",
+    enterprise: "$2,400–$6,000+/yr — strict annual lock-in + per-seat charges",
   },
 ];
 
@@ -365,18 +389,75 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Why Switch */}
+      {/* Why Switch — Goldilocks Comparison Table */}
       <section aria-labelledby="why-switch" className="pt-8">
-        <h2 id="why-switch" className="mb-4 text-2xl font-bold text-slate-900">
-          Why commercial contractors switch to MinLane
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {WHY_SWITCH.map(({ title, body }) => (
-            <div key={title} className="rounded-xl border border-slate-200 bg-white p-5">
-              <h3 className="font-semibold text-slate-900">{title}</h3>
-              <p className="mt-1.5 text-sm text-slate-700">{body}</p>
-            </div>
-          ))}
+        <div className="mb-6 max-w-3xl">
+          <h2 id="why-switch" className="text-2xl font-bold text-slate-900 sm:text-3xl">
+            Why Texas Commercial Estimators Switch to MinLane
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
+            Cheap permit lists dump 400 residential roofs into your inbox with no phone numbers. Enterprise bid boards
+            lock you into $2,400+/year contracts for crowded public RFPs. MinLane gives your estimating team 5 verified
+            commercial GC calls every morning at 7:00 AM.
+          </p>
+        </div>
+
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/80">
+                <th className="w-[18%] px-4 py-4 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  What Matters
+                </th>
+                <th className="w-[30%] border-x border-primary-200 bg-primary-50/70 px-4 py-4">
+                  <span className="mb-1 inline-block rounded-full bg-primary-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                    Best for Commercial Subs
+                  </span>
+                  <div className="text-sm font-bold text-slate-950">MinLane (${PRICE_MONTHLY_USD}/mo)</div>
+                </th>
+                <th className="w-[26%] px-4 py-4 text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Cheap Permit Lists
+                  <span className="mt-0.5 block font-normal normal-case text-slate-500">$20–$49/mo scrapers</span>
+                </th>
+                <th className="w-[26%] px-4 py-4 text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Enterprise Bid Boards
+                  <span className="mt-0.5 block font-normal normal-case text-slate-500">$2,400–$6,000+/yr contracts</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {COMPARISON_ROWS.map((row) => (
+                <tr key={row.feature} className="align-top">
+                  <th scope="row" className="px-4 py-3.5 text-xs font-semibold text-slate-900 sm:text-sm">
+                    {row.feature}
+                  </th>
+                  <td className="border-x border-primary-200/80 bg-primary-50/40 px-4 py-3.5 text-xs leading-relaxed text-slate-900 sm:text-sm">
+                    <span className="flex items-start gap-2">
+                      <CheckCircle2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <span className="font-medium">{row.minlane}</span>
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    <span className="flex items-start gap-2">
+                      <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                      <span>{row.cheap}</span>
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    <span className="flex items-start gap-2">
+                      <Minus aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                      <span>{row.enterprise}</span>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-5 flex flex-col items-center gap-2 text-center">
+          <TrialCta label={`Start Free ${TRIAL_DAYS}-Day Trial (No Credit Card)`} />
+          <p className="text-xs text-slate-500">See 5 real Texas commercial projects for your trade in 2 minutes.</p>
         </div>
       </section>
 
