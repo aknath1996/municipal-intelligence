@@ -215,16 +215,16 @@ def render_trial_ended_email(
     *,
     recipient_email: Optional[str] = None,
 ) -> tuple[str, str, str]:
-    """Automated transition email when a 14-day trial moves to Free Monday Radar."""
+    """Automated transition email when a 7-day trial moves to Free Monday Radar."""
     unsub_url = unsubscribe_url_for(recipient_email)
-    subject = "Your 14-day MinLane trial ended — you're now on Free Monday Radar"
+    subject = "Your 7-day MinLane trial ended — you're now on Free Monday Radar"
     html_body = (
         '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
         '<div style="font-size:12px;font-weight:600;color:#1d4ed8;text-transform:uppercase;letter-spacing:.04em;">MinLane · Account Update</div>'
-        '<h1 style="font-size:20px;margin:8px 0 10px;">Your 14-day trial ended — you\'re now on Free Monday Radar</h1>'
+        '<h1 style="font-size:20px;margin:8px 0 10px;">Your 7-day trial ended — you\'re now on Free Monday Radar</h1>'
         f'<p style="font-size:14px;color:#334155;line-height:1.5;">Hi {html.escape(tenant_name)},</p>'
         '<p style="font-size:14px;color:#334155;line-height:1.5;">'
-        'Your 14-day trial ended—you\'re now on our <strong>Free Monday Radar</strong>. '
+        'Your 7-day trial ended—you\'re now on our <strong>Free Monday Radar</strong>. '
         'We never charge you without asking, and you\'ll still receive the top 5 DFW commercial projects every Monday at 7:00 AM.'
         '</p>'
         '<p style="font-size:14px;color:#334155;line-height:1.5;">'
@@ -239,7 +239,7 @@ def render_trial_ended_email(
     )
     text_body = (
         f"Hi {tenant_name},\n\n"
-        "Your 14-day trial ended—you're now on our Free Monday Radar. "
+        "Your 7-day trial ended—you're now on our Free Monday Radar. "
         "Upgrade anytime for $79/mo to keep daily 7:00 AM alerts and full GC & design firm contacts.\n\n"
         f"Upgrade: {APP_BASE_URL}/settings\n"
         f"Unsubscribe: {unsub_url}\n"
@@ -271,7 +271,7 @@ def render_monday_radar_email(
             sep = "&" if "?" in stripe_unlock_base_url else "?"
             ref = quote(f"{user_key}_{project_id}", safe="")
             return f"{stripe_unlock_base_url}{sep}client_reference_id={ref}", "Unlock This GC Contact ($19)"
-        return f"{APP_BASE_URL}/sign-up", "Unlock in 14-Day Free Trial"
+        return f"{APP_BASE_URL}/sign-up", "Unlock in 7-Day Free Trial"
 
     items_html: list[str] = []
     items_text: list[str] = []
@@ -302,9 +302,9 @@ def render_monday_radar_email(
         )
 
     intro_copy = (
-        "Unlock any single GC contact for $19, or start a free 14-day trial for daily 7:00 AM calls and full GC contacts ($79/mo after trial)."
+        "Unlock any single GC contact for $19, or start a free 7-day trial for daily 7:00 AM calls and full GC contacts ($79/mo after trial)."
         if stripe_unlock_base_url
-        else "Start a free 14-day trial (no card required) to see full GC office phones, websites, and bid portals every morning at 7:00 AM."
+        else "Start a free 7-day trial (no card required) to see full GC office phones, websites, and bid portals every morning at 7:00 AM."
     )
     html_body = (
         '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
@@ -313,7 +313,7 @@ def render_monday_radar_email(
         f'<p style="font-size:13px;color:#475569;margin:0 0 16px;">{html.escape(intro_copy)}</p>'
         f'<ul style="padding:0;margin:0;">{"".join(items_html)}</ul>'
         '<div style="margin:22px 0;">'
-        f'<a href="{APP_BASE_URL}/sign-up" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Start Free 14-Day Trial ($79/mo after)</a>'
+        f'<a href="{APP_BASE_URL}/sign-up" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Start Free 7-Day Trial ($79/mo after)</a>'
         '</div>'
         '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
         'Leads are compiled from public DFW municipal permit records and Texas TDLR registrations. Verify independently before bidding. '
@@ -324,7 +324,7 @@ def render_monday_radar_email(
     text_body = (
         f"DFW Weekly Radar — {today_dfw.strftime('%A, %b %d, %Y')}\n\n"
         + "\n".join(items_text)
-        + f"\n\nStart a free 14-day trial at {APP_BASE_URL}/sign-up\n"
+        + f"\n\nStart a free 7-day trial at {APP_BASE_URL}/sign-up\n"
         + f"Unsubscribe: {unsub_url}\n"
     )
     return subject, html_body, text_body

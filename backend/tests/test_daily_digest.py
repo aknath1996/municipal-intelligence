@@ -98,5 +98,5 @@ def test_render_trial_ended_and_monday_radar_emails():
 
     # When Stripe link is not configured, fall back to free trial sign-up instead of a broken $19 button.
     _, no_stripe_html, _ = render_monday_radar_email("estimator@acmehvac.com", radar_leads, date(2026, 12, 14))
-    assert "Unlock in 14-Day Free Trial" in no_stripe_html
+    assert "Unlock in 7-Day Free Trial" in no_stripe_html
     assert "$19" not in no_stripe_html

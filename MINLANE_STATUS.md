@@ -17,6 +17,7 @@
 | `0029_houston_sa_coverage_areas.sql` | Add Houston + San Antonio to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | Applied in Neon (verified Dec 20, 2026) |
 | `0030_el_paso_irving_coverage_areas.sql` | Add El Paso + Irving to `coverage_areas` (TDLR-only, `verifies_trade_permits=FALSE`) | Applied in Neon (verified Dec 20, 2026) |
 | `0031_san_antonio_full_trade_verification.sql` | Flip San Antonio `verifies_trade_permits` FALSE→TRUE (new `ckan_permits` connector gives separate MEP permits) | Applied in Neon (verified Dec 20, 2026) |
+| `0032_seven_day_trial.sql` | Shorten self-serve trial in `municipal_create_my_company` from 14 days → 7 days | **Needs to be applied in Neon** |
 
 ---
 

@@ -331,7 +331,7 @@ export default async function HomePage() {
             emails, and subcontractor portals—every morning at 7:00 AM.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <TrialCta label="Start free 14-day trial" />
+            <TrialCta label={`Start free ${TRIAL_DAYS}-day trial`} />
             <a
               href="#free-radar"
               className="rounded-lg border border-slate-700 bg-slate-900/80 px-5 py-3 text-sm font-medium text-slate-200 hover:bg-slate-800"
@@ -524,7 +524,7 @@ export default async function HomePage() {
               ))}
             </ul>
             <div className="mt-6 flex flex-col items-center gap-3">
-              <TrialCta label="Start Free 14-Day Trial" className="w-full" />
+              <TrialCta label={`Start Free ${TRIAL_DAYS}-Day Trial`} className="w-full" />
             </div>
             <p className="mt-4 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
               One won commercial finish-out pays for years of MinLane.
@@ -566,7 +566,7 @@ export default async function HomePage() {
             : `Explore tracked Texas commercial projects free for ${TRIAL_DAYS} days—or start with our free Monday digest.`}
         </p>
         <div className="mt-6 flex justify-center">
-          <TrialCta tone="light" label="Start Free 14-Day Trial" />
+          <TrialCta tone="light" label={`Start Free ${TRIAL_DAYS}-Day Trial`} />
         </div>
         <p className="mt-3 text-sm text-primary-100">No credit card · No annual contract · Set up in 2 minutes</p>
       </section>

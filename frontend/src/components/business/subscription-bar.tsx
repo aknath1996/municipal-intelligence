@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CreditCard, ShieldCheck, Sparkles } from "lucide-react";
-import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD } from "@/lib/legal";
+import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { Account } from "@/lib/validators";
 
 export function SubscriptionBar({ account }: { account: Account }) {
@@ -73,7 +73,7 @@ export function SubscriptionBar({ account }: { account: Account }) {
         <p className="inline-flex items-center gap-1.5 font-semibold">
           <Sparkles aria-hidden className="h-4 w-4 text-primary-700" />
           {daysLeft !== null
-            ? `Free 14-day trial · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
+            ? `Free ${TRIAL_DAYS}-day trial · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`
             : account.plan_status === "PAST_DUE"
               ? "Subscription past due — update payment method"
               : "Free Monday Radar — upgrade for daily 7 AM calls & full GC contacts"}
