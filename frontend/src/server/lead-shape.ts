@@ -114,6 +114,7 @@ const DALLAS_TITLE_MAX = 100;
 export function cleanDallasDescription(raw: string | null): string | null {
   if (!raw) return null;
   let text = DALLAS_NOTES.reduce((s, re) => s.replace(re, " "), raw).replace(/\s+/g, " ").trim();
+  text = text.replace(/^Location\s+Address\s*:.*?\bScope\s+of\s+Work\s*:\s*/i, "");
   for (let previous = ""; previous !== text; ) {
     previous = text;
     text = text.replace(DALLAS_ROUTING_PREFIX, "");
