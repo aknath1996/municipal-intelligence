@@ -66,7 +66,7 @@ const COMPARISON_ROWS = [
   },
   {
     feature: "GC Contact Info",
-    minlane: "Verified GC Phones, Bid-Desk Emails & Sub Portals (where published)",
+    minlane: "Cross-Checked GC Phones, Bid-Desk Emails & Sub Portals (where published)",
     cheap: "Raw Public Row Only — often blank contractor fields; you skip-trace",
     enterprise: "Gated or Capped — extra fees for contact reveals or seat add-ons",
   },
@@ -100,7 +100,7 @@ const FREE_RADAR_FEATURES = [
 const PLAN_FEATURES = [
   "All 3 trades included (Commercial HVAC, Electrical & Plumbing)",
   "All 13 Texas cities + early TDLR pre-permit filings (DFW, Austin, Houston, San Antonio & El Paso)",
-  "Verified GC & design firm office phones, bid-desk emails & subcontractor portals",
+  "Publicly listed GC & design firm office phones, bid-desk emails & subcontractor portals",
   "Eligible to receive exclusive inbound GC MEP bid requests via our GC Quote Desk (/rfq)",
   "7:00 AM daily 5-call digest, pre-built call openers & follow-up reminders",
   "Unlimited estimators & seats on one company account",
@@ -236,7 +236,7 @@ function SampleHeroLeadCard() {
         <section aria-label="Enriched Contact Path" className="py-4 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <p className="font-semibold text-slate-900">Contact Path</p>
-            <span className="text-xs font-medium text-emerald-700">Verified business contact</span>
+            <span className="text-xs font-medium text-emerald-700">Public business listing</span>
           </div>
           <dl className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
             <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
@@ -260,7 +260,7 @@ function SampleHeroLeadCard() {
               <div className="min-w-0">
                 <dt className="text-[11px] uppercase tracking-wide text-slate-500">Bid Desk Email</dt>
                 <dd className="truncate font-semibold text-primary-700">
-                  bids@lonestarretailbuilders.com <span className="font-normal text-slate-500">(Company Website)</span>
+                  bids@lonestarretailbuilders.example <span className="font-normal text-slate-500">(Company Website)</span>
                 </dd>
               </div>
             </div>
@@ -293,6 +293,9 @@ function SampleHeroLeadCard() {
             8,200 sq ft restaurant finish-out in Uptown Dallas. Could you point me to whoever handles HVAC and plumbing
             quotes and let me know when you expect to take numbers?&rdquo;
           </blockquote>
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            Users are solely responsible for complying with applicable telemarketing (TCPA), Do-Not-Call, and CAN-SPAM rules before contacting any listed business.
+          </p>
         </section>
       </div>
     </article>
@@ -329,7 +332,7 @@ export default async function HomePage() {
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
             We monitor early TDLR filings and city permits across 13 Texas cities — DFW, Austin, Houston, San Antonio
-            & El Paso — strip out dead records, and send your top 5 GC calls—with verified office phones, bid-desk
+            & El Paso — filter out closed records, and send your top 5 GC calls—with publicly listed office phones, bid-desk
             emails, and subcontractor portals—every morning at 7:00 AM.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -399,8 +402,7 @@ export default async function HomePage() {
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
             Cheap permit lists dump 400 residential roofs into your inbox with no phone numbers. Enterprise bid boards
-            lock you into $2,400+/year contracts for crowded public RFPs. MinLane gives your estimating team 5 verified
-            commercial GC calls every morning at 7:00 AM.
+            lock you into $2,400+/year contracts for crowded public RFPs. MinLane gives your estimating team 5 commercial GC calls with publicly listed contacts every morning at 7:00 AM.
           </p>
         </div>
 
