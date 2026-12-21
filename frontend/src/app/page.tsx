@@ -101,6 +101,7 @@ const PLAN_FEATURES = [
   "All 3 trades included (Commercial HVAC, Electrical & Plumbing)",
   "All 13 Texas cities + early TDLR pre-permit filings (DFW, Austin, Houston, San Antonio & El Paso)",
   "Verified GC & design firm office phones, bid-desk emails & subcontractor portals",
+  "Eligible to receive exclusive inbound GC MEP bid requests via our GC Quote Desk (/rfq)",
   "7:00 AM daily 5-call digest, pre-built call openers & follow-up reminders",
   "Unlimited estimators & seats on one company account",
 ];

@@ -67,9 +67,9 @@ def test_render_digest_email_puts_early_bid_window_first_and_renders_bid_desk_co
 def test_render_trial_ended_and_monday_radar_emails():
     subj, html_body, text_body = render_trial_ended_email("Acme HVAC", recipient_email="boss@acmehvac.com")
     assert "Free Monday Radar" in subj
-    assert "$79/mo" in html_body
+    assert "$119/mo" in html_body
     assert "https://minlane.com/unsubscribe?email=boss%40acmehvac.com" in html_body
-    assert "$79/mo" in text_body
+    assert "$119/mo" in text_body
 
     radar_leads = [
         RadarLead(

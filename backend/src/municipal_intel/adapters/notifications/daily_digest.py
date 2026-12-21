@@ -252,10 +252,10 @@ def render_trial_ended_email(
         '<em>(project summaries only — GC &amp; design firm contacts are locked until you upgrade)</em>.'
         '</p>'
         '<p style="font-size:14px;color:#334155;line-height:1.5;">'
-        'Upgrade anytime for <strong>$79/mo</strong> (month-to-month, cancel in 1 click) to keep daily 7:00 AM alerts and full GC &amp; design firm contacts.'
+        'Upgrade anytime for <strong>$119/mo</strong> (month-to-month, cancel in 1 click) to keep daily 7:00 AM alerts and full GC &amp; design firm contacts.'
         '</p>'
         '<div style="margin:22px 0;">'
-        f'<a href="{APP_BASE_URL}/settings" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Upgrade for $79/mo</a>'
+        f'<a href="{APP_BASE_URL}/settings" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Upgrade for $119/mo</a>'
         '</div>'
         '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
         f'Don\'t want Monday Radar emails? <a href="{html.escape(unsub_url)}" style="color:#475569;">Unsubscribe</a>'
@@ -264,7 +264,7 @@ def render_trial_ended_email(
     text_body = (
         f"Hi {tenant_name},\n\n"
         "Your 7-day trial ended—you're now on our Free Monday Radar. "
-        "Upgrade anytime for $79/mo to keep daily 7:00 AM alerts and full GC & design firm contacts.\n\n"
+        "Upgrade anytime for $119/mo to keep daily 7:00 AM alerts and full GC & design firm contacts.\n\n"
         f"Upgrade: {APP_BASE_URL}/settings\n"
         f"Unsubscribe: {unsub_url}\n"
     )
@@ -326,7 +326,7 @@ def render_monday_radar_email(
         )
 
     intro_copy = (
-        "Unlock any single GC contact for $19, or start a free 7-day trial for daily 7:00 AM calls and full GC contacts ($79/mo after trial)."
+        "Unlock any single GC contact for $19, or start a free 7-day trial for daily 7:00 AM calls and full GC contacts ($119/mo after trial)."
         if stripe_unlock_base_url
         else "Start a free 7-day trial (no card required) to see full GC office phones, websites, and bid portals every morning at 7:00 AM."
     )
@@ -337,7 +337,7 @@ def render_monday_radar_email(
         f'<p style="font-size:13px;color:#475569;margin:0 0 16px;">{html.escape(intro_copy)}</p>'
         f'<ul style="padding:0;margin:0;">{"".join(items_html)}</ul>'
         '<div style="margin:22px 0;">'
-        f'<a href="{APP_BASE_URL}/sign-up" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Start Free 7-Day Trial ($79/mo after)</a>'
+        f'<a href="{APP_BASE_URL}/sign-up" style="display:inline-block;background:#1d4ed8;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Start Free 7-Day Trial ($119/mo after)</a>'
         '</div>'
         '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
         'Leads are compiled from public Texas municipal permit records and Texas TDLR registrations. Verify independently before bidding. '

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { CreditCard, Download, List, Lock, Map as MapIcon, Search, Sparkles, Undo2 } from "lucide-react";
+import { CreditCard, Download, Inbox, List, Lock, Map as MapIcon, Search, Sparkles, Undo2 } from "lucide-react";
 import { useAccount, useLeadCounts, useLeadPages, useSetOutreachProfile, useSetServiceArea, useSetStatus, useUpdateTrades } from "@/lib/hooks";
 import {
   Account,
@@ -27,6 +27,7 @@ import {
 } from "@/lib/validators";
 import { CityPicker, cityListLabel } from "./city-picker";
 import { LeadCard } from "./lead-card";
+import { PartnerRfqDesk } from "@/components/rfq/partner-rfq-desk";
 import { LeadMap } from "./lead-map";
 import { LicenseBadge } from "./onboarding";
 import { SubscriptionBar } from "./subscription-bar";
@@ -195,12 +196,27 @@ export function LeadsWorkspace() {
   const [city, setCity] = useState("");
   const [sizeBand, setSizeBand] = useState<SizeBand | "">("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showRfqDesk, setShowRfqDesk] = useState(false);
+  const [rfqCount, setRfqCount] = useState(0);
+  const [rfqIsAdmin, setRfqIsAdmin] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 250);
     return () => clearTimeout(timer);
   }, [query]);
+
+  useEffect(() => {
+    if (!ready) return;
+    fetch("/api/rfq")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        setRfqCount(Array.isArray(d.rfqs) ? d.rfqs.length : 0);
+        setRfqIsAdmin(Boolean(d.isAdmin));
+      })
+      .catch(() => {});
+  }, [ready]);
 
   useEffect(() => {
     if (!toast) return;
@@ -281,20 +297,41 @@ export function LeadsWorkspace() {
           </span>
           <Link href="/settings" className="font-medium text-primary-700 underline underline-offset-2">Change in Settings</Link>
         </p>
-        {canExportWorked ? (
-          <button
-            type="button"
-            onClick={() => exportWorkedLeadsCsv(leads)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            <Download aria-hidden className="h-3.5 w-3.5" /> Export worked pipeline CSV ({leads.length})
-          </button>
-        ) : (
-          view !== "inbox" && view !== "dismissed" && leads.length > 0 && (
-            <span className="text-xs text-slate-500">Worked-pipeline CSV export unlocks on Active plan</span>
-          )
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {(rfqIsAdmin || rfqCount > 0) && (
+            <button
+              type="button"
+              onClick={() => setShowRfqDesk((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              <Inbox aria-hidden className="h-3.5 w-3.5" />
+              {showRfqDesk ? "Close GC Quote Desk" : `Inbound GC Bids (${rfqCount})`}
+            </button>
+          )}
+          {canExportWorked ? (
+            <button
+              type="button"
+              onClick={() => exportWorkedLeadsCsv(leads)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              <Download aria-hidden className="h-3.5 w-3.5" /> Export worked pipeline CSV ({leads.length})
+            </button>
+          ) : (
+            view !== "inbox" && view !== "dismissed" && leads.length > 0 && (
+              <span className="text-xs text-slate-500">Worked-pipeline CSV export unlocks on Active plan</span>
+            )
+          )}
+        </div>
       </div>
+
+      {showRfqDesk && (
+        <PartnerRfqDesk
+          onCountChange={(n, admin) => {
+            setRfqCount(n);
+            setRfqIsAdmin(admin);
+          }}
+        />
+      )}
 
       <div role="tablist" aria-label="Lead status" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {LEAD_VIEWS.map((v) => {
