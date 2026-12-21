@@ -18,9 +18,9 @@ export default function SettingsPage() {
         <div className="space-y-5">
           <AccountStrip account={account.data} />
           <PreferencesBar account={account.data} />
-          <p className="text-sm text-slate-600">
-            <Link href="/onboarding" className="font-medium text-primary-700 underline">Verify your TDLR license</Link> to add a
-            Verified badge.{" "}
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
+            <Link href="/digest" className="font-medium text-primary-700 underline">Preview Daily Digest email</Link>
+            <Link href="/onboarding" className="font-medium text-primary-700 underline">Verify your TDLR license</Link>
             <Link href="/data-limitations" className="font-medium text-primary-700 underline">What our data can and can&apos;t tell you</Link>
           </p>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { CreditCard, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
@@ -120,10 +121,17 @@ export default function PipelinePage() {
 
   return (
     <AppShell
-      title="Pipeline"
-      subtitle={`Tracking ${trades.map((t) => TRADE_LABELS[t]).join(", ")} jobs you've saved or worked`}
+      title="Leads"
+      subtitle={`Pipeline board for ${trades.map((t) => TRADE_LABELS[t]).join(", ")} jobs you've saved or worked`}
     >
-      <SubscriptionBar account={account.data} />
+      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 text-xs font-semibold">
+        <Link href="/leads" className="rounded-md px-3 py-1.5 text-slate-600 hover:text-slate-900">
+          List &amp; Map
+        </Link>
+        <span className="rounded-md bg-white px-3 py-1.5 text-slate-900 shadow-sm">Pipeline Board</span>
+      </div>
+
+      {account.data.plan_status !== "ACTIVE" && <SubscriptionBar account={account.data} />}
 
       <div className="grid gap-5 lg:grid-cols-3">
         {COLUMNS.map((col) => (

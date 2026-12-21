@@ -5,11 +5,9 @@ import { usePathname } from "next/navigation";
 import { AuthControls } from "./auth-controls";
 
 const LINKS = [
-  { href: "/feed", label: "Today" },
-  { href: "/leads", label: "All leads" },
-  { href: "/pipeline", label: "Pipeline" },
-  { href: "/digest", label: "Daily digest" },
-  { href: "/settings", label: "Settings" },
+  { href: "/feed", label: "Today", matches: ["/feed"] },
+  { href: "/leads", label: "Leads", matches: ["/leads", "/pipeline"] },
+  { href: "/settings", label: "Settings", matches: ["/settings", "/digest"] },
 ];
 
 export function SiteHeader() {
@@ -33,8 +31,8 @@ export function SiteHeader() {
           <span className="text-lg font-bold tracking-tight text-slate-950">MinLane</span>
         </Link>
         <nav aria-label="Primary" className="order-3 -mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 sm:order-2 sm:mx-0 sm:w-auto sm:overflow-visible sm:px-0">
-          {LINKS.map(({ href, label }) => {
-            const active = pathname === href;
+          {LINKS.map(({ href, label, matches }) => {
+            const active = matches.includes(pathname);
             return (
               <Link
                 key={href}

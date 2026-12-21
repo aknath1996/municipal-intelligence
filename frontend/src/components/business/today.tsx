@@ -17,7 +17,7 @@ import {
 import { Account, LeadProject, LeadStatus, STATUS_LABELS } from "@/lib/validators";
 import { formatCompactUsd } from "@/lib/format";
 import { LeadCard } from "./lead-card";
-import { AccountStrip } from "./leads-workspace";
+import { SubscriptionBar } from "./subscription-bar";
 import { EmptyState, ErrorState, ListSkeleton } from "./states";
 
 type Undo = { label: string; run: () => void };
@@ -104,8 +104,8 @@ export function TodayWorkspace() {
   const dateLabel = now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "America/Chicago" });
 
   return (
-    <div className="space-y-6">
-      <AccountStrip account={account.data} />
+    <div className="space-y-5">
+      {account.data.plan_status !== "ACTIVE" && <SubscriptionBar account={account.data} />}
 
       <section aria-label="Today's progress" className="rounded-xl border border-slate-200 bg-white px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -186,26 +186,19 @@ export function TodayWorkspace() {
             empty: { text: "No new Early Bid Window projects right now." },
             items: early.map((lead) => {
               const direct = hasDirectContact(lead);
+              const projectDetail = lead.scope?.trim() || outreachGuidance(lead, recordAge(lead.signal_date, now)).detail;
               return (
                 <TodayItem
                   key={lead.project_id}
                   lead={lead}
                   company={account.data}
-                  why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+                  why={projectDetail}
                   busy={busy}
-                  actions={
-                    direct
-                      ? [
-                          { label: "Mark contacted", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                          { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
-                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                        ]
-                      : [
-                          { label: "Save", icon: Bookmark, primary: true, onClick: () => act(lead, "SAVED", "Saved") },
-                          { label: "Mark contacted", icon: Phone, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                        ]
-                  }
+                  actions={[
+                    { label: "Mark contacted", icon: Phone, primary: direct, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                    { label: "Save", icon: Bookmark, primary: !direct, onClick: () => act(lead, "SAVED", "Saved") },
+                    { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                  ]}
                   onLater={() => later(lead)}
                 />
               );
@@ -219,30 +212,23 @@ export function TodayWorkspace() {
             subtitle: "Recent building permits still inside the usual window before trade permits are filed.",
             empty:
               callSlots === 0
-                ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in All leads.` }
+                ? { icon: true, text: `You've worked ${DAILY_CALL_GOAL} jobs today. Nice work — come back tomorrow, or keep going in Leads.` }
                 : { text: "No Call first leads right now. New records arrive with each data refresh." },
             items: calls.map((lead) => {
               const direct = hasDirectContact(lead);
+              const projectDetail = lead.scope?.trim() || outreachGuidance(lead, recordAge(lead.signal_date, now)).detail;
               return (
                 <TodayItem
                   key={lead.project_id}
                   lead={lead}
                   company={account.data}
-                  why={outreachGuidance(lead, recordAge(lead.signal_date, now)).detail}
+                  why={projectDetail}
                   busy={busy}
-                  actions={
-                    direct
-                      ? [
-                          { label: "Mark contacted", icon: Phone, primary: true, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                          { label: "Save", icon: Bookmark, onClick: () => act(lead, "SAVED", "Saved") },
-                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                        ]
-                      : [
-                          { label: "Save", icon: Bookmark, primary: true, onClick: () => act(lead, "SAVED", "Saved") },
-                          { label: "Mark contacted", icon: Phone, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
-                          { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
-                        ]
-                  }
+                  actions={[
+                    { label: "Mark contacted", icon: Phone, primary: direct, onClick: () => act(lead, "CONTACTED", "Marked Contacted") },
+                    { label: "Save", icon: Bookmark, primary: !direct, onClick: () => act(lead, "SAVED", "Saved") },
+                    { label: "Not a fit", icon: Ban, onClick: () => act(lead, "NOT_A_FIT", "Marked Not a fit") },
+                  ]}
                   onLater={() => later(lead)}
                 />
               );
