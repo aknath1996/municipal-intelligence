@@ -5,12 +5,12 @@
  */
 export const LEGAL = {
   brand: "MinLane",
-  entity: "MinLane",
+  entity: "MinLane LLC",
   contactEmail: "admin@minlane.com",
   website: "https://minlane.com",
   governingState: "Texas",
   venue: "Dallas County, Texas",
-  lastUpdated: "December 5, 2026",
+  lastUpdated: "December 21, 2026",
 } as const;
 
 /** Recorded with each account owner's acceptance; bump when the Terms change materially. */

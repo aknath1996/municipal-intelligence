@@ -41,8 +41,8 @@ const BENEFITS = [
   },
   {
     icon: FileSearch,
-    title: "Zero denied or dead permit junk",
-    body: "We verify official city statuses and strip out void, denied, expired, Pending CO, and completed permits before they ever reach your call list.",
+    title: "Filtered to remove expired & closed permits",
+    body: "Automated status checks screen out void, denied, expired, Pending CO, and completed permits where cities publish live status codes.",
   },
   {
     icon: MapPinned,
@@ -54,7 +54,7 @@ const BENEFITS = [
 const COMPARISON_ROWS = [
   {
     feature: "Project Focus",
-    minlane: "100% Commercial ($100K+) — HVAC, Electrical & Plumbing only",
+    minlane: "Commercial Focus ($100K+) — HVAC, Electrical & Plumbing only",
     cheap: "85%+ Residential — floods your inbox with pools, roofs, and fences",
     enterprise: "Everything — bloated national feeds full of heavy civil and out-of-scope RFPs",
   },
@@ -72,7 +72,7 @@ const COMPARISON_ROWS = [
   },
   {
     feature: "Dead & Closed Jobs",
-    minlane: "Stripped Out Automatically — removes void, denied, expired & permitted trades",
+    minlane: "Filtered to Remove Expired & Closed Permits — automated status checks screen out void, denied & expired rows where published",
     cheap: "Unfiltered Dump — sends raw city rows regardless of status",
     enterprise: "Manual Filtering — requires hours of sifting through stale listings",
   },
@@ -109,7 +109,7 @@ const PLAN_FEATURES = [
 const faq = () => [
   {
     q: "Where does the data come from?",
-    a: "We use public building permit records (from municipal building-permit portals and open-data feeds across our 13 Texas cities — DFW, Austin, Houston, San Antonio, and El Paso) and project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address. Where separate trade records are available, we flag projects with no matching permit in the records we check.",
+    a: "We aggregate and organize public municipal permit data across our 13 Texas cities (DFW, Austin, Houston, San Antonio, and El Paso) and state project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address and, where separate trade permit records are published, flag projects with no matching trade permit on file.",
   },
   {
     q: "Is this allowed?",
@@ -251,7 +251,7 @@ function SampleHeroLeadCard() {
               <div>
                 <dt className="text-[11px] uppercase tracking-wide text-slate-500">Office Phone</dt>
                 <dd className="font-semibold text-emerald-700">
-                  (214) 555-0148 <span className="font-normal text-slate-500">(Google Verified)</span>
+                  (214) 555-0148 <span className="font-normal text-slate-500">(Public Business Listing)</span>
                 </dd>
               </div>
             </div>

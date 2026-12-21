@@ -34,7 +34,7 @@ export function AppShell({ title, subtitle, children, showBanner = true }: AppSh
         <div className="mx-auto max-w-5xl space-y-2 px-4 py-5 text-sm text-slate-500 sm:px-6">
           <p className="text-xs leading-relaxed">{DATA_DISCLAIMER}</p>
           <p className="flex flex-wrap gap-x-4 gap-y-1">
-            <span>© {new Date().getFullYear()} {LEGAL.brand}. Public commercial records only.</span>
+            <span>© {new Date().getFullYear()} {LEGAL.entity}. Public commercial records only.</span>
             <Link href="/terms" className="hover:text-slate-700 hover:underline">
               Terms
             </Link>
