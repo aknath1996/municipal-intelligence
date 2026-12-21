@@ -112,8 +112,8 @@ const faq = () => [
     a: "We aggregate and organize public municipal permit data across our 13 Texas cities (DFW, Austin, Houston, San Antonio, and El Paso) and state project registrations from the Texas Department of Licensing and Regulation (TDLR). We match records by address and, where separate trade permit records are published, flag projects with no matching trade permit on file.",
   },
   {
-    q: "Is this allowed?",
-    a: "Yes. These are public government records, and selling organized access to them is a long-established business model in construction (similar to Dodge or ConstructConnect). We use official data feeds, access them politely, and focus on commercial projects and businesses.",
+    q: "Are these records public?",
+    a: "Yes. Building permits and Texas TDLR project registrations are public government records published under Texas open-records laws. MinLane organizes official public data feeds for commercial projects and businesses—excluding residential homeowner records.",
   },
   {
     q: "How fresh are the leads?",
