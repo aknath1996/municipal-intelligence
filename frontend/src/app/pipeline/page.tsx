@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
-import { CreditCard, TrendingUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown, CreditCard, MapPin, Phone, TrendingUp } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { LeadCard } from "@/components/business/lead-card";
 import { SubscriptionBar } from "@/components/business/subscription-bar";
 import { ListSkeleton, ErrorState } from "@/components/business/states";
 import { useAccount, useLeads, useSetStatus } from "@/lib/hooks";
 import { formatCompactUsd } from "@/lib/format";
-import { LeadProject, LeadStatus, LeadView, TRADE_LABELS } from "@/lib/validators";
+import { Account, LeadProject, LeadStatus, LeadView, STATUS_LABELS, TRADE_LABELS } from "@/lib/validators";
 
 const COLUMNS: { view: LeadView; label: string; accent: string; headerCls: string }[] = [
   { view: "saved",    label: "Saved",       accent: "text-primary-800",  headerCls: "border-primary-200 bg-primary-50" },
@@ -21,6 +21,135 @@ function totalValue(leads: LeadProject[]): string | null {
   const vals = leads.flatMap((l) => (l.value_usd !== null ? [l.value_usd] : []));
   if (vals.length === 0) return null;
   return formatCompactUsd(vals.reduce((a, b) => a + b, 0));
+}
+
+function PipelineKanbanCard({
+  lead,
+  account,
+  busy,
+  onStatus,
+}: {
+  lead: LeadProject;
+  account?: Account;
+  busy: boolean;
+  onStatus: (s: LeadStatus) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const val =
+    lead.value_usd !== null
+      ? formatCompactUsd(lead.value_usd)
+      : lead.area_sqft !== null
+        ? `${lead.area_sqft.toLocaleString()} sf`
+        : null;
+  const party = (lead.project_parties ?? [])[0];
+  const phone = party?.phone || party?.estimating_phone;
+  const city = lead.jurisdiction.split(",")[0].trim();
+
+  const quickActions: { label: string; next: LeadStatus; primary?: boolean }[] =
+    lead.status === "SAVED"
+      ? [
+          { label: "Contacted", next: "CONTACTED", primary: true },
+          { label: "Bidding", next: "BIDDING" },
+        ]
+      : lead.status === "CONTACTED"
+        ? [
+            { label: "Bidding", next: "BIDDING", primary: true },
+            { label: "Won", next: "WON" },
+            { label: "Lost", next: "LOST" },
+          ]
+        : lead.status === "BIDDING"
+          ? [
+              { label: "Won", next: "WON", primary: true },
+              { label: "Lost", next: "LOST" },
+            ]
+          : [{ label: "Reopen", next: "CONTACTED" }];
+
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm transition-colors hover:border-slate-300">
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{lead.title}</h3>
+        {val && <span className="shrink-0 text-xs font-bold tabular-nums text-slate-900">{val}</span>}
+      </div>
+
+      <p className="mt-1 flex items-center gap-1 truncate text-xs text-slate-500">
+        <MapPin aria-hidden className="h-3 w-3 shrink-0" />
+        <span className="truncate">
+          {city} · {lead.address}
+        </span>
+      </p>
+
+      {party && (
+        <p className="mt-2 truncate text-xs text-slate-700">
+          <span className="font-medium text-slate-900">{party.name}</span>
+          {phone && (
+            <a
+              href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+              className="ml-1.5 inline-flex items-center gap-0.5 font-semibold text-emerald-700 hover:underline"
+            >
+              <Phone aria-hidden className="h-3 w-3" /> {phone}
+            </a>
+          )}
+        </p>
+      )}
+
+      {lead.note && (
+        <p className="mt-1.5 line-clamp-2 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-950">
+          {lead.note}
+        </p>
+      )}
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-1">
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-700">
+          {STATUS_LABELS[lead.status]}
+        </span>
+        {lead.trades.map((t) => (
+          <span key={t.lead_id} className="rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-medium text-primary-800">
+            {TRADE_LABELS[t.trade]}
+          </span>
+        ))}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-100 pt-2.5">
+        <div className="flex flex-wrap gap-1.5">
+          {quickActions.map((a) => (
+            <button
+              key={a.next}
+              type="button"
+              disabled={busy}
+              onClick={() => onStatus(a.next)}
+              className={`rounded-md px-2 py-1 text-[11px] font-semibold disabled:opacity-50 ${
+                a.primary
+                  ? "bg-primary-600 text-white hover:bg-primary-700"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="inline-flex items-center gap-0.5 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+        >
+          {expanded ? "Hide" : "Details"}
+          <ChevronDown aria-hidden className={`h-3 w-3 transition-transform ${expanded ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+
+      {expanded && (
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <LeadCard
+            lead={lead}
+            company={account}
+            busy={busy}
+            onStatus={onStatus}
+            showAiInsight={account?.has_access === true}
+          />
+        </div>
+      )}
+    </article>
+  );
 }
 
 function PipelineColumn({
@@ -67,15 +196,14 @@ function PipelineColumn({
         </p>
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {leads.map((lead) => (
-          <LeadCard
+          <PipelineKanbanCard
             key={lead.project_id}
             lead={lead}
-            company={account ?? undefined}
+            account={account ?? undefined}
             busy={setStatus.isPending}
             onStatus={(s: LeadStatus) => setStatus.mutate({ projectId: lead.project_id, status: s })}
-            showAiInsight={account?.has_access === true}
           />
         ))}
       </div>
