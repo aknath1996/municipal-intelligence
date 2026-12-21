@@ -33,11 +33,15 @@ function hasDirectContact(lead: LeadProject): boolean {
   return (lead.project_parties ?? []).some((p) => Boolean(p.phone || p.estimating_phone || p.estimating_email || p.bid_portal_url));
 }
 
+function hasNamedCompany(lead: LeadProject): boolean {
+  return (lead.project_parties ?? []).some((p) => Boolean(p.name?.trim()));
+}
+
 export function TodayWorkspace() {
   const account = useAccount();
   const ready = account.isSuccess && account.data.trades.length > 0;
-  const call = useLeads({ view: "inbox", outreach: "call", snoozed: "hide", limit: DAILY_CALL_GOAL }, ready);
-  const research = useLeads({ view: "inbox", outreach: "research", snoozed: "hide", limit: TODAY_RESEARCH_LIMIT }, ready);
+  const call = useLeads({ view: "inbox", outreach: "call", snoozed: "hide", limit: DAILY_CALL_GOAL * 3 }, ready);
+  const research = useLeads({ view: "inbox", outreach: "research", snoozed: "hide", limit: TODAY_RESEARCH_LIMIT * 5 }, ready);
   const saved = useLeads({ view: "saved", snoozed: "hide", limit: 100 }, ready);
   const active = useLeads({ view: "active", snoozed: "hide", limit: 100 }, ready);
   const closed = useLeads({ view: "closed", limit: 100 }, ready);
@@ -76,9 +80,9 @@ export function TodayWorkspace() {
   const worked = [saved, active, closed, dismissed].flatMap((q) => q.data?.projects ?? []);
   const done = Math.min(workedToday(worked, now), DAILY_CALL_GOAL);
   const callSlots = Math.max(0, DAILY_CALL_GOAL - done);
-  const calls = (call.data?.projects ?? []).slice(0, callSlots);
+  const calls = (call.data?.projects ?? []).filter(hasNamedCompany).slice(0, callSlots);
   const followUps = pickFollowUps([...(saved.data?.projects ?? []), ...(active.data?.projects ?? [])], now);
-  const early = research.data?.projects ?? [];
+  const early = (research.data?.projects ?? []).filter(hasNamedCompany).slice(0, TODAY_RESEARCH_LIMIT);
   const busy = setStatus.isPending || snooze.isPending;
 
   const act = (lead: LeadProject, next: LeadStatus, label: string) =>
