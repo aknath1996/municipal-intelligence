@@ -42,10 +42,10 @@ export function TodayWorkspace() {
   const ready = account.isSuccess && account.data.trades.length > 0;
   const call = useLeads({ view: "inbox", outreach: "call", snoozed: "hide", limit: DAILY_CALL_GOAL * 3 }, ready);
   const research = useLeads({ view: "inbox", outreach: "research", snoozed: "hide", limit: TODAY_RESEARCH_LIMIT * 5 }, ready);
-  const saved = useLeads({ view: "saved", snoozed: "hide", limit: 100 }, ready);
-  const active = useLeads({ view: "active", snoozed: "hide", limit: 100 }, ready);
-  const closed = useLeads({ view: "closed", limit: 100 }, ready);
-  const dismissed = useLeads({ view: "dismissed", limit: 100 }, ready);
+  const saved = useLeads({ view: "saved", snoozed: "hide", limit: 50 }, ready);
+  const active = useLeads({ view: "active", snoozed: "hide", limit: 50 }, ready);
+  const closed = useLeads({ view: "closed", limit: 20 }, ready);
+  const dismissed = useLeads({ view: "dismissed", limit: 20 }, ready);
   const counts = useLeadCounts(ready);
   const setStatus = useSetStatus();
   const setNote = useSetNote();
@@ -61,7 +61,14 @@ export function TodayWorkspace() {
   }, [undo]);
 
   if (account.error) return <ErrorState error={account.error} onRetry={() => account.refetch()} />;
-  if (!account.data) return <ListSkeleton />;
+  if (!account.data) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-slate-600">Loading your account and today&rsquo;s queue…</p>
+        <ListSkeleton />
+      </div>
+    );
+  }
   if (account.data.trades.length === 0) {
     return (
       <EmptyState
@@ -72,9 +79,17 @@ export function TodayWorkspace() {
   }
 
   const queries = [call, research, saved, active, closed, dismissed];
-  const failed = queries.find((q) => q.error);
+  const primaryQueries = [call, research];
+  const failed = primaryQueries.find((q) => q.error);
   if (failed?.error) return <ErrorState error={failed.error} onRetry={() => queries.forEach((q) => q.refetch())} />;
-  if (queries.some((q) => q.isLoading)) return <ListSkeleton />;
+  if (primaryQueries.some((q) => q.isLoading)) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-slate-600">Loading today&rsquo;s top calls and early bid windows…</p>
+        <ListSkeleton />
+      </div>
+    );
+  }
 
   const now = new Date();
   const worked = [saved, active, closed, dismissed].flatMap((q) => q.data?.projects ?? []);
