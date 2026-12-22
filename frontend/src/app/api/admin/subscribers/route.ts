@@ -27,8 +27,13 @@ export async function GET() {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const { rows } = await pool().query("SELECT * FROM municipal_admin_list_tenants()");
-  return NextResponse.json({ tenants: rows });
+  try {
+    const { rows } = await pool().query("SELECT * FROM municipal_admin_list_tenants()");
+    return NextResponse.json({ tenants: rows });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Database error";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
 
 export async function POST(req: Request) {

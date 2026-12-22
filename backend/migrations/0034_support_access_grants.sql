@@ -33,7 +33,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
   SELECT t.tenant_id,
-         t.company_name,
+         t.name AS company_name,
          coalesce(t.plan_status, 'TRIAL') AS plan_status,
          t.trial_ends_at,
          t.stripe_customer_id,
@@ -55,18 +55,16 @@ SET search_path = public
 AS $$
 BEGIN
   IF p_action = 'activate' THEN
-    UPDATE tenants SET plan_status = 'ACTIVE', updated_at = now() WHERE tenant_id = p_tenant_id;
+    UPDATE tenants SET plan_status = 'ACTIVE' WHERE tenant_id = p_tenant_id;
   ELSIF p_action = 'extend_trial' THEN
     UPDATE tenants
        SET plan_status = CASE WHEN plan_status = 'ACTIVE' THEN 'ACTIVE' ELSE 'TRIAL' END,
-           trial_ends_at = GREATEST(coalesce(trial_ends_at, now()), now()) + interval '7 days',
-           updated_at = now()
+           trial_ends_at = GREATEST(coalesce(trial_ends_at, now()), now()) + interval '7 days'
      WHERE tenant_id = p_tenant_id;
   ELSIF p_action = 'downgrade' THEN
     UPDATE tenants
        SET plan_status = 'FREE_WEEKLY',
-           stripe_subscription_id = NULL,
-           updated_at = now()
+           stripe_subscription_id = NULL
      WHERE tenant_id = p_tenant_id;
   END IF;
 END;
@@ -90,7 +88,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
   SELECT t.tenant_id,
-         t.company_name,
+         t.name AS company_name,
          coalesce(t.plan_status, 'TRIAL') AS plan_status,
          t.trial_ends_at,
          t.stripe_customer_id,
