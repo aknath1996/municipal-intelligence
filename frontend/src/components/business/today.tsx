@@ -33,6 +33,28 @@ function hasDirectContact(lead: LeadProject): boolean {
   return (lead.project_parties ?? []).some((p) => Boolean(p.phone || p.estimating_phone || p.estimating_email || p.bid_portal_url));
 }
 
+function hasGcParty(lead: LeadProject): boolean {
+  return (lead.project_parties ?? []).some((p) => p.role === "permit_contractor" || p.role === "permit_applicant");
+}
+
+function contactRank(lead: LeadProject): number {
+  const parties = lead.project_parties ?? [];
+  const hasEmailOrPortal = parties.some((p) => Boolean(p.estimating_email || p.bid_portal_url));
+  const hasPhone = parties.some((p) => Boolean(p.estimating_phone || p.phone));
+  return (hasGcParty(lead) ? 4 : 0) + (hasEmailOrPortal ? 2 : 0) + (hasPhone ? 1 : 0);
+}
+
+function buildBidInviteMailto(lead: LeadProject, email: string, partyName: string): string {
+  const subject = `Bid Invite & Plans Request — ${lead.title} (${lead.address})`;
+  const body =
+    `Hi ${partyName} Estimating Team,\n\n` +
+    `We saw the commercial project at ${lead.address} (${lead.jurisdiction}) — "${lead.title}".\n` +
+    `We're a licensed commercial MEP contractor in the area and would love to be added to your bid list.\n\n` +
+    `Could you share a link to the plans/drawings and let us know when trade bids are due?\n\n` +
+    `Thanks,\n[Your Name]\n[Your Company]\n[Your Phone]`;
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 function hasNamedCompany(lead: LeadProject): boolean {
   return (lead.project_parties ?? []).some((p) => Boolean(p.name?.trim()));
 }
@@ -95,12 +117,16 @@ export function TodayWorkspace() {
   const worked = [saved, active, closed, dismissed].flatMap((q) => q.data?.projects ?? []);
   const done = Math.min(workedToday(worked, now), DAILY_CALL_GOAL);
   const callSlots = Math.max(0, DAILY_CALL_GOAL - done);
-  const directCalls = (call.data?.projects ?? []).filter(hasNamedCompany);
-  const earlyLeads = (research.data?.projects ?? []).filter(hasNamedCompany);
+  const directCalls = (call.data?.projects ?? [])
+    .filter(hasNamedCompany)
+    .sort((a, b) => contactRank(b) - contactRank(a));
+  const earlyLeads = (research.data?.projects ?? [])
+    .filter(hasNamedCompany)
+    .sort((a, b) => contactRank(b) - contactRank(a));
   const seenIds = new Set<string>();
   const newCalls: LeadProject[] = [];
-  // Mix top early-bid TDLR leads (up to 2) + top direct city-permit calls into one prioritized queue capped at callSlots.
-  for (const lead of [...earlyLeads.slice(0, Math.min(2, callSlots)), ...directCalls, ...earlyLeads]) {
+  // Prioritize real GC-backed permits with direct contacts first, then top early-bid TDLR leads.
+  for (const lead of [...directCalls.slice(0, Math.max(1, callSlots - 1)), ...earlyLeads, ...directCalls]) {
     if (newCalls.length >= callSlots) break;
     if (seenIds.has(lead.project_id)) continue;
     seenIds.add(lead.project_id);
@@ -493,8 +519,12 @@ function TodayItem({
               {party.estimating_email && (
                 <>
                   {" · "}
-                  <a href={`mailto:${party.estimating_email}`} className="font-semibold text-primary-700 underline underline-offset-2">
-                    {party.estimating_email}
+                  <a
+                    href={buildBidInviteMailto(lead, party.estimating_email, party.name)}
+                    className="inline-flex items-center rounded bg-primary-50 px-1.5 py-0.5 text-xs font-semibold text-primary-800 ring-1 ring-primary-200 hover:bg-primary-100"
+                    title={`Opens pre-filled bid invite & plans request to ${party.estimating_email}`}
+                  >
+                    Request Bid Invite &amp; Plans ({party.estimating_email})
                   </a>
                 </>
               )}

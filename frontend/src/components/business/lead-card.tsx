@@ -245,10 +245,11 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                     )}
                     {estimating_email && (
                       <a
-                        href={`mailto:${estimating_email}`}
-                        className="text-xs font-semibold text-primary-700 underline underline-offset-2"
+                        href={`mailto:${estimating_email}?subject=${encodeURIComponent(`Bid Invite & Plans Request — ${lead.title} (${lead.address})`)}&body=${encodeURIComponent(`Hi ${name} Estimating Team,\n\nWe saw the commercial project at ${lead.address} (${lead.jurisdiction}) — "${lead.title}". We're a licensed commercial MEP contractor and would love to be added to your bid list. Could you share a link to the plans/drawings and let us know when trade bids are due?\n\nThanks,\n[Your Name]\n[Your Company]\n[Your Phone]`)}`}
+                        className="inline-flex items-center rounded bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-800 ring-1 ring-primary-200 hover:bg-primary-100"
+                        title={`Opens pre-filled bid invite & plans request to ${estimating_email}`}
                       >
-                        {estimating_email}
+                        Request Bid Invite &amp; Plans ({estimating_email})
                       </a>
                     )}
                     {bid_portal_url && (
