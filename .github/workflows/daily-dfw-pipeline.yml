@@ -76,7 +76,7 @@ jobs:
           HUNTER_API_KEY: ${{ secrets.HUNTER_API_KEY }}
           APOLLO_API_KEY: ${{ secrets.APOLLO_API_KEY }}
         continue-on-error: true
-        run: municipal-intel enrich-contractors --limit 50
+        run: municipal-intel enrich-contractors --limit 150
 
       - name: Step 5 - Rebuild projects, scores, timing, and tenant leads (stored data only)
         env:

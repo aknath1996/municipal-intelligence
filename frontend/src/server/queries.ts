@@ -346,14 +346,14 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
             coalesce(f.contractor_raw, h.licensed_contractor_name) AS contractor_raw,
             h.licensed_contractor_license AS hydrated_license,
             h.applicant_company AS hydrated_applicant,
-            c_gc.business_phone AS hydrated_contractor_phone,
-            c_gc.business_website AS hydrated_contractor_website,
-            c_gc.estimating_email AS hydrated_contractor_estimating_email,
-            c_gc.estimating_phone AS hydrated_contractor_estimating_phone,
-            c_gc.estimator_name AS hydrated_contractor_estimator_name,
-            c_gc.estimator_title AS hydrated_contractor_estimator_title,
-            c_gc.bid_portal_url AS hydrated_contractor_bid_portal_url,
-            c_gc.bid_desk_source AS hydrated_contractor_bid_desk_source,
+            coalesce(c_gc.business_phone, c_raw.business_phone) AS hydrated_contractor_phone,
+            coalesce(c_gc.business_website, c_raw.business_website) AS hydrated_contractor_website,
+            coalesce(c_gc.estimating_email, c_raw.estimating_email) AS hydrated_contractor_estimating_email,
+            coalesce(c_gc.estimating_phone, c_raw.estimating_phone) AS hydrated_contractor_estimating_phone,
+            coalesce(c_gc.estimator_name, c_raw.estimator_name) AS hydrated_contractor_estimator_name,
+            coalesce(c_gc.estimator_title, c_raw.estimator_title) AS hydrated_contractor_estimator_title,
+            coalesce(c_gc.bid_portal_url, c_raw.bid_portal_url) AS hydrated_contractor_bid_portal_url,
+            coalesce(c_gc.bid_desk_source, c_raw.bid_desk_source) AS hydrated_contractor_bid_desk_source,
             c_app.business_phone AS hydrated_applicant_phone,
             c_app.business_website AS hydrated_applicant_website,
             c_app.estimating_email AS hydrated_applicant_estimating_email,
@@ -374,6 +374,14 @@ export async function getLeads(db: PoolClient, tenantId: string, f: LeadFilters)
        FROM permits_and_filings f
        LEFT JOIN permit_hydration h ON h.filing_id = f.filing_id
        LEFT JOIN contractors c_gc ON c_gc.contractor_id = h.contractor_id
+       LEFT JOIN LATERAL (
+         SELECT business_phone, business_website, estimating_email, estimating_phone,
+                estimator_name, estimator_title, bid_portal_url, bid_desk_source
+           FROM contractors
+          WHERE normalized_name = btrim(regexp_replace(lower(f.contractor_raw), '[^a-z0-9]+', ' ', 'g'))
+            AND (business_phone IS NOT NULL OR business_website IS NOT NULL OR estimating_email IS NOT NULL OR bid_portal_url IS NOT NULL)
+          LIMIT 1
+       ) c_raw ON f.contractor_raw IS NOT NULL AND h.contractor_id IS NULL
        LEFT JOIN LATERAL (
          SELECT business_phone, business_website, estimating_email, estimating_phone,
                 estimator_name, estimator_title, bid_portal_url, bid_desk_source

@@ -601,6 +601,13 @@ class MetroRepository:
                 .distinct()
                 .all()
             ]
+            raw_gc_names = [
+                row[0]
+                for row in session.query(PermitFilingTable.contractor_raw)
+                .filter(PermitFilingTable.contractor_raw.is_not(None))
+                .distinct()
+                .all()
+            ]
             tdlr_firms: list[str] = []
             for (parties,) in (
                 session.query(PermitFilingTable.tdlr_parties)
@@ -615,7 +622,11 @@ class MetroRepository:
                 row[0] for row in session.query(ContractorTable.normalized_name).all()
             }
             added = False
-            for name, src in [(n, "HYDRATED_APPLICANT") for n in app_names] + [(n, "TDLR_DESIGN_FIRM") for n in tdlr_firms]:
+            for name, src in (
+                [(n, "HYDRATED_APPLICANT") for n in app_names]
+                + [(n, "PERMIT_CONTRACTOR") for n in raw_gc_names]
+                + [(n, "TDLR_DESIGN_FIRM") for n in tdlr_firms]
+            ):
                 norm = normalize_company_name(name)
                 if norm and norm not in existing_norms:
                     existing_norms.add(norm)
@@ -693,6 +704,12 @@ class MetroRepository:
                       JOIN permits_and_filings f ON f.filing_id = h.filing_id
                       JOIN projects p ON p.project_id = f.project_id
                      WHERE h.applicant_company IS NOT NULL
+                       AND (coalesce(p.latest_valuation_usd, 0) >= :min_val OR coalesce(p.latest_area_sqft, 0) >= :min_sqft)
+                    UNION
+                    SELECT btrim(regexp_replace(lower(f.contractor_raw), '[^a-z0-9]+', ' ', 'g')) AS norm
+                      FROM permits_and_filings f
+                      JOIN projects p ON p.project_id = f.project_id
+                     WHERE f.contractor_raw IS NOT NULL
                        AND (coalesce(p.latest_valuation_usd, 0) >= :min_val OR coalesce(p.latest_area_sqft, 0) >= :min_sqft)
                     UNION
                     SELECT btrim(regexp_replace(lower(f.tdlr_parties ->> 'design_firm'), '[^a-z0-9]+', ' ', 'g')) AS norm
