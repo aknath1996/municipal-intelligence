@@ -329,6 +329,18 @@ function LiveSpotlightLeadCard({ item }: { item: PublicPreviewItem }) {
               </div>
             </div>
           </dl>
+          <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+            <p className="font-semibold uppercase tracking-wide text-[10px] text-slate-500">
+              Sample 7:00 AM Pre-Built Call Opener (auto-filled for this job)
+            </p>
+            <p className="mt-1 leading-relaxed text-slate-800">
+              &ldquo;Hi, this is [Your Name] with [Your Company]. I saw the{" "}
+              {isTdlr ? "Texas TDLR project registration" : "commercial building permit"} for{" "}
+              <strong>{item.project_title}</strong> in <strong>{item.city}, TX</strong>
+              {sqftLabel ? ` (${sqftLabel})` : ""}. Could you point me to whoever handles HVAC, electrical, or plumbing
+              bids and let me know when you expect to take numbers?&rdquo;
+            </p>
+          </div>
           <p className="mt-2.5 text-[11px] text-slate-500">
             Users are solely responsible for complying with applicable telemarketing (TCPA), Do-Not-Call, and CAN-SPAM rules before contacting any listed business.
           </p>
@@ -575,6 +587,18 @@ export default async function HomePage() {
               One won commercial finish-out pays for years of MinLane.
             </p>
           </div>
+        </div>
+        <div className="mx-auto mt-5 flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/70 px-5 py-3.5 text-sm">
+          <p className="text-slate-800">
+            <strong className="text-slate-950">Are you a Texas General Contractor or developer?</strong>{" "}
+            Post a free MEP bid request on our <strong>GC Quote Desk</strong> — matched to up to 3 vetted commercial subs per trade.
+          </p>
+          <Link
+            href="/rfq"
+            className="shrink-0 rounded-lg border border-sky-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-sky-950 hover:bg-sky-100/70"
+          >
+            Open GC Quote Desk &rarr;
+          </Link>
         </div>
       </section>
 
