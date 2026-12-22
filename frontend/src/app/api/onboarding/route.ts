@@ -1,5 +1,6 @@
 import { TERMS_VERSION } from "@/lib/legal";
 import { OnboardingSchema } from "@/lib/validators";
+import { notifyOwner } from "@/server/alerts";
 import { asUser } from "@/server/db";
 import { ApiError, errorResponse, verifiedUserId } from "@/server/identity";
 import { verifyTdlrLicense } from "@/server/license";
@@ -26,6 +27,12 @@ export async function POST(request: Request) {
       if (license) await saveVerifiedLicense(db, tenantId, license);
       return getAccount(db);
     });
+    await notifyOwner(`New 7-Day Trial Signup: ${input.company_name}`, [
+      `Company: ${input.company_name}`,
+      `Trades: ${input.trades.join(", ")}`,
+      `Cities: ${(input.cities ?? []).join(", ") || "All covered Texas cities"}`,
+      `User ID: ${userId}`,
+    ]);
     return Response.json(account, { status: 201 });
   } catch (err) {
     return errorResponse(err);

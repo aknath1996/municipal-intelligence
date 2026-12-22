@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notifyOwner } from "@/server/alerts";
 import { pool } from "@/server/db";
 import { ApiError, errorResponse } from "@/server/identity";
 
@@ -53,7 +54,12 @@ export async function POST(request: Request) {
       "SELECT municipal_subscribe_monday_radar($1) AS email",
       [parsed.data.email]
     );
-    return Response.json({ ok: true, email: rows[0]?.email ?? parsed.data.email.toLowerCase(), plan: "free_weekly" }, { status: 201 });
+    const savedEmail = rows[0]?.email ?? parsed.data.email.toLowerCase();
+    await notifyOwner(`New Monday Radar Signup: ${savedEmail}`, [
+      `Email: ${savedEmail}`,
+      `Tier: Free Weekly Monday Radar`,
+    ]);
+    return Response.json({ ok: true, email: savedEmail, plan: "free_weekly" }, { status: 201 });
   } catch (err) {
     return errorResponse(err);
   }
