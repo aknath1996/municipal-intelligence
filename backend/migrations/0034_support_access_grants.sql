@@ -92,8 +92,8 @@ AS $$
          coalesce(t.plan_status, 'TRIAL') AS plan_status,
          t.trial_ends_at,
          t.stripe_customer_id,
-         coalesce(array(SELECT DISTINCT ts.trade FROM tenant_subscriptions ts WHERE ts.tenant_id = t.tenant_id), ARRAY[]::text[]) AS trades,
-         coalesce(array(SELECT DISTINCT ts.jurisdiction FROM tenant_subscriptions ts WHERE ts.tenant_id = t.tenant_id AND ts.jurisdiction IS NOT NULL), ARRAY[]::text[]) AS cities,
+         coalesce(array(SELECT DISTINCT ts.trades FROM tenant_subscriptions ts WHERE ts.tenant_id = t.tenant_id AND ts.trades IS NOT NULL), ARRAY[]::text[]) AS trades,
+         coalesce(array(SELECT DISTINCT ts.jurisdictions FROM tenant_subscriptions ts WHERE ts.tenant_id = t.tenant_id AND ts.jurisdictions IS NOT NULL), ARRAY[]::text[]) AS cities,
          (SELECT count(*) FROM tenant_project_status s WHERE s.tenant_id = t.tenant_id AND s.status = 'SAVED') AS saved_count,
          (SELECT count(*) FROM tenant_project_status s WHERE s.tenant_id = t.tenant_id AND s.status = 'CONTACTED') AS contacted_count,
          (SELECT count(*) FROM tenant_project_status s WHERE s.tenant_id = t.tenant_id AND s.status = 'BIDDING') AS bidding_count
