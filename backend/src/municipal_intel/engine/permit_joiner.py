@@ -13,6 +13,7 @@ Permit" filed at the same address = an un-bid HVAC job.
 """
 
 import math
+import re
 from datetime import datetime, timezone
 
 from municipal_intel.domain.models import (
@@ -23,6 +24,16 @@ from municipal_intel.domain.models import (
     TradeLead,
     TradeVertical,
 )
+
+_SINGLE_FAMILY_RESIDENTIAL_RE = re.compile(
+    r"\b(?:single[\s-]+family|1\s*(?:&|and)\s*2\s*family|one\s+and\s+two\s+family|residential\s+dwelling)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_residential_filing(filing: PermitFiling) -> bool:
+    text = f"{filing.permit_type_raw or ''} {filing.work_description or ''}"
+    return bool(_SINGLE_FAMILY_RESIDENTIAL_RE.search(text))
 from municipal_intel.engine.address_normalizer import street_suffix_base
 from municipal_intel.engine.permit_status import (
     CHECK_CLOSED,
@@ -292,13 +303,17 @@ def join_permits_into_projects(
             f for f in group_sorted
             if f.source == PermitSourceSystem.TDLR_TABS and f.filed_date is not None
         ]
-        # Void, withdrawn or finaled records can't signal upcoming work.
-        live_building = [f for f in building_filings if f.filed_date is not None and not is_closed(f.status)]
-        live_tdlr = [f for f in tdlr_filings if not is_closed(f.status)]
+        # Void, withdrawn, finaled, or single-family residential records can't signal commercial work.
+        live_building = [
+            f for f in building_filings
+            if f.filed_date is not None and not is_closed(f.status) and not _is_residential_filing(f)
+        ]
+        live_tdlr = [f for f in tdlr_filings if not is_closed(f.status) and not _is_residential_filing(f)]
         # Calendar days, like the connectors' fetch window (since = today - lookback days).
         recent_building = [
             f for f in building_filings
             if f.filed_date is not None
+            and not _is_residential_filing(f)
             and (now.date() - _as_utc(f.filed_date).date()).days <= max_days_since_building_permit
         ]
         live_recent = [f for f in recent_building if not is_closed(f.status)]

@@ -19,6 +19,7 @@ from sqlalchemy.engine import Engine
 from municipal_intel.engine.permit_status import is_closed
 
 _BAD_PORTAL_SQL = r"(?:ach|payment|billing|invoice|free-?estimate|insights|blog|news|video|/20[0-9]{2}/[0-9]{2}/|/expertise/?$|/services/?$)"
+_SINGLE_FAMILY_RESIDENTIAL_SQL = r"\y(?:single[\s-]+family|1\s*(?:&|and)\s*2\s*family|one\s+and\s+two\s+family|residential\s+dwelling)\y"
 _PERSONAL_EMAIL_DOMAINS = (
     "gmail.com", "googlemail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "aol.com",
 )
@@ -60,11 +61,17 @@ class AuditReport:
     contractors_with_website: int
     contractors_with_email: int
     contractors_with_portal: int
+    residential_leaks: int = 0
     warnings: list[str] = field(default_factory=list)
 
     @property
     def has_critical_issues(self) -> bool:
-        return self.closed_leaks > 0 or self.bad_bid_portals > 0 or self.personal_emails > 0
+        return (
+            self.closed_leaks > 0
+            or self.residential_leaks > 0
+            or self.bad_bid_portals > 0
+            or self.personal_emails > 0
+        )
 
 
 def evaluate_source_freshness(
@@ -234,6 +241,32 @@ def run_metro_audit(engine: Engine, config: dict[str, Any], *, now: Optional[dat
         if closed_leaks > 0:
             warnings.append(f"CRITICAL: {closed_leaks} clean active project(s) have a closed/dead permit status")
 
+        # 3b. Single-family residential leak check among clean active leads
+        residential_leaks = int(
+            conn.execute(
+                sa_text(
+                    """
+                    SELECT count(DISTINCT p.project_id)
+                      FROM trade_leads tl
+                      JOIN projects p ON p.project_id = tl.project_id
+                      JOIN permits_and_filings sf ON sf.filing_id = p.signal_filing_id
+                     WHERE tl.is_active = TRUE
+                       AND p.signal_check IS NULL
+                       AND (
+                           coalesce(sf.work_description, '') ~* :res_re
+                           OR coalesce(sf.permit_type_raw, '') ~* :res_re
+                       )
+                    """
+                ),
+                {"res_re": _SINGLE_FAMILY_RESIDENTIAL_SQL},
+            ).scalar()
+            or 0
+        )
+        if residential_leaks > 0:
+            warnings.append(
+                f"CRITICAL: {residential_leaks} clean active project(s) match single-family residential scope"
+            )
+
         # 4. Suite / unit address-mismatch suspects (Dallas & Fort Worth)
         #    Checks if a MISSING_TRADE_PERMIT lead has a matching trade permit filed on/after
         #    the building permit sharing the exact same leading street number + street name
@@ -337,6 +370,7 @@ def run_metro_audit(engine: Engine, config: dict[str, Any], *, now: Optional[dat
         sources=sources,
         cities=cities,
         closed_leaks=closed_leaks,
+        residential_leaks=residential_leaks,
         suite_mismatch_suspects=suite_mismatch_suspects,
         bad_bid_portals=bad_bid_portals,
         personal_emails=personal_emails,
@@ -356,6 +390,7 @@ def format_audit_markdown(report: AuditReport) -> str:
         "",
         "### Integrity Invariants",
         f"- Closed/dead status leaks in clean active leads: **{report.closed_leaks}**",
+        f"- Single-family residential leaks in clean active leads: **{report.residential_leaks}**",
         f"- Same-building / different-suite trade-permit suspects: **{report.suite_mismatch_suspects}**",
         f"- False-positive bid portal URLs: **{report.bad_bid_portals}**",
         f"- Personal email domains in `contractors`: **{report.personal_emails}**",
