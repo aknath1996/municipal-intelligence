@@ -626,15 +626,16 @@ export function AccountStrip({ account }: { account: Account }) {
   );
 }
 
-export function PreferencesBar({ account }: { account: Account }) {
+export function PreferencesBar({ account, defaultOpen = false }: { account: Account; defaultOpen?: boolean }) {
   const { trades, tenant_name: tenantName, coverage, cities } = account;
   const saveTrades = useUpdateTrades();
   const saveCities = useSetServiceArea();
   const saveProfile = useSetOutreachProfile();
-  const [draft, setDraft] = useState<Trade[] | null>(null);
-  const [cityDraft, setCityDraft] = useState<string[] | null | undefined>(undefined);
-  const [profileDraft, setProfileDraft] = useState<string | undefined>(undefined);
-  const editing = draft !== null || cityDraft !== undefined || profileDraft !== undefined || trades.length === 0;
+  const [draft, setDraft] = useState<Trade[] | null>(defaultOpen ? trades : null);
+  const [cityDraft, setCityDraft] = useState<string[] | null | undefined>(defaultOpen ? cities : undefined);
+  const [profileDraft, setProfileDraft] = useState<string | undefined>(defaultOpen ? (account.outreach_profile ?? "") : undefined);
+  const [savedMsg, setSavedMsg] = useState(false);
+  const editing = defaultOpen || draft !== null || cityDraft !== undefined || profileDraft !== undefined || trades.length === 0;
   const picked = draft ?? trades;
   const pickedCities = cityDraft === undefined ? cities : cityDraft;
   const pickedProfile = profileDraft ?? account.outreach_profile ?? "";
@@ -652,7 +653,12 @@ export function PreferencesBar({ account }: { account: Account }) {
       if (picked.join() !== trades.join()) await saveTrades.mutateAsync(picked);
       if (!sameCities) await saveCities.mutateAsync(pickedCities);
       if (pickedProfile.trim() !== (account.outreach_profile ?? "")) await saveProfile.mutateAsync(pickedProfile.trim());
-      close();
+      if (defaultOpen) {
+        setSavedMsg(true);
+        setTimeout(() => setSavedMsg(false), 3000);
+      } else {
+        close();
+      }
     } catch {
       // Shown below via the mutation's error state.
     }
@@ -716,6 +722,7 @@ export function PreferencesBar({ account }: { account: Account }) {
               Cancel
             </button>
           )}
+          {savedMsg && <span className="text-xs font-semibold text-emerald-700">Saved!</span>}
           <button
             type="button"
             onClick={save}

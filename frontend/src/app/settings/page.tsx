@@ -18,7 +18,7 @@ export default function SettingsPage() {
       ) : (
         <div className="space-y-5">
           <AccountStrip account={account.data} />
-          <PreferencesBar account={account.data} />
+          <PreferencesBar account={account.data} defaultOpen />
           <SupportKeyCard />
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
             <Link href="/digest" className="font-medium text-primary-700 underline">Preview Daily Digest email</Link>
