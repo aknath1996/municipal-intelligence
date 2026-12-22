@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, BadgeCheck, Building2, CheckCircle2, Clock, ExternalLink, FileSearch, Mail, MapPin, MapPinned, Minus, Phone, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Building2, CheckCircle2, Clock, FileSearch, MapPin, MapPinned, Minus, Phone, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { MondayRadarSignup } from "@/components/marketing/monday-radar-signup";
 import { PublicPreviewStrip } from "@/components/marketing/public-preview-strip";
@@ -7,7 +7,7 @@ import { MobileTrialBar, TrialCta } from "@/components/marketing/trial-cta";
 import { formatDate } from "@/lib/format";
 import { DFW_TIME_ZONE } from "@/lib/priority";
 import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
-import { getPublicCoverage, getPublicPreview, getPublicStats, PublicCity, PublicStats } from "@/server/public-stats";
+import { getPublicCoverage, getPublicPreview, getPublicStats, PublicCity, PublicPreviewItem, PublicStats } from "@/server/public-stats";
 
 // Live, aggregate-only numbers; refreshed at most hourly.
 export const revalidate = 3600;
@@ -193,7 +193,72 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
   );
 }
 
-function SampleHeroLeadCard() {
+function LiveTodayPreview({ stats, preview }: { stats: PublicStats | null; preview: PublicPreviewItem[] }) {
+  return (
+    <section aria-labelledby="workspace-preview-title" className="pt-6">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-primary-700">Inside the Live Workspace</p>
+          <h2 id="workspace-preview-title" className="text-xl font-bold text-slate-900 sm:text-2xl">
+            Your 7:00 AM 5-call queue — not a 3,000-row permit dump
+          </h2>
+        </div>
+        <TrialCta label="Open live workspace →" className="!px-3.5 !py-1.5 !text-xs" />
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-slate-300 bg-slate-50 shadow-lg">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-4 py-2.5 text-xs text-slate-300">
+          <div className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" aria-hidden />
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" aria-hidden />
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" aria-hidden />
+            <span className="ml-2 rounded bg-slate-800 px-2.5 py-0.5 font-mono text-[11px] text-slate-300">
+              minlane.com/today
+            </span>
+          </div>
+          <span className="hidden text-[11px] font-medium text-emerald-400 sm:inline">Live 7:00 AM CST sync</span>
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-5">
+          {stats && stats.openJobs > 0 && (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              {[
+                { label: "Tracked Open Jobs", val: stats.openJobs.toLocaleString(), tone: "border-slate-200 bg-white text-slate-900" },
+                { label: "Filed Last 7d", val: stats.newThisWeek.toLocaleString(), tone: "border-sky-200 bg-sky-50/70 text-sky-900" },
+                { label: "Commercial HVAC", val: stats.hvacJobs.toLocaleString(), tone: "border-slate-200 bg-white text-slate-900" },
+                { label: "Electrical", val: stats.electricalJobs.toLocaleString(), tone: "border-slate-200 bg-white text-slate-900" },
+                { label: "Plumbing", val: stats.plumbingJobs.toLocaleString(), tone: "border-slate-200 bg-white text-slate-900" },
+              ].map((k) => (
+                <div key={k.label} className={`rounded-xl border px-3 py-2.5 ${k.tone}`}>
+                  <p className="text-[10px] font-bold uppercase tracking-wide opacity-75">{k.label}</p>
+                  <p className="mt-0.5 text-lg font-extrabold tabular-nums">{k.val}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <PublicPreviewStrip initialItems={preview} embedded />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2.5 text-xs">
+            <span className="font-semibold text-sky-950">Every card in Today includes 1-click actions:</span>
+            <div className="flex flex-wrap gap-1.5 font-semibold">
+              <span className="rounded-md bg-primary-700 px-2.5 py-1 text-white">Copy Call Opener</span>
+              <span className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-slate-700">Log 1-Line Note</span>
+              <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-emerald-900">Set Follow-Up</span>
+              <span className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-slate-700">Open City Record</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function LiveSpotlightLeadCard({ item }: { item: PublicPreviewItem }) {
+  const isTdlr = item.source === "TDLR Pre-Permit";
+  const valueLabel = item.estimated_value ? compactUsd(item.estimated_value) : null;
+  const sqftLabel = item.sqft ? `${Math.round(item.sqft).toLocaleString()} sq ft` : null;
+
   return (
     <article className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="divide-y divide-slate-100 p-4 sm:p-6">
@@ -202,98 +267,69 @@ function SampleHeroLeadCard() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-sky-900">
-                  <Sparkles aria-hidden className="h-3 w-3" /> Early Bid Window · TDLR Filing
+                  <Sparkles aria-hidden className="h-3 w-3" /> Live · {item.source}
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
-                  Score 92
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                  Filed {formatDate(item.filed_date, DFW_TIME_ZONE)}
                 </span>
               </div>
               <h3 className="mt-2 text-lg font-bold leading-snug text-slate-900 sm:text-xl">
-                Restaurant Tenant Finish-Out — Uptown Dallas
+                {item.project_title}
               </h3>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600">
                 <span className="inline-flex items-center gap-1">
-                  <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" /> Dallas, TX 75201
+                  <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" /> {item.city}, TX{item.zip_code ? ` ${item.zip_code}` : ""}
                 </span>
-                <span aria-hidden>·</span>
-                <span className="font-medium text-slate-800">8,200 sq ft</span>
+                {sqftLabel && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span className="font-medium text-slate-800">{sqftLabel}</span>
+                  </>
+                )}
               </p>
             </div>
-            <div className="shrink-0 text-right">
-              <p className="text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">$1.4M</p>
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Project value</p>
-            </div>
+            {valueLabel && (
+              <div className="shrink-0 text-right">
+                <p className="text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">{valueLabel}</p>
+                <p className="text-[11px] uppercase tracking-wide text-slate-500">Stated value</p>
+              </div>
+            )}
           </div>
 
           <div className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-950">
             <p>
-              <strong>Early Bid Window:</strong> Registered with TDLR 4 days ago (pre-permit stage). A state
-              registration doesn&rsquo;t tell you when bidding starts—reach out early to ask when trade bids open.
+              <strong>{isTdlr ? "Early Bid Window:" : "Commercial Permit Signal:"}</strong>{" "}
+              {isTdlr
+                ? "Registered with Texas TDLR at the pre-permit stage—reach out early to ask when HVAC, electrical, and plumbing bids open."
+                : "Active commercial building permit pulled directly from city open data with closed, void, and expired statuses screened out."}
             </p>
           </div>
         </div>
 
-        <section aria-label="Enriched Contact Path" className="py-4 text-sm">
+        <section aria-label="Contact Path" className="py-4 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2">
             <p className="font-semibold text-slate-900">Contact Path</p>
-            <span className="text-xs font-medium text-emerald-700">Public business listing</span>
+            <a href="#pricing" className="text-xs font-semibold text-primary-700 hover:underline">
+              Unlock full GC phone &amp; bid-desk email in {TRIAL_DAYS}-day trial →
+            </a>
           </div>
           <dl className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
             <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
               <Building2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
               <div>
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">General Contractor</dt>
-                <dd className="font-medium text-slate-900">Lone Star Retail Builders LLC</dd>
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">General Contractor / Design Firm</dt>
+                <dd className="font-mono text-xs text-slate-400 select-none blur-[2.5px]">████████ Builders LLC</dd>
               </div>
             </div>
             <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
               <Phone aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               <div>
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Office Phone</dt>
-                <dd className="font-semibold text-emerald-700">
-                  (214) 555-0148 <span className="font-normal text-slate-500">(Public Business Listing)</span>
-                </dd>
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
-              <Mail aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
-              <div className="min-w-0">
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Bid Desk Email</dt>
-                <dd className="truncate font-semibold text-primary-700">
-                  bids@lonestarretailbuilders.example <span className="font-normal text-slate-500">(Company Website)</span>
-                </dd>
-              </div>
-            </div>
-            <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
-              <ExternalLink aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
-              <div className="min-w-0">
-                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Subcontractor Portal</dt>
-                <dd className="truncate font-medium text-primary-700">lonestarretailbuilders.com/subcontractors</dd>
+                <dt className="text-[11px] uppercase tracking-wide text-slate-500">Office Phone &amp; Bid Desk Email</dt>
+                <dd className="text-xs font-medium text-slate-700">Publicly listed contacts &amp; sub portal linked in app</dd>
               </div>
             </div>
           </dl>
-        </section>
-
-        <section aria-label="Trade gap and scope" className="space-y-1.5 py-4 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-              No matching HVAC or Plumbing permits found in Dallas records
-            </span>
-          </div>
-          <p className="text-slate-700">
-            <strong className="text-slate-900">Scope:</strong> New commercial kitchen hood, RTU replacement, and grease
-            trap plumbing.
-          </p>
-        </section>
-
-        <section aria-label="Pre-built call opener" className="pt-4 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pre-Built Call Opener</p>
-          <blockquote className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-slate-800">
-            &ldquo;Hi, this is [Your Name] with [Your Company]. I saw the Texas project registration this week for the
-            8,200 sq ft restaurant finish-out in Uptown Dallas. Could you point me to whoever handles HVAC and plumbing
-            quotes and let me know when you expect to take numbers?&rdquo;
-          </blockquote>
-          <p className="mt-1.5 text-[11px] text-slate-500">
+          <p className="mt-2.5 text-[11px] text-slate-500">
             Users are solely responsible for complying with applicable telemarketing (TCPA), Do-Not-Call, and CAN-SPAM rules before contacting any listed business.
           </p>
         </section>
@@ -306,7 +342,7 @@ export default async function HomePage() {
   const [stats, coverage, preview] = await Promise.all([
     getPublicStats(),
     getPublicCoverage(),
-    getPublicPreview(3),
+    getPublicPreview(5),
   ]);
   const FAQ = faq();
 
@@ -356,13 +392,20 @@ export default async function HomePage() {
 
       {stats && stats.openJobs > 0 && <LiveStats stats={stats} coverage={coverage} />}
 
-      {/* Product proof */}
-      <section id="sample" aria-labelledby="sample-title" className="scroll-mt-20 space-y-3 pt-6">
-        <h2 id="sample-title" className="text-sm font-medium uppercase tracking-wide text-slate-500">
-          What a lead looks like (fictional sample)
-        </h2>
-        <SampleHeroLeadCard />
-      </section>
+      <LiveTodayPreview stats={stats} preview={preview} />
+
+      {/* Live spotlight card */}
+      {preview[0] && (
+        <section id="sample" aria-labelledby="sample-title" className="scroll-mt-20 space-y-3 pt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="sample-title" className="text-sm font-semibold uppercase tracking-wide text-slate-600">
+              Live Texas commercial spotlight — pulled directly from today&rsquo;s feed
+            </h2>
+            <span className="text-xs text-slate-500">GC contacts masked until {TRIAL_DAYS}-day trial</span>
+          </div>
+          <LiveSpotlightLeadCard item={preview[0]} />
+        </section>
+      )}
 
       {/* How it works */}
       <section aria-labelledby="how" className="pt-8">
@@ -466,8 +509,6 @@ export default async function HomePage() {
       </section>
 
       {/* Fresh From Our Texas Feed This Week */}
-      <PublicPreviewStrip initialItems={preview} />
-
       {/* Pricing */}
       <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 pt-8">
         <div className="mx-auto mb-6 max-w-2xl text-center">
