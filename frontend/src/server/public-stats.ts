@@ -132,3 +132,76 @@ export async function getPublicPreview(limit = 5): Promise<PublicPreviewItem[]> 
     return [];
   }
 }
+
+export interface CityTradeStats {
+  /** Active leads for this city + trade. */
+  tradeOpenJobs: number;
+  /** Of those, how many had a building permit or TDLR registration filed in the last 7 days. */
+  tradeNewThisWeek: number;
+  /** All active leads for the city across every trade — an honest fallback when the trade count is 0. */
+  cityOpenJobs: number;
+  /** Freshest sync time for this city. */
+  dataAsOf: string | null;
+}
+
+/**
+ * Per-city, per-trade counts for the SEO landing pages (migration 0035,
+ * municipal_public_city_trade_stats()). Returns null if the database is
+ * unavailable so the page still renders without live numbers.
+ */
+export async function getCityTradeStats(jurisdiction: string, trade: string): Promise<CityTradeStats | null> {
+  try {
+    const { rows } = await pool().query<{
+      trade_open_jobs: number;
+      trade_new_this_week: number;
+      city_open_jobs: number;
+      data_as_of: Date | null;
+    }>("SELECT * FROM municipal_public_city_trade_stats($1, $2)", [jurisdiction, trade]);
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      tradeOpenJobs: r.trade_open_jobs,
+      tradeNewThisWeek: r.trade_new_this_week,
+      cityOpenJobs: r.city_open_jobs,
+      dataAsOf: r.data_as_of?.toISOString() ?? null,
+    };
+  } catch (err) {
+    console.error("City/trade stats unavailable", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
+ * Masked recent projects for one city + one trade (migration 0035,
+ * municipal_public_city_trade_preview()). Same scrubbing as getPublicPreview;
+ * [] if unavailable.
+ */
+export async function getCityTradePreview(jurisdiction: string, trade: string, limit = 5): Promise<PublicPreviewItem[]> {
+  try {
+    const { rows } = await pool().query<{
+      project_title: string;
+      city: string;
+      zip_code: string | null;
+      estimated_value: number | null;
+      sqft: number | null;
+      source: string;
+      filed_date: Date;
+    }>("SELECT * FROM municipal_public_city_trade_preview($1, $2, $3)", [jurisdiction, trade, Math.max(limit * 2, 10)]);
+
+    const mapped = rows.map((r) => ({
+      project_title: sanitizePublicTitle(r.project_title),
+      city: r.city,
+      zip_code: r.zip_code,
+      estimated_value: r.estimated_value !== null ? Number(r.estimated_value) : null,
+      sqft: r.sqft !== null ? Number(r.sqft) : null,
+      source: (r.source === "TDLR Pre-Permit" ? "TDLR Pre-Permit" : "City Building Permit") as PublicPreviewItem["source"],
+      filed_date: r.filed_date.toISOString(),
+    }));
+
+    const commercialOnly = mapped.filter((m) => !RESIDENTIAL_TITLE_RE.test(m.project_title));
+    return (commercialOnly.length >= limit ? commercialOnly : mapped).slice(0, limit);
+  } catch (err) {
+    console.error("City/trade preview unavailable", err instanceof Error ? err.message : err);
+    return [];
+  }
+}

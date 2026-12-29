@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 import { DFW_TIME_ZONE } from "@/lib/priority";
 import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { getPublicCoverage, getPublicPreview, getPublicStats, PublicCity, PublicPreviewItem, PublicStats } from "@/server/public-stats";
+import { cityLandingPath } from "@/lib/seo-locations";
 
 // Live, aggregate-only numbers; refreshed at most hourly.
 export const revalidate = 3600;
@@ -162,16 +163,32 @@ function LiveStats({ stats, coverage }: { stats: PublicStats; coverage: PublicCi
       {coverage.length > 0 && (
         <>
           <ul aria-label="Cities covered" className="mt-5 flex flex-wrap justify-center gap-2">
-            {coverage.map((c) => (
-              <li
-                key={c.jurisdiction}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
-              >
-                <MapPinned aria-hidden className="h-3.5 w-3.5 text-primary-600" />
-                <span className="font-medium">{c.name}</span>
-                <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} tracked</span>
-              </li>
-            ))}
+            {coverage.map((c) => {
+              const href = cityLandingPath(c.jurisdiction);
+              const inner = (
+                <>
+                  <MapPinned aria-hidden className="h-3.5 w-3.5 text-primary-600" />
+                  <span className="font-medium">{c.name}</span>
+                  <span className="tabular-nums text-slate-500">{c.openJobs.toLocaleString()} tracked</span>
+                </>
+              );
+              return (
+                <li key={c.jurisdiction}>
+                  {href ? (
+                    <Link
+                      href={href}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700 transition-colors hover:bg-primary-50 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                    >
+                      {inner}
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700">
+                      {inner}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm text-slate-700">
             <p>
