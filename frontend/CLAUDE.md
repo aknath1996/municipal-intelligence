@@ -59,6 +59,44 @@ All use `SECURITY DEFINER` DB functions. PII masking and address scrubbing happe
 
 Reuse `PRICE_MONTHLY_USD` and `TRIAL_DAYS` from `src/lib/legal.ts`. Never hardcode.
 
+### ISR revalidation
+
+City/trade pages and sitemap: `revalidate = 86400` (1 day). Homepage: `revalidate = 3600` (1 hour). After applying a new migration, trigger a redeploy to bust the static cache immediately — otherwise the new DB data won't appear for up to 24h.
+
+### Homepage city pills (Task 5)
+
+`src/app/page.tsx` — the coverage city pills in the `LiveStats` component now link to their primary SEO page (HVAC) where one exists, via `cityLandingPath(jurisdiction)` from `src/lib/seo-locations.ts`. Cities not in the SEO config render as plain spans. The block is gated on `stats.openJobs > 0`, so it only renders in production where real data exists.
+
+### Helpers in `src/lib/seo-locations.ts`
+
+| Helper | Purpose |
+|--------|---------|
+| `getCity(slug)` | Look up `CityConfig` by URL slug |
+| `getTrade(routeSlug)` | Look up `TradeConfig` by URL slug |
+| `getCityByJurisdiction(jurisdiction)` | Look up `CityConfig` by DB jurisdiction key |
+| `cityLandingPath(jurisdiction)` | Primary SEO path for a city (HVAC), or null if not configured |
+| `allCityTradeParams()` | All city × trade combos — used by `generateStaticParams` and sitemap |
+| `cityTradePath/Url/Title/Description/H1` | Canonical URL/metadata builders |
+| `cityTradeFaq(city, trade)` | FAQ array shared by visible section and FAQPage JSON-LD |
+
+### Currently configured cities (13)
+
+| City | Slug | `verifies_trade_permits` | Data source |
+|------|------|--------------------------|-------------|
+| Dallas | `dallas` | ✓ | City open-data + TDLR |
+| Fort Worth | `fort-worth` | ✓ | City open-data with status + TDLR |
+| Houston | `houston` | ✗ | TDLR only (no city permit feed) |
+| Austin | `austin` | ✓ | City open-data + TDLR |
+| San Antonio | `san-antonio` | ✓ | City open-data + TDLR |
+| El Paso | `el-paso` | ✗ | TDLR only |
+| Irving | `irving` | ✗ | TDLR only |
+| Arlington | `arlington` | ✗ | Building permits (status) only — no trade permits |
+| Plano | `plano` | ✗ | Collin CAD (no status, no trade permits) |
+| Frisco | `frisco` | ✗ | Collin CAD |
+| McKinney | `mckinney` | ✗ | Collin CAD |
+| Allen | `allen` | ✗ | Collin CAD |
+| Richardson | `richardson` | ✗ | Collin CAD |
+
 ---
 
 ## Analytics
@@ -93,6 +131,7 @@ New migrations that add or change public-facing DB functions must be applied bef
 | `src/components/marketing/city-trade-page.tsx` | SEO page template |
 | `src/app/texas/[city]/[trade]/page.tsx` | Dynamic city/trade route |
 | `src/app/tdlr-project-search/page.tsx` | TDLR explainer hub |
+| `src/app/layout.tsx` | Root layout — includes `<Analytics />` (Vercel Analytics) |
 
 ---
 
