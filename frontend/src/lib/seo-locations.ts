@@ -66,6 +66,23 @@ export interface CityConfig {
   dataSource: (t: TradeConfig) => string;
 }
 
+// The five Collin County cities share one data source (Collin Central Appraisal
+// District): no permit status, no separate trade permits. They differ only by
+// name and local flavor — we don't manufacture fake coverage differences.
+function collinCity(slug: string, name: string, flavor: string): CityConfig {
+  return {
+    slug,
+    jurisdiction: `${name}, TX`,
+    name,
+    metro: "Dallas–Fort Worth",
+    verifiesTradePermits: false,
+    intro: (t) =>
+      `${flavor} ${name}'s commercial building permits reach MinLane through the Collin Central Appraisal District — no permit status and no separate trade permits, and sometimes a few weeks behind the city's own records. Use the ${t.label.toLowerCase()} list as an early signal of active ${name} projects, then confirm the permit is live and the ${t.noun} scope is still open before you invest time in a bid.`,
+    dataSource: (t) =>
+      `${name} commercial building permits from the Collin Central Appraisal District (no status, no separate ${t.noun} permits), plus Texas TDLR pre-permit registrations. These records can lag the city, so verify before you bid.`,
+  };
+}
+
 export const CITIES: CityConfig[] = [
   {
     slug: "dallas",
@@ -111,6 +128,55 @@ export const CITIES: CityConfig[] = [
     dataSource: (t) =>
       `Austin city open-data building and ${t.noun} permit records, plus Texas TDLR pre-permit registrations. Austin does not publish permit status, so each lead is marked for you to verify with the city.`,
   },
+  {
+    slug: "san-antonio",
+    jurisdiction: "San Antonio, TX",
+    name: "San Antonio",
+    metro: "San Antonio",
+    verifiesTradePermits: true,
+    intro: (t) =>
+      `San Antonio's city open-data feed carries building permits alongside separate mechanical, electrical and plumbing permits, so MinLane can flag a commercial building permit with no matching ${t.noun} permit on record — a real sign the ${t.noun} scope may still be open. San Antonio permits don't include a status, so treat each ${t.label} lead as one to confirm with the city before you bid.`,
+    dataSource: (t) =>
+      `San Antonio city open-data building and ${t.noun} permit records, plus Texas TDLR pre-permit registrations. San Antonio does not publish permit status, so each lead is marked for you to verify with the city.`,
+  },
+  {
+    slug: "el-paso",
+    jurisdiction: "El Paso, TX",
+    name: "El Paso",
+    metro: "El Paso",
+    verifiesTradePermits: false,
+    intro: (t) =>
+      `El Paso has no usable public city permit feed in MinLane yet, so ${t.label} leads here come from Texas (TDLR) project registrations — the earliest planning-stage record a commercial project leaves. It's a pre-permit head start: you reach El Paso projects before ${t.noun} work goes out to bid, then confirm the details directly with the owner or design firm.`,
+    dataSource: (t) =>
+      `El Paso leads come from Texas TDLR pre-permit project registrations only — there is no reliable El Paso city ${t.noun} permit feed yet, so we do not claim to know whether a trade permit has been filed.`,
+  },
+  {
+    slug: "irving",
+    jurisdiction: "Irving, TX",
+    name: "Irving",
+    metro: "Dallas–Fort Worth",
+    verifiesTradePermits: false,
+    intro: (t) =>
+      `Irving sits inside the Dallas–Fort Worth metro but has no usable city permit feed in MinLane yet, so we surface ${t.label} opportunities from Texas (TDLR) project registrations instead. That makes Irving an early, planning-stage signal — useful for getting in front of a ${t.noun} scope before it reaches crowded DFW bid boards.`,
+    dataSource: (t) =>
+      `Irving leads come from Texas TDLR pre-permit project registrations only — there is no reliable Irving city ${t.noun} permit feed yet, so we do not claim to know whether a trade permit has been filed.`,
+  },
+  {
+    slug: "arlington",
+    jurisdiction: "Arlington, TX",
+    name: "Arlington",
+    metro: "Dallas–Fort Worth",
+    verifiesTradePermits: false,
+    intro: (t) =>
+      `Arlington publishes commercial building permits with a status — so void and finaled permits are filtered out — but it does not publish separate HVAC, electrical or plumbing permits. For ${t.label} that means MinLane can tell you a commercial project is live and permitted, but not whether a ${t.noun} contractor is already signed, so every Arlington lead is a verify-first starting point.`,
+    dataSource: (t) =>
+      `Arlington commercial building permits, which include a status, plus Texas TDLR pre-permit registrations. Arlington does not publish separate ${t.noun} permits, so each lead is verify-first.`,
+  },
+  collinCity("plano", "Plano", "A major corporate-headquarters hub,"),
+  collinCity("frisco", "Frisco", "One of the fastest-growing commercial markets in Collin County,"),
+  collinCity("mckinney", "McKinney", "A fast-expanding North Texas county seat,"),
+  collinCity("allen", "Allen", "A compact, retail- and office-heavy suburb,"),
+  collinCity("richardson", "Richardson", "Home to the Telecom Corridor,"),
 ];
 
 export function getCity(slug: string): CityConfig | undefined {
