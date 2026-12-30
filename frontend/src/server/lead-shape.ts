@@ -114,11 +114,18 @@ const DALLAS_TITLE_MAX = 100;
 export function cleanDallasDescription(raw: string | null): string | null {
   if (!raw) return null;
   let text = DALLAS_NOTES.reduce((s, re) => s.replace(re, " "), raw).replace(/\s+/g, " ").trim();
-  text = text.replace(/^Location\s+Address\s*:.*?\bScope\s+of\s+Work\s*:\s*/i, "");
+  // Strip leading staff routing prefixes (e.g. "MCR", "ZO") FIRST so the
+  // "Location Address: … Scope of Work: …" boilerplate below sits at the start
+  // and its ^-anchored match actually fires.
   for (let previous = ""; previous !== text; ) {
     previous = text;
     text = text.replace(DALLAS_ROUTING_PREFIX, "");
   }
+  // Dallas permits often embed the whole record as
+  // "Location Address: <addr> Scope of Work: <actual scope>" — keep only the scope.
+  text = text.replace(/^Location\s+Address\s*:.*?\bScope\s+of\s+Work\s*:\s*/i, "").trim();
+  // A bare "Location Address: …" with no scope section carries no description.
+  if (/^Location\s+Address\s*:/i.test(text)) return null;
   return text.length >= 4 ? text.charAt(0).toUpperCase() + text.slice(1) : null;
 }
 

@@ -157,6 +157,12 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
     daysSinceStatusUpdate >= 3;
   const signalDate = formatDate(lead.signal_date);
   const addedDate = formatDate(lead.first_seen, DFW_TIME_ZONE);
+  // `first_seen` is tracked per address; on buildings with older filings it can
+  // predate this lead's own permit, which reads as a contradiction next to the
+  // permit date. Only surface "Added" when it is on/after the signal date.
+  const showAddedDate =
+    Boolean(lead.first_seen) &&
+    (!lead.signal_date || new Date(lead.first_seen as string) >= new Date(lead.signal_date));
   const registration = lead.stage === "EARLY_TDLR_REGISTRATION";
   const updates = lead.saved_trade_filings ?? [];
   const hasUpdates = updates.length > 0;
@@ -415,7 +421,7 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
             ) : !registration && lead.signal_source && STATUS_NOT_PUBLISHED[lead.signal_source] ? (
               <span>Status: not provided by {STATUS_NOT_PUBLISHED[lead.signal_source]}</span>
             ) : null}
-            {addedDate && lead.first_seen && (
+            {addedDate && lead.first_seen && showAddedDate && (
               <span>Added: <time dateTime={lead.first_seen}>{addedDate}</time></span>
             )}
             {lead.signal_source_url && !lead.signal_source_url.includes("CapDetail.aspx") && (

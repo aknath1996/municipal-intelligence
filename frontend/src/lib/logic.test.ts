@@ -10,6 +10,7 @@ import { normalizeLicenseNumber, selectLicense } from "../server/license-rules";
 import {
   assembleProject,
   cleanAddress,
+  cleanDallasDescription,
   cleanPermitType,
   FilingRow,
   likePattern,
@@ -735,5 +736,27 @@ describe("onboarding form", () => {
     const parsed = OnboardingSchema.parse({ ...valid, zip_codes: ["75201"], website: "  ", license_number: "" });
     assert.equal(parsed.website, undefined);
     assert.equal(parsed.license_number, undefined);
+  });
+});
+
+describe("cleanDallasDescription", () => {
+  it("extracts the scope from an MCR-prefixed Location Address / Scope of Work blob", () => {
+    const raw =
+      "MCR Location Address: 2699 Howell Street Dallas, TX 75204 Scope of Work: Interior tenant " +
+      "buildout to a partial floor suite on the 5th floor, 20,833 RSF; there will be architectural " +
+      "and MEPFP alterations, as well as structural add for a hanging foldable partition.";
+    const cleaned = cleanDallasDescription(raw);
+    assert.ok(cleaned, "should not be null");
+    assert.ok(cleaned!.startsWith("Interior tenant buildout"), `got: ${cleaned}`);
+    assert.ok(!/Location Address/i.test(cleaned!), "must not contain the Location Address boilerplate");
+    assert.ok(!/^MCR\b/.test(cleaned!), "must not keep the MCR routing prefix");
+  });
+
+  it("returns null for a bare Location Address with no scope section", () => {
+    assert.equal(cleanDallasDescription("MCR Location Address: 2699 Howell Street Dallas, TX 75204"), null);
+  });
+
+  it("leaves a clean description unchanged", () => {
+    assert.equal(cleanDallasDescription("New rooftop HVAC units for suite 300"), "New rooftop HVAC units for suite 300");
   });
 });
