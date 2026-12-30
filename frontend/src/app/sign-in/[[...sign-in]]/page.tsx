@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
 import { SignIn } from "@clerk/nextjs";
 import { AppShell } from "@/components/layout/app-shell";
 import { isClerkConfigured } from "@/lib/auth";
+
+export const metadata: Metadata = {
+  title: "Sign in | MinLane",
+  robots: { index: false, follow: false },
+};
 
 export default function SignInPage() {
   return (

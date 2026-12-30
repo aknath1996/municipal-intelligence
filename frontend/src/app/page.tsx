@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertTriangle, BadgeCheck, Building2, CheckCircle2, Clock, FileSearch, MapPin, MapPinned, Minus, Phone, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
@@ -8,7 +9,29 @@ import { formatDate } from "@/lib/format";
 import { DFW_TIME_ZONE } from "@/lib/priority";
 import { PRICE_6MO_MONTHS, PRICE_6MO_SAVINGS_USD, PRICE_6MO_USD, PRICE_MONTHLY_USD, TRIAL_DAYS } from "@/lib/legal";
 import { getPublicCoverage, getPublicPreview, getPublicStats, PublicCity, PublicPreviewItem, PublicStats } from "@/server/public-stats";
-import { cityLandingPath } from "@/lib/seo-locations";
+import { cityLandingPath, cityTradePath, CITIES, TRADES, SITE_URL } from "@/lib/seo-locations";
+
+const HOMEPAGE_TITLE = "MinLane | Texas Commercial HVAC, Electrical & Plumbing Leads";
+const HOMEPAGE_DESCRIPTION =
+  "Catch Texas commercial HVAC, electrical & plumbing jobs early. Daily 7 AM top-5 GC calls from TDLR pre-permit filings and city permits. Free 7-day trial, no credit card.";
+
+export const metadata: Metadata = {
+  title: HOMEPAGE_TITLE,
+  description: HOMEPAGE_DESCRIPTION,
+  alternates: { canonical: SITE_URL },
+  openGraph: {
+    title: HOMEPAGE_TITLE,
+    description: HOMEPAGE_DESCRIPTION,
+    url: SITE_URL,
+    siteName: "MinLane",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: HOMEPAGE_TITLE,
+    description: HOMEPAGE_DESCRIPTION,
+  },
+};
 
 // Live, aggregate-only numbers; refreshed at most hourly.
 export const revalidate = 3600;
@@ -367,6 +390,15 @@ function LiveSpotlightLeadCard({ item }: { item: PublicPreviewItem }) {
   );
 }
 
+const ORG_JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "MinLane",
+  url: SITE_URL,
+  logo: `${SITE_URL}/icon.png`,
+  description: HOMEPAGE_DESCRIPTION,
+};
+
 export default async function HomePage() {
   const [stats, coverage, preview] = await Promise.all([
     getPublicStats(),
@@ -376,7 +408,9 @@ export default async function HomePage() {
   const FAQ = faq();
 
   return (
-    <AppShell showBanner={false}>
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_JSON_LD) }} />
+      <AppShell showBanner={false}>
       {/* Hero — Deep Slate Blueprint */}
       <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 px-6 py-10 text-center text-white shadow-xl sm:px-10 sm:py-14">
         <div
@@ -657,8 +691,46 @@ export default async function HomePage() {
         <p className="mt-3 text-sm text-primary-100">No credit card · No annual contract · Set up in 2 minutes</p>
       </section>
 
+      {/* City/trade SEO links — descriptive anchor text for sitelinks */}
+      <section aria-label="Browse leads by city and trade" className="border-t border-slate-200 pt-8">
+        <h2 className="mb-4 text-xs font-bold uppercase tracking-wide text-slate-500">
+          Browse Texas commercial leads by city
+        </h2>
+        <div className="grid gap-6 sm:grid-cols-4">
+          {CITIES.filter((c) => c.verifiesTradePermits).map((city) => (
+            <div key={city.slug}>
+              <p className="mb-1.5 text-sm font-semibold text-slate-900">{city.name}</p>
+              <ul className="space-y-1">
+                {TRADES.map((trade) => (
+                  <li key={trade.routeSlug}>
+                    <Link href={cityTradePath(city, trade)} className="text-sm text-primary-700 hover:underline">
+                      {city.name} commercial {trade.noun} leads
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-100 pt-4 text-sm">
+          <Link href="/tdlr-project-search" className="text-primary-700 hover:underline">
+            TDLR project search — Texas pre-permit filings
+          </Link>
+          <a href="#pricing" className="text-primary-700 hover:underline">
+            View pricing
+          </a>
+          <Link href="/sign-up" className="text-primary-700 hover:underline">
+            Start free {TRIAL_DAYS}-day trial
+          </Link>
+          <Link href="/rfq" className="text-primary-700 hover:underline">
+            GC Quote Desk — post a free bid request
+          </Link>
+        </div>
+      </section>
+
       <div className="h-20 sm:hidden" aria-hidden />
       <MobileTrialBar />
     </AppShell>
+    </>
   );
 }

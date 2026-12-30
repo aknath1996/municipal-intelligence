@@ -18,7 +18,6 @@ export default function robots(): MetadataRoute.Robots {
         "/onboarding",
         "/admin",
         "/api/",
-        "/sign-in",
         "/sso-callback",
       ],
     },
