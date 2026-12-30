@@ -89,6 +89,14 @@ jobs:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
         run: municipal-intel audit-metro tx_dallas_metro --strict --summary-file "$GITHUB_STEP_SUMMARY"
 
+      - name: Step 5c - Send hot-lead alerts for newly scored leads (priority >= 80)
+        env:
+          INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          DIGEST_FROM_EMAIL: ${{ secrets.DIGEST_FROM_EMAIL }}
+        continue-on-error: true
+        run: municipal-intel send-hot-alerts
+
       - name: Step 6 - Auto-downgrade expired 14-day trials to Free Monday Radar
         env:
           INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
@@ -104,6 +112,14 @@ jobs:
           DIGEST_FROM_EMAIL: ${{ secrets.DIGEST_FROM_EMAIL }}
         continue-on-error: true
         run: municipal-intel send-digest
+
+      - name: Step 7b - Send follow-up nudges for stale CONTACTED/BIDDING jobs (3+ days)
+        env:
+          INGEST_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          DIGEST_FROM_EMAIL: ${{ secrets.DIGEST_FROM_EMAIL }}
+        continue-on-error: true
+        run: municipal-intel send-follow-up-nudges
 
       - name: Step 8 - Send Monday 7:00 AM Free Radar email (Mondays only)
         env:

@@ -354,6 +354,165 @@ def render_monday_radar_email(
     return subject, html_body, text_body
 
 
+@dataclass(frozen=True)
+class HotAlertLead:
+    project_id: str
+    title: str
+    address: str
+    jurisdiction: str
+    value_usd: Optional[float]
+    area_sqft: Optional[float]
+    priority: int
+    trades: list[str]
+    contact_name: Optional[str]
+    contact_phone: Optional[str]
+    record_url: Optional[str]
+
+
+def render_hot_alert_email(
+    tenant_name: str,
+    leads: list[HotAlertLead],
+) -> tuple[str, str, str]:
+    """Return (subject, html_body, text_body) for a hot-lead alert email."""
+    count = len(leads)
+    if count == 1:
+        subject = f"Hot lead: {leads[0].title[:60]} — call today"
+    else:
+        subject = f"{count} hot leads just came in — call today"
+
+    def _item_html(item: HotAlertLead) -> str:
+        size = _format_size(item.value_usd, item.area_sqft)
+        trades = ", ".join(_TRADE_LABELS.get(t, t) for t in item.trades)
+        city = item.jurisdiction.replace(", TX", "")
+        meta = " · ".join(p for p in [size, city, trades] if p)
+        contact = ""
+        if item.contact_name:
+            contact = f"<div style='font-size:13px;color:#334155;margin-top:4px;'>Contact: <strong>{html.escape(item.contact_name)}</strong>"
+            if item.contact_phone:
+                digits = re.sub(r"\D", "", item.contact_phone)
+                contact += (
+                    f" · <a href='tel:{digits}' style='color:#047857;font-weight:600;text-decoration:underline;'>"
+                    f"{html.escape(item.contact_phone)}</a>"
+                )
+            contact += "</div>"
+        record_link = (
+            f"<div style='margin-top:6px;'><a href='{html.escape(item.record_url)}' style='font-size:12px;color:#1d4ed8;'>View official record</a></div>"
+            if item.record_url else ""
+        )
+        return (
+            '<li style="margin:0 0 12px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:8px;list-style:none;">'
+            f'<div style="font-size:15px;font-weight:600;color:#0f172a;">{html.escape(item.title)}</div>'
+            f'<div style="font-size:13px;color:#475569;margin-top:3px;">{html.escape(meta)}</div>'
+            f'{contact}{record_link}'
+            "</li>"
+        )
+
+    def _item_text(item: HotAlertLead) -> str:
+        size = _format_size(item.value_usd, item.area_sqft)
+        trades = ", ".join(_TRADE_LABELS.get(t, t) for t in item.trades)
+        who = item.contact_name or "No company named yet"
+        if item.contact_phone:
+            who += f" · {item.contact_phone}"
+        return f"- {item.title} ({size or item.jurisdiction})\n  {item.address} | Open for: {trades}\n  Contact: {who}"
+
+    items_html = "".join(_item_html(l) for l in leads)
+    items_text = "\n".join(_item_text(l) for l in leads)
+    html_body = (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
+        '<div style="font-size:12px;font-weight:600;color:#dc2626;text-transform:uppercase;letter-spacing:.04em;">MinLane · Hot Lead Alert</div>'
+        f'<h1 style="font-size:20px;margin:4px 0 4px;">Call {"this" if count == 1 else "these"} today</h1>'
+        f'<p style="font-size:13px;color:#475569;margin:0 0 16px;">New high-priority lead{"s" if count != 1 else ""} for {html.escape(tenant_name)} — within typical trade-permit timing.</p>'
+        f'<ul style="padding:0;margin:0;">{items_html}</ul>'
+        '<div style="margin:22px 0;">'
+        f'<a href="{APP_BASE_URL}/feed" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Open MinLane</a>'
+        "</div>"
+        '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
+        "Leads compiled from public Texas permit records. Verify independently before bidding."
+        "</p></div>"
+    )
+    text_body = (
+        f"MinLane Hot Lead Alert — {tenant_name}\n\n"
+        f"{'New high-priority lead' if count == 1 else f'{count} new high-priority leads'} — call today:\n\n"
+        f"{items_text}\n\n"
+        f"Open MinLane: {APP_BASE_URL}/feed\n"
+    )
+    return subject, html_body, text_body
+
+
+@dataclass(frozen=True)
+class NudgeLead:
+    project_id: str
+    title: str
+    address: str
+    jurisdiction: str
+    current_status: str
+    days_since_update: int
+    note: Optional[str]
+    contact_name: Optional[str]
+    record_url: Optional[str]
+
+
+def render_follow_up_nudge_email(
+    tenant_name: str,
+    leads: list[NudgeLead],
+) -> tuple[str, str, str]:
+    """Return (subject, html_body, text_body) for a follow-up nudge email."""
+    count = len(leads)
+    subject = f"{count} job{'s' if count != 1 else ''} need a follow-up — check in today"
+
+    _STATUS_LABELS = {"CONTACTED": "Contacted", "BIDDING": "Bidding"}
+
+    def _item_html(item: NudgeLead) -> str:
+        status_label = _STATUS_LABELS.get(item.current_status, item.current_status)
+        note_html = (
+            f"<div style='font-size:12px;color:#78350f;background:#fefce8;border:1px solid #fde68a;border-radius:4px;padding:4px 8px;margin-top:6px;'>"
+            f"Note: {html.escape(item.note)}</div>"
+        ) if item.note else ""
+        contact_html = (
+            f"<div style='font-size:12px;color:#475569;margin-top:4px;'>Contact on file: {html.escape(item.contact_name)}</div>"
+        ) if item.contact_name else ""
+        return (
+            '<li style="margin:0 0 12px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:8px;list-style:none;">'
+            f'<div style="font-size:15px;font-weight:600;color:#0f172a;">{html.escape(item.title)}</div>'
+            f'<div style="font-size:13px;color:#475569;margin-top:3px;">{html.escape(item.address)} · {html.escape(item.jurisdiction.replace(", TX", ""))}</div>'
+            f'<div style="font-size:12px;color:#64748b;margin-top:4px;">Status: {status_label} · {item.days_since_update} days since last update</div>'
+            f"{contact_html}{note_html}"
+            "</li>"
+        )
+
+    def _item_text(item: NudgeLead) -> str:
+        status_label = _STATUS_LABELS.get(item.current_status, item.current_status)
+        lines = [f"- {item.title}", f"  {item.address} | {status_label} · {item.days_since_update} days since last update"]
+        if item.contact_name:
+            lines.append(f"  Contact: {item.contact_name}")
+        if item.note:
+            lines.append(f"  Note: {item.note}")
+        return "\n".join(lines)
+
+    items_html = "".join(_item_html(l) for l in leads)
+    items_text = "\n".join(_item_text(l) for l in leads)
+    html_body = (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#0f172a;">'
+        '<div style="font-size:12px;font-weight:600;color:#d97706;text-transform:uppercase;letter-spacing:.04em;">MinLane · Follow-up Reminder</div>'
+        f'<h1 style="font-size:20px;margin:4px 0 4px;">Time to check in on {count} job{"s" if count != 1 else ""}</h1>'
+        f'<p style="font-size:13px;color:#475569;margin:0 0 16px;">These leads for {html.escape(tenant_name)} haven\'t been updated in a few days. A quick check-in keeps deals moving.</p>'
+        f'<ul style="padding:0;margin:0;">{items_html}</ul>'
+        '<div style="margin:22px 0;">'
+        f'<a href="{APP_BASE_URL}/leads?view=active" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;">Open In Progress</a>'
+        "</div>"
+        '<p style="font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;">'
+        'Dismiss a reminder on any lead card in MinLane to stop receiving nudges for that job.'
+        "</p></div>"
+    )
+    text_body = (
+        f"MinLane Follow-up Reminder — {tenant_name}\n\n"
+        f"These {count} job{'s' if count != 1 else ''} haven't been updated in a few days:\n\n"
+        f"{items_text}\n\n"
+        f"Open In Progress: {APP_BASE_URL}/leads?view=active\n"
+    )
+    return subject, html_body, text_body
+
+
 def send_via_resend(
     *,
     api_key: str,

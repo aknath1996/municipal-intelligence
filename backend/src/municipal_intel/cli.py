@@ -49,8 +49,13 @@ from municipal_intel.adapters.hydrators.tdlr_licenses import lookup_tdlr_busines
 from municipal_intel.adapters.notifications.daily_digest import (
     DEFAULT_FROM,
     DigestLead,
+    HotAlertLead,
+    NudgeLead,
     RadarLead,
+    clean_digest_title,
     render_digest_email,
+    render_follow_up_nudge_email,
+    render_hot_alert_email,
     render_monday_radar_email,
     render_trial_ended_email,
     send_via_resend,
@@ -913,6 +918,216 @@ def send_monday_radar(
             conn.commit()
             sent += 1
     typer.echo(f"Monday Radar complete ({'dry-run' if dry_run else 'live'}): {sent} sent, {skipped} already sent.")
+
+
+@app.command("send-hot-alerts")
+def send_hot_alerts(
+    dry_run: bool = typer.Option(False, help="Preview alerts without sending emails"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Send immediate email alerts for new high-priority leads (priority >= 80, Call-first
+    criteria, filed within 7 days) not yet notified. Run after every build-leads, or on
+    its own schedule (e.g., hourly). Idempotent: won't re-alert on the same project.
+    """
+    import os
+    from collections import defaultdict
+    from sqlalchemy import text as sa_text
+
+    load_dotenv(BACKEND_ROOT / ".env")
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    from_addr = os.getenv("DIGEST_FROM_EMAIL", DEFAULT_FROM).strip() or DEFAULT_FROM
+    if not dry_run and not api_key:
+        typer.echo("RESEND_API_KEY not set — skipping live hot alert delivery.")
+        return
+
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+    total_sent = 0
+
+    with engine.connect() as conn:
+        rows = conn.execute(sa_text(
+            "SELECT tenant_id, tenant_name, recipient_email, project_id, title, address, "
+            "jurisdiction, value_usd, area_sqft, priority, trades, contact_name, contact_phone, record_url "
+            "FROM municipal_hot_alert_leads()"
+        )).all()
+
+        if not rows:
+            typer.echo("No new hot leads to alert on.")
+            return
+
+        # Group rows by (tenant_id, recipient_email) → list of leads
+        by_recipient: dict[tuple[str, str, str], list] = defaultdict(list)
+        for r in rows:
+            key = (str(r[0]), r[1], r[2])  # tenant_id, tenant_name, email
+            by_recipient[key].append(r)
+
+        for (tenant_id, tenant_name, email), lead_rows in by_recipient.items():
+            leads = [
+                HotAlertLead(
+                    project_id=r[3],
+                    title=clean_digest_title(r[4], r[5]),
+                    address=r[5],
+                    jurisdiction=r[6],
+                    value_usd=r[7],
+                    area_sqft=r[8],
+                    priority=r[9],
+                    trades=list(r[10] or []),
+                    contact_name=r[11],
+                    contact_phone=r[12],
+                    record_url=r[13],
+                )
+                for r in lead_rows
+            ]
+
+            if dry_run:
+                typer.echo(f"[dry-run] to={email} tenant={tenant_name} hot_leads={len(leads)}")
+                for lead in leads:
+                    typer.echo(f"    - {lead.title[:60]} ({lead.jurisdiction}) priority={lead.priority}")
+                total_sent += 1
+                continue
+
+            subject, html_body, text_body = render_hot_alert_email(tenant_name, leads)
+            pid = send_via_resend(
+                api_key=api_key,
+                to_email=email,
+                subject=subject,
+                html_body=html_body,
+                text_body=text_body,
+                from_addr=from_addr,
+            )
+
+            # Mark all alerted projects as sent
+            for lead in leads:
+                conn.execute(
+                    sa_text(
+                        "INSERT INTO tenant_hot_lead_alert_log (tenant_id, project_id) "
+                        "VALUES (:tid, :pid) ON CONFLICT DO NOTHING"
+                    ),
+                    {"tid": tenant_id, "pid": lead.project_id},
+                )
+            conn.commit()
+            total_sent += 1
+            typer.echo(f"  [sent] tenant={tenant_name} leads={len(leads)} id={pid}")
+
+    typer.echo(f"Hot alerts complete ({'dry-run' if dry_run else 'live'}): {total_sent} sent.")
+
+
+@app.command("send-follow-up-nudges")
+def send_follow_up_nudges(
+    min_days: int = typer.Option(3, help="Days in CONTACTED/BIDDING without update before nudge fires"),
+    dry_run: bool = typer.Option(False, help="Preview nudges without sending emails"),
+    database_url: str | None = _DB_OPTION,
+) -> None:
+    """
+    Send daily follow-up reminders for leads stuck in CONTACTED or BIDDING for
+    min_days without an update. Respects dismissed nudges. Deduplicates by
+    (tenant, recipient, CT date) so it's safe to run multiple times per day.
+    """
+    import os
+    from zoneinfo import ZoneInfo
+    from sqlalchemy import text as sa_text
+
+    load_dotenv(BACKEND_ROOT / ".env")
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    from_addr = os.getenv("DIGEST_FROM_EMAIL", DEFAULT_FROM).strip() or DEFAULT_FROM
+    if not dry_run and not api_key:
+        typer.echo("RESEND_API_KEY not set — skipping live nudge delivery.")
+        return
+
+    engine = create_db_engine(database_url, env_var="INGEST_DATABASE_URL")
+    today_dfw = datetime.now(ZoneInfo("America/Chicago")).date()
+    total_sent = 0
+    skipped_already = 0
+
+    with engine.connect() as conn:
+        recipients = conn.execute(
+            sa_text("SELECT tenant_id, tenant_name, recipient_email FROM municipal_digest_recipients()")
+        ).all()
+
+        if not recipients:
+            typer.echo("No eligible recipients.")
+            return
+
+        # Gather one tenant → all members mapping
+        from collections import defaultdict
+        by_tenant: dict[str, tuple[str, list[str]]] = {}
+        for tid, tname, email in recipients:
+            tid_str = str(tid)
+            if tid_str not in by_tenant:
+                by_tenant[tid_str] = (tname, [])
+            by_tenant[tid_str][1].append(email)
+
+        for tenant_id, (tenant_name, emails) in by_tenant.items():
+            rows = conn.execute(
+                sa_text(
+                    "SELECT project_id, title, address, jurisdiction, current_status, "
+                    "days_since_update, note, contact_name, record_url "
+                    "FROM municipal_follow_up_nudge_leads(:tid, :days)"
+                ),
+                {"tid": tenant_id, "days": min_days},
+            ).all()
+
+            if not rows:
+                continue
+
+            leads = [
+                NudgeLead(
+                    project_id=r[0],
+                    title=r[1],
+                    address=r[2],
+                    jurisdiction=r[3],
+                    current_status=r[4],
+                    days_since_update=r[5],
+                    note=r[6],
+                    contact_name=r[7],
+                    record_url=r[8],
+                )
+                for r in rows
+            ]
+
+            for email in emails:
+                already = conn.execute(
+                    sa_text(
+                        "SELECT 1 FROM nudge_deliveries "
+                        "WHERE tenant_id = :tid AND recipient_email = :email AND sent_date = :d"
+                    ),
+                    {"tid": tenant_id, "email": email, "d": today_dfw},
+                ).first()
+                if already and not dry_run:
+                    skipped_already += 1
+                    continue
+
+                if dry_run:
+                    typer.echo(f"[dry-run] to={email} tenant={tenant_name} nudge_leads={len(leads)}")
+                    for lead in leads:
+                        typer.echo(f"    - {lead.title[:50]} status={lead.current_status} days={lead.days_since_update}")
+                    total_sent += 1
+                    continue
+
+                subject, html_body, text_body = render_follow_up_nudge_email(tenant_name, leads)
+                pid = send_via_resend(
+                    api_key=api_key,
+                    to_email=email,
+                    subject=subject,
+                    html_body=html_body,
+                    text_body=text_body,
+                    from_addr=from_addr,
+                )
+                conn.execute(
+                    sa_text(
+                        "INSERT INTO nudge_deliveries (tenant_id, recipient_email, sent_date, lead_count, provider_id) "
+                        "VALUES (:tid, :email, :d, :cnt, :pid) ON CONFLICT DO NOTHING"
+                    ),
+                    {"tid": tenant_id, "email": email, "d": today_dfw, "cnt": len(leads), "pid": pid},
+                )
+                conn.commit()
+                total_sent += 1
+                typer.echo(f"  [sent] tenant={tenant_name} nudges={len(leads)} id={pid}")
+
+    typer.echo(
+        f"Follow-up nudges complete ({'dry-run' if dry_run else 'live'}): "
+        f"{total_sent} sent, {skipped_already} already sent today."
+    )
 
 
 @app.command("run-metro")

@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
-import { Ban, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, Loader2, MapPin, RefreshCw, Sparkles } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Ban, Bell, BellOff, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, Loader2, MapPin, RefreshCw, Sparkles } from "lucide-react";
 import { dataSource } from "@/lib/api-client";
 import { useHydrateLead } from "@/lib/hooks";
 import {
@@ -81,11 +81,35 @@ function CompanySearchLinks({ name, jurisdiction }: { name: string; jurisdiction
   );
 }
 
+function WinProbability({ projectId }: { projectId: string }) {
+  const [data, setData] = useState<{ probability: number | null; total_outcomes: number } | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/leads/win-probability?project_id=${encodeURIComponent(projectId)}`)
+      .then((r) => r.json() as Promise<{ probability: number | null; total_outcomes: number }>)
+      .then(setData)
+      .catch(() => {});
+  }, [projectId]);
+
+  if (!data || data.probability === null) return null;
+  const pct = Math.round(data.probability * 100);
+  return (
+    <p className="text-[11px] tabular-nums text-slate-500">
+      Win rate{" "}
+      <span className={`font-semibold ${pct >= 60 ? "text-emerald-700" : pct >= 40 ? "text-amber-700" : "text-slate-600"}`}>
+        {pct}%
+      </span>{" "}
+      <span className="text-slate-400">({data.total_outcomes} past quotes)</span>
+    </p>
+  );
+}
+
 export function LeadCard({ lead, onStatus, busy, company, compactDetails = false, showAiInsight = false }: LeadCardProps) {
   const [open, setOpen] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [nudgeDismissed, setNudgeDismissed] = useState(false);
   const hydrate = useHydrateLead();
 
   async function fetchAiInsight() {
@@ -106,6 +130,16 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
       setAiLoading(false);
     }
   }
+  async function dismissNudge() {
+    if (lead.status !== "CONTACTED" && lead.status !== "BIDDING") return;
+    setNudgeDismissed(true);
+    await fetch("/api/leads/nudge-dismiss", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_id: lead.project_id, status: lead.status }),
+    }).catch(() => {});
+  }
+
   const panelId = useId();
   const statusId = useId();
   const age = recordAge(lead.signal_date);
@@ -113,6 +147,14 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
   const value = formatCompactUsd(lead.value_usd);
   const size = lead.area_sqft ? `${Math.round(lead.area_sqft).toLocaleString()} sq ft` : null;
   const saved = lead.status === "SAVED";
+  const daysSinceStatusUpdate = lead.status_updated_at
+    ? Math.floor((Date.now() - new Date(lead.status_updated_at).getTime()) / 86_400_000)
+    : null;
+  const needsFollowUp =
+    !nudgeDismissed &&
+    (lead.status === "CONTACTED" || lead.status === "BIDDING") &&
+    daysSinceStatusUpdate !== null &&
+    daysSinceStatusUpdate >= 3;
   const signalDate = formatDate(lead.signal_date);
   const addedDate = formatDate(lead.first_seen, DFW_TIME_ZONE);
   const registration = lead.stage === "EARLY_TDLR_REGISTRATION";
@@ -151,6 +193,12 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                         {STATUS_LABELS[lead.status]}
                       </span>
                     )}
+                    {needsFollowUp && (
+                      <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-800 ring-1 ring-orange-200">
+                        <Bell aria-hidden className="mr-0.5 inline h-3 w-3" />
+                        Follow up — {daysSinceStatusUpdate}d
+                      </span>
+                    )}
                   </div>
                 </div>
                 <p className="mt-1 flex items-center gap-1 text-sm text-slate-600">
@@ -166,6 +214,9 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                   <p className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value ?? size}</p>
                   <p className="text-[11px] uppercase tracking-wide text-slate-500">{value ? "Project value" : "Building size"}</p>
                   <p className="text-[11px] tabular-nums text-slate-400">Score {lead.priority}</p>
+                  {(lead.status === "CONTACTED" || lead.status === "BIDDING") && (
+                    <WinProbability projectId={lead.project_id} />
+                  )}
                 </div>
               )}
             </div>
@@ -558,6 +609,16 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                 </button>
               )}
             </>
+          )}
+
+          {needsFollowUp && (
+            <button
+              type="button"
+              onClick={dismissNudge}
+              className="inline-flex items-center gap-1 rounded text-sm font-medium text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            >
+              <BellOff aria-hidden className="h-3.5 w-3.5" /> Dismiss reminder
+            </button>
           )}
 
           {showAiInsight && !aiAnalysis && (
