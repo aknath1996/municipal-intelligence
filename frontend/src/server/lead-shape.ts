@@ -110,6 +110,19 @@ const DALLAS_ROUTING_PREFIX = new RegExp(
 );
 const DALLAS_TITLE_MAX = 100;
 
+/**
+ * If a string is predominantly uppercase (city permit databases often store
+ * descriptions in ALL CAPS), convert to sentence case. Mixed-case strings
+ * are returned unchanged.
+ */
+export function normalizeCaps(text: string): string {
+  const letters = text.replace(/[^a-zA-Z]/g, "");
+  if (letters.length <= 4) return text.charAt(0).toUpperCase() + text.slice(1);
+  const upperRatio = (text.match(/[A-Z]/g) ?? []).length / letters.length;
+  const base = upperRatio > 0.7 ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : text;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
 /** The applicant's own words from a Dallas permit description, without staff routing notes. */
 export function cleanDallasDescription(raw: string | null): string | null {
   if (!raw) return null;
@@ -126,7 +139,7 @@ export function cleanDallasDescription(raw: string | null): string | null {
   text = text.replace(/^Location\s+Address\s*:.*?\bScope\s+of\s+Work\s*:\s*/i, "").trim();
   // A bare "Location Address: …" with no scope section carries no description.
   if (/^Location\s+Address\s*:/i.test(text)) return null;
-  return text.length >= 4 ? text.charAt(0).toUpperCase() + text.slice(1) : null;
+  return text.length >= 4 ? normalizeCaps(text) : null;
 }
 
 /** Opening sentence(s), or a word-boundary cut, so a long description can head a card. */
@@ -208,12 +221,14 @@ export function assembleProject(row: ProjectRow, filings: FilingRow[], now = new
   const buildingTitle = mainBuilding
     ? mainBuilding.project_name ||
       (dallasDescription && headline(dallasDescription)) ||
-      (generic && mainBuilding.work_description) ||
+      (generic && normalizeCaps(mainBuilding.work_description ?? "")) ||
       cleanPermitType(mainBuilding.permit_type_raw)
     : null;
-  const title = (registration ? registration.project_name : buildingTitle) || address;
+  const rawTitle = (registration ? registration.project_name : buildingTitle) || address;
+  const title = rawTitle === address ? rawTitle : normalizeCaps(rawTitle);
 
-  const description = registration?.work_description ?? dallasDescription ?? mainBuilding?.work_description ?? null;
+  const rawDescription = registration?.work_description ?? dallasDescription ?? mainBuilding?.work_description ?? null;
+  const description = rawDescription ? normalizeCaps(rawDescription) : null;
   const scope = description === title || (dallasDescription && description === `${title}.`) ? null : description;
 
   const sameCompany = (a: string, b: string) =>

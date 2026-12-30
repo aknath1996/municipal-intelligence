@@ -12,6 +12,7 @@ import {
   cleanAddress,
   cleanDallasDescription,
   cleanPermitType,
+  normalizeCaps,
   FilingRow,
   likePattern,
   MAX_EVIDENCE_PER_PROJECT,
@@ -589,7 +590,7 @@ describe("outreach guidance", () => {
     assert.equal(outreachGuidance(unknown, 8).action, "Verify first");
     assert.equal(unknown.signal_source, "APPRAISAL_DISTRICT");
     assert.equal(leadSignalLabel(unknown), "Commercial building permit found");
-    assert.equal(unknown.title, "ELLIE MENTAL HEALTH");
+    assert.equal(unknown.title, "Ellie mental health");
     assert.equal(LeadProjectSchema.safeParse(unknown).success, true);
   });
 
@@ -758,5 +759,18 @@ describe("cleanDallasDescription", () => {
 
   it("leaves a clean description unchanged", () => {
     assert.equal(cleanDallasDescription("New rooftop HVAC units for suite 300"), "New rooftop HVAC units for suite 300");
+  });
+  it("converts an ALL CAPS Dallas description to sentence case", () => {
+    const result = cleanDallasDescription("RENOVATION OF EXISTING MEDICAL OFFICE SPACE TO NEW MEDICAL OFFICE SPACE");
+    assert.equal(result, "Renovation of existing medical office space to new medical office space");
+  });
+});
+
+describe("normalizeCaps", () => {
+  it("lowercases predominantly uppercase strings to sentence case", () => {
+    assert.equal(normalizeCaps("RENOVATION OF EXISTING MEDICAL OFFICE SPACE"), "Renovation of existing medical office space");
+  });
+  it("leaves mixed-case strings unchanged", () => {
+    assert.equal(normalizeCaps("Interior tenant buildout, 20,833 RSF"), "Interior tenant buildout, 20,833 RSF");
   });
 });

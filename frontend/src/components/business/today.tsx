@@ -465,7 +465,7 @@ function TodayItem({
       <div className="space-y-2 p-4">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold leading-snug text-slate-900">{lead.title}</h3>
+            <h3 className="text-base font-semibold leading-snug text-primary-800">{lead.title}</h3>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1 font-medium text-slate-700">
                 <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-400" />

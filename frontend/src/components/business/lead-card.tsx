@@ -203,7 +203,7 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <div className="space-y-1">
-                  <h3 className="text-base font-semibold leading-snug text-slate-900 sm:text-lg">{lead.title}</h3>
+                  <h3 className="text-base font-semibold leading-snug text-primary-800 sm:text-lg">{lead.title}</h3>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {registration && (
                       <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
