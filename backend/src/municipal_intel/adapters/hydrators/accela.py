@@ -232,7 +232,11 @@ class AccelaHydrator:
         self._client = client or httpx.Client(
             follow_redirects=True,
             timeout=timeout_seconds,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; MinLane/1.0; +https://minlane.com)"},
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+            },
         )
         self._last_request_at: float = 0.0
 
@@ -306,7 +310,7 @@ class AccelaHydrator:
                         last_error="Record not found on Accela public search",
                     )
 
-                r3 = self._client.get(detail_url)
+                r3 = self._client.get(detail_url, headers={"Referer": str(r1.url)})
                 if r3.status_code in (429, 500, 502, 503, 504):
                     raise httpx.HTTPStatusError(
                         f"HTTP {r3.status_code}", request=r3.request, response=r3
