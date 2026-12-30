@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Ban, Bell, BellOff, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, FileText, Inbox, Loader2, MapPin, RefreshCw, Sparkles } from "lucide-react";
+import { Ban, Bell, BellOff, Bookmark, BookmarkCheck, ChevronDown, ExternalLink, Inbox, Loader2, MapPin, RefreshCw, Sparkles } from "lucide-react";
 import { dataSource } from "@/lib/api-client";
 import { useHydrateLead } from "@/lib/hooks";
 import {
@@ -43,6 +43,22 @@ const PARTY_NEXT_STEP = {
   design_firm: "Ask who the GC is and how to get on the bid list.",
   owner: "Backup contact if you can't reach the design firm or GC.",
 } as const;
+
+function signalWindowLabel(lead: LeadProject, hasUpdates: boolean, registration: boolean): string {
+  if (hasUpdates && !registration) return STAGE_LABELS.NEW_COMMERCIAL_PERMIT;
+  if (lead.stage === "MISSING_TRADE_PERMIT") return "Trade permits not yet filed";
+  if (lead.stage === "EARLY_TDLR_REGISTRATION") return "Early signal — no city permit yet";
+  return leadSignalLabel(lead);
+}
+
+function signalWindowDescription(lead: LeadProject): string {
+  if (lead.stage === "MISSING_TRADE_PERMIT") {
+    const trades = lead.trades.map(({ trade }) => TRADE_LABELS[trade].toLowerCase());
+    const list = trades.length <= 1 ? (trades[0] ?? "trade") : trades.slice(0, -1).join(", ") + " or " + trades[trades.length - 1];
+    return `Building permit is in but no ${list} permit has been filed yet — trade subs may not be locked in. This is your window to call.`;
+  }
+  return STAGE_DESCRIPTIONS[lead.stage];
+}
 
 interface LeadCardProps {
   lead: LeadProject;
@@ -205,6 +221,14 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                         Follow up — {daysSinceStatusUpdate}d
                       </span>
                     )}
+                    {lead.trades.map((t) => (
+                      <span
+                        key={t.lead_id}
+                        className="rounded-full bg-primary-100 px-2.5 py-0.5 text-[11px] font-medium text-primary-800 ring-1 ring-primary-300"
+                      >
+                        {TRADE_LABELS[t.trade]}
+                      </span>
+                    ))}
                   </div>
                 </div>
                 <p className="mt-1 flex items-center gap-1 text-sm text-slate-600">
@@ -219,7 +243,13 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                 <div className="shrink-0 text-right">
                   <p className="text-lg font-bold tabular-nums text-slate-900 sm:text-xl">{value ?? size}</p>
                   <p className="text-[11px] uppercase tracking-wide text-slate-500">{value ? "Project value" : "Building size"}</p>
-                  <p className="text-[11px] tabular-nums text-slate-400">Score {lead.priority}</p>
+                  <p className="text-[11px] tabular-nums text-slate-400">
+                    Confidence{" "}
+                    <span className={`font-semibold ${lead.priority >= 80 ? "text-emerald-600" : lead.priority >= 60 ? "text-amber-600" : "text-slate-500"}`}>
+                      {lead.priority}
+                    </span>
+                    /100
+                  </p>
                   {(lead.status === "CONTACTED" || lead.status === "BIDDING") && (
                     <WinProbability projectId={lead.project_id} />
                   )}
@@ -257,12 +287,7 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
         )}
 
         <section aria-label="Who to contact" className="py-3 text-sm">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <p className="font-semibold text-slate-900">Contact path</p>
-            <span className="text-xs text-slate-500">
-              {registration ? "Pre-permit (TDLR registration)" : "City building permit"}
-            </span>
-          </div>
+          <p className="font-semibold text-slate-900">Who to call</p>
           {parties.length === 0 ? (
             <p className="mt-0.5 text-slate-600">
               {registration
@@ -271,7 +296,7 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
             </p>
           ) : !hasDirectContact ? (
             <p className="mt-0.5 text-xs text-slate-500">
-              Work top to bottom — use Google or LinkedIn below to pull a direct office number.
+              No direct number found — search Google or LinkedIn for an office contact.
             </p>
           ) : null}
           {parties.length > 0 ? (
@@ -336,7 +361,7 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
                     )}
                     <CompanySearchLinks name={name} jurisdiction={lead.jurisdiction} />
                   </div>
-                  <p className="ml-5 text-xs text-slate-400">{PARTY_NEXT_STEP[role]}</p>
+                  <p className="ml-5 text-xs italic text-slate-500">{PARTY_NEXT_STEP[role]}</p>
                 </li>
               ))}
             </ol>
@@ -405,11 +430,18 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
           ) : null}
         </section>
 
-        <section aria-label="Lead signal" className="py-3">
-          <p className="text-sm font-semibold text-slate-900">
-            {hasUpdates && !registration ? STAGE_LABELS.NEW_COMMERCIAL_PERMIT : leadSignalLabel(lead)}
-          </p>
-          {!hasUpdates && <p className="mt-0.5 text-xs text-slate-600">{STAGE_DESCRIPTIONS[lead.stage]}</p>}
+        <section aria-label="Opportunity status" className="py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-semibold text-slate-900">
+              {signalWindowLabel(lead, hasUpdates, registration)}
+            </p>
+            {lead.stage === "MISSING_TRADE_PERMIT" && !hasUpdates && (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                Window open
+              </span>
+            )}
+          </div>
+          {!hasUpdates && <p className="mt-0.5 text-xs text-slate-600">{signalWindowDescription(lead)}</p>}
           <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-slate-600">
             <span>
               {registration ? "Registration date" : "Building permit date"}:{" "}
@@ -481,10 +513,10 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
         )}
 
         {sameAddress && (
-          <section aria-label="Texas registration at this address" className="py-3 text-sm">
-            <p className="font-semibold text-slate-900">Texas registration at this address</p>
-            <p className="text-xs text-slate-600">
-              Filed separately from the city permit. Nothing in either record links them, so it may be a different project at this address.
+          <section aria-label="Texas project registration" className="py-3 text-sm">
+            <p className="font-semibold text-slate-900">Texas project registration</p>
+            <p className="text-xs text-slate-500">
+              State filing for this address — may be the same project or a different job at the building.
             </p>
             <p className="mt-1 text-slate-800">
               {[sameAddress.project_name, sameAddress.scope].filter(Boolean).join(": ") || "No project name stated"}
@@ -516,30 +548,6 @@ export function LeadCard({ lead, onStatus, busy, company, compactDetails = false
               </p>
             ))}
           </section>
-        )}
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-slate-500">Relevant trades:</span>
-          <ul className="flex flex-wrap gap-1.5" aria-label="Relevant trades">
-            {lead.trades.map((t) => (
-              <li
-                key={t.lead_id}
-                className="rounded-full bg-primary-100 px-2.5 py-0.5 text-xs font-medium text-primary-800 ring-1 ring-primary-300"
-              >
-                {TRADE_LABELS[t.trade]}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {lead.scope && (
-          <p className="flex gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-800">
-            <FileText aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-            <span className="line-clamp-2">
-              <span className="font-medium">Scope: </span>
-              {lead.scope}
-            </span>
-          </p>
         )}
 
         <details className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
