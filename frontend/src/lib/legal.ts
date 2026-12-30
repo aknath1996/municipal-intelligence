@@ -18,12 +18,12 @@ export const TERMS_VERSION = "2026-12-05";
 
 export const TRIAL_DAYS = 7;
 
-/** Single flat team plan ($119/mo via Stripe Checkout + Customer Portal). */
-export const PRICE_MONTHLY_USD = 119;
+/** Single flat team plan ($49/mo via Stripe Checkout + Customer Portal). */
+export const PRICE_MONTHLY_USD = 49;
 export const SINGLE_LEAD_UNLOCK_USD = 19;
 export const FIRST_MONTH_AFTER_CREDIT_USD = PRICE_MONTHLY_USD - SINGLE_LEAD_UNLOCK_USD;
-/** 6-month prepay: 1 month free (save $119 vs 6×$119=$714). */
-export const PRICE_6MO_USD = 595;
+/** 6-month prepay: 1 month free (save $49 vs 6×$49=$294). */
+export const PRICE_6MO_USD = 245;
 export const PRICE_6MO_MONTHS = 6;
 export const PRICE_6MO_SAVINGS_USD = PRICE_MONTHLY_USD * PRICE_6MO_MONTHS - PRICE_6MO_USD;
 
