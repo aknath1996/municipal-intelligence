@@ -261,7 +261,7 @@ function LiveTodayPreview({ stats, preview }: { stats: PublicStats | null; previ
 
         <div className="space-y-4 p-4 sm:p-5">
           {stats && stats.openJobs > 0 && (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
               {[
                 { label: "Tracked Open Jobs", val: stats.openJobs.toLocaleString(), tone: "border-slate-200 bg-white text-slate-900" },
                 { label: "Filed Last 7d", val: stats.newThisWeek.toLocaleString(), tone: "border-sky-200 bg-sky-50/70 text-sky-900" },
@@ -426,7 +426,7 @@ export default async function HomePage() {
           <p className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-500/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wide text-sky-200">
             <Zap aria-hidden className="h-3.5 w-3.5 text-sky-400" /> Texas Commercial HVAC · Electrical · Plumbing
           </p>
-          <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight text-white sm:text-5xl">
+          <h1 className="mx-auto max-w-3xl text-2xl font-bold tracking-tight text-white sm:text-4xl md:text-5xl">
             Catch Texas commercial jobs early—before the bid boards get crowded
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">

@@ -557,7 +557,7 @@ function TodayItem({
               type="button"
               disabled={busy}
               onClick={onClick}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60 sm:py-1.5 ${
                 primary ? "bg-primary-600 text-white hover:bg-primary-700" : "border border-slate-300 text-slate-700 hover:bg-slate-50"
               }`}
             >
@@ -567,7 +567,7 @@ function TodayItem({
           <button
             type="button"
             onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-50 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+            className="inline-flex items-center gap-1 rounded px-2 py-2 text-xs text-slate-500 hover:bg-slate-50 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 sm:py-1"
           >
             <Copy aria-hidden className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy opener"}
           </button>
@@ -575,7 +575,7 @@ function TodayItem({
             type="button"
             disabled={busy}
             onClick={onLater}
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-400 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60"
+            className="inline-flex items-center gap-1 rounded px-2 py-2 text-xs text-slate-400 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 disabled:opacity-60 sm:py-1"
           >
             <CalendarClock aria-hidden className="h-3.5 w-3.5" /> Later
           </button>
