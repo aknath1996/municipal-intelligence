@@ -198,10 +198,15 @@ export async function lookupAccelaPermit(
 
   const searchUrl = `https://aca-prod.accela.com/${spec.agency}/Cap/CapHome.aspx?module=${spec.module}&TabName=${spec.module}`;
   const cookies = new Map<string, string>();
-  const ua = "Mozilla/5.0 (compatible; MinLane/1.0; +https://minlane.com)";
+  const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const baseHeaders = {
+    "User-Agent": ua,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+  };
 
   try {
-    const r1 = await fetch(searchUrl, { headers: { "User-Agent": ua }, signal: AbortSignal.timeout(15_000) });
+    const r1 = await fetch(searchUrl, { headers: { ...baseHeaders }, signal: AbortSignal.timeout(15_000) });
     if (r1.status === 429) {
       rateLimitedUntil = Date.now() + 60_000;
       throw new Error("City portal rate limit (429). Try again in a minute.");
@@ -229,7 +234,7 @@ export async function lookupAccelaPermit(
     const r2 = await fetch(r1.url, {
       method: "POST",
       headers: {
-        "User-Agent": ua,
+        ...baseHeaders,
         "Content-Type": "application/x-www-form-urlencoded",
         "X-Requested-With": "XMLHttpRequest",
         "X-MicrosoftAjax": "Delta=true",
@@ -276,7 +281,11 @@ export async function lookupAccelaPermit(
     }
 
     const r3 = await fetch(detailUrl, {
-      headers: { "User-Agent": ua, ...(cookie2 ? { Cookie: cookie2 } : {}) },
+      headers: {
+        ...baseHeaders,
+        Referer: r1.url,
+        ...(cookie2 ? { Cookie: cookie2 } : {}),
+      },
       signal: AbortSignal.timeout(15_000),
     });
     if (r3.status === 429) {
