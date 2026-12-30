@@ -726,6 +726,56 @@ class MetroRepository:
         ).all()
         return {r[0] for r in rows if r[0]}
 
+    def _active_lead_contractor_norms(self, session) -> set[str]:
+        """
+        Return normalized company names that appear on at least one ACTIVE trade
+        lead (via any contact path the app surfaces: licensed GC, applicant
+        company, raw permit contractor, or TDLR design firm).
+
+        These are the contacts a paying customer actually sees, so they qualify
+        for enrichment regardless of published valuation — the lead-builder has
+        already judged the project relevant, and many real commercial jobs carry
+        no public valuation/area to pass the dollar guardrail.
+        """
+        from sqlalchemy import text as sa_text
+
+        rows = session.execute(
+            sa_text(
+                """
+                SELECT DISTINCT btrim(regexp_replace(lower(nm.name), '[^a-z0-9]+', ' ', 'g')) AS norm
+                FROM (
+                    SELECT h.licensed_contractor_name AS name
+                      FROM trade_leads tl
+                      JOIN projects p ON p.project_id = tl.project_id
+                      JOIN permits_and_filings sf ON sf.filing_id = p.signal_filing_id
+                      JOIN permit_hydration h ON h.filing_id = sf.filing_id
+                     WHERE tl.is_active = TRUE AND h.licensed_contractor_name IS NOT NULL
+                    UNION ALL
+                    SELECT h.applicant_company
+                      FROM trade_leads tl
+                      JOIN projects p ON p.project_id = tl.project_id
+                      JOIN permits_and_filings sf ON sf.filing_id = p.signal_filing_id
+                      JOIN permit_hydration h ON h.filing_id = sf.filing_id
+                     WHERE tl.is_active = TRUE AND h.applicant_company IS NOT NULL
+                    UNION ALL
+                    SELECT sf.contractor_raw
+                      FROM trade_leads tl
+                      JOIN projects p ON p.project_id = tl.project_id
+                      JOIN permits_and_filings sf ON sf.filing_id = p.signal_filing_id
+                     WHERE tl.is_active = TRUE AND sf.contractor_raw IS NOT NULL
+                    UNION ALL
+                    SELECT sf.tdlr_parties ->> 'design_firm'
+                      FROM trade_leads tl
+                      JOIN projects p ON p.project_id = tl.project_id
+                      JOIN permits_and_filings sf ON sf.filing_id = p.signal_filing_id
+                     WHERE tl.is_active = TRUE AND (sf.tdlr_parties ->> 'design_firm') IS NOT NULL
+                ) nm
+                WHERE nm.name IS NOT NULL
+                """
+            )
+        ).all()
+        return {r[0] for r in rows if r[0]}
+
     def contractors_needing_places_enrichment(
         self,
         *,
@@ -738,7 +788,7 @@ class MetroRepository:
         Cached companies linked to a >= $250K or >= 5,000 sq ft project that
         have not yet been checked via Google Places (or older than `stale_days`).
         """
-        from sqlalchemy import case
+        from sqlalchemy import case, literal
 
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
         source_rank = case(
@@ -747,11 +797,20 @@ class MetroRepository:
             else_=2,
         )
         with self._session_factory() as session:
-            qualified = self._high_value_contractor_norms(
+            high_value = self._high_value_contractor_norms(
                 session, min_valuation_usd=min_valuation_usd, min_area_sqft=min_area_sqft
             )
+            active_lead = self._active_lead_contractor_norms(session)
+            qualified = high_value | active_lead
             if not qualified:
                 return []
+            # Contractors on an active lead (what paying users see) go first; the
+            # per-run `limit` is unchanged, so this redirects the existing budget
+            # rather than increasing per-run cost.
+            lead_rank = case(
+                (ContractorTable.normalized_name.in_(active_lead), 0),
+                else_=1,
+            ) if active_lead else literal(1)
             rows = (
                 session.query(ContractorTable.contractor_id, ContractorTable.company_name)
                 .filter(
@@ -762,6 +821,7 @@ class MetroRepository:
                     ),
                 )
                 .order_by(
+                    lead_rank.asc(),
                     source_rank.asc(),
                     ContractorTable.business_phone.is_(None).desc(),
                     ContractorTable.places_enriched_at.is_(None).desc(),
@@ -807,7 +867,7 @@ class MetroRepository:
         have a verified `business_website` and need bid-desk / estimator
         enrichment.
         """
-        from sqlalchemy import case
+        from sqlalchemy import case, literal
 
         cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
         source_rank = case(
@@ -816,11 +876,19 @@ class MetroRepository:
             else_=2,
         )
         with self._session_factory() as session:
-            qualified = self._high_value_contractor_norms(
+            high_value = self._high_value_contractor_norms(
                 session, min_valuation_usd=min_valuation_usd, min_area_sqft=min_area_sqft
             )
+            active_lead = self._active_lead_contractor_norms(session)
+            qualified = high_value | active_lead
             if not qualified:
                 return []
+            # Website bid-desk scraping has no per-call API cost, so widening to
+            # active-lead contractors is pure upside; still process them first.
+            lead_rank = case(
+                (ContractorTable.normalized_name.in_(active_lead), 0),
+                else_=1,
+            ) if active_lead else literal(1)
             rows = (
                 session.query(
                     ContractorTable.contractor_id,
@@ -836,6 +904,7 @@ class MetroRepository:
                     ),
                 )
                 .order_by(
+                    lead_rank.asc(),
                     source_rank.asc(),
                     ContractorTable.estimating_email.is_(None).desc(),
                     ContractorTable.bid_desk_enriched_at.is_(None).desc(),
