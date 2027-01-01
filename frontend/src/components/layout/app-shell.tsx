@@ -48,6 +48,14 @@ export function AppShell({ title, subtitle, children, showBanner = true }: AppSh
               Corrections &amp; removal requests
             </a>
           </p>
+          <p>
+            <a
+              href="https://specroute.minlane.com/"
+              className="font-medium text-primary-700 hover:underline"
+            >
+              SpecRoute by MinLane — DOT &amp; geosynthetic material intelligence
+            </a>
+          </p>
         </div>
       </footer>
     </div>

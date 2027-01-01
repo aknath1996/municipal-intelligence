@@ -728,6 +728,16 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <section className="rounded-xl border border-slate-200 bg-white px-5 py-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Also from MinLane</p>
+        <a
+          href="https://specroute.minlane.com/"
+          className="mt-2 inline-block text-sm font-medium text-primary-700 hover:underline"
+        >
+          SpecRoute by MinLane — DOT &amp; geosynthetic material intelligence
+        </a>
+      </section>
+
       <div className="h-20 sm:hidden" aria-hidden />
       <MobileTrialBar />
     </AppShell>
